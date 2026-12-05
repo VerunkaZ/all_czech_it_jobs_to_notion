@@ -6,6 +6,7 @@ Store Actor covers these:
 - https://www.startupjobs.cz/ -> tsutseisoftware/startupjobs-scraper (startupjobs.cz, default source since build 0.1.45)
 
 Custom parser built:
+- https://www.dobraprace.cz/informacni-technologie/ -> src/sources/dobraprace.ts (opt-in; first public IT listing)
 - https://www.jenprace.cz/nabidky/informatika -> src/sources/jenprace.ts (opt-in; first public IT listing)
 - https://asociace.ai/prace/ -> src/sources/asociace-ai.ts (opt-in; title and original URL)
 - https://www.datatalk.cz/datajobs/ -> src/sources/datatalk.ts
@@ -21,7 +22,6 @@ Remaining portals (need custom parser or browser):
 - https://www.miton.cz/
 - https://www.atmoskop.cz/
 - https://cz.jooble.org/
-- https://www.dobraprace.cz/
 - https://www.volnamista.cz/
 - https://www.hitprace.cz/
 - https://www.prace.cz/

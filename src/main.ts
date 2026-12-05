@@ -13,6 +13,7 @@ import { runJobsik } from './sources/jobsik.js';
 import { runJobstack } from './sources/jobstack.js';
 import { runAsociaceAi } from './sources/asociace-ai.js';
 import { runJenPrace } from './sources/jenprace.js';
+import { runDobraPrace } from './sources/dobraprace.js';
 import { runInwork } from './sources/inwork.js';
 import { fetchText } from './sources/fetch.js';
 import type { JobOffer, Input } from './types.js';
@@ -82,6 +83,10 @@ if (sources.includes('jobstack.it')) {
 }
 if (sources.includes('inwork.cz')) {
     collected.push(...(await runInwork()));
+}
+if (sources.includes('dobraprace.cz')) {
+    collected.push(...(await runDobraPrace(fetchText, maxItemsPerSource,
+        (offer) => matchesCity(offer, cities) && matchesFilters(offer, keywords, excludeKeywords))));
 }
 if (sources.includes('jenprace.cz')) {
     collected.push(...(await runJenPrace(fetchText, maxItemsPerSource,
