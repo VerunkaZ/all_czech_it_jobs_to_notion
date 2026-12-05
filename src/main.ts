@@ -2,11 +2,16 @@ import { Actor, log } from 'apify';
 
 import { loadSeenIds, saveSeenIds, filterNew } from './dedup.js';
 import { pushToNotion, loadExistingUrls } from './notion.js';
-import { matchesFilters, activeKeywords, KEYWORD_GROUPS } from './filters.js';
-import { runJobsCz, runProfesiaCz } from './sources.js';
+import { matchesFilters, matchesCity, activeKeywords, KEYWORD_GROUPS } from './filters.js';
+import { runJobsCz, runProfesiaCz, runStartupJobs } from './sources.js';
 import { runDatatalk } from './sources/datatalk.js';
 import { runJuniorGuru } from './sources/junior-guru-run.js';
 import { runTitans } from './sources/titans.js';
+import { runCocuma } from './sources/cocuma.js';
+import { runCooljobs } from './sources/cooljobs.js';
+import { runJobsik } from './sources/jobsik.js';
+import { runJobstack } from './sources/jobstack.js';
+import { runInwork } from './sources/inwork.js';
 import { fetchText } from './sources/fetch.js';
 import type { JobOffer, Input } from './types.js';
 
@@ -20,9 +25,11 @@ const {
     maxItemsPerSource = 5,
     customKeywords = [],
     excludeKeywords = [],
-    notionToken,
     notionDatabaseId: notionDatabaseIdInput,
-} = input;
+    cities = [],
+    cocumaCities,
+    cocumaMaxPages = 1,
+} = input as Input & { cocumaCities?: string[]; cocumaMaxPages?: number };
 
 // The database ID is read from the environment variable notion_database_id, falling back to the input.
 const notionDatabaseId = process.env.notion_database_id ?? notionDatabaseIdInput;
@@ -33,7 +40,7 @@ const keywords = activeKeywords(enabledGroups, customKeywords);
 
 // Offers already in the Notion database are skipped before scraping.
 // Without a token and database ID, only the key-value store check applies.
-const notionAuthToken = process.env.NOTION_TOKEN ?? notionToken;
+const notionAuthToken = process.env.NOTION_TOKEN;
 const existingNotionUrls = notionAuthToken && notionDatabaseId
     ? await loadExistingUrls(notionAuthToken, notionDatabaseId)
     : new Set<string>();
@@ -59,22 +66,45 @@ if (sources.includes('datatalk.cz')) {
 if (sources.includes('titans.cz')) {
     collected.push(...(await runTitans(maxItemsPerSource, existingNotionUrls)));
 }
+if (sources.includes('startupjobs.cz')) {
+    collected.push(...(await runStartupJobs(searchQueries, maxItemsPerSource)));
+}
+if (sources.includes('cooljobs.eu')) {
+    collected.push(...(await runCooljobs(maxItemsPerSource)));
+}
+if (sources.includes('jobsik.cz')) {
+    collected.push(...(await runJobsik(maxItemsPerSource)));
+}
+if (sources.includes('jobstack.it')) {
+    collected.push(...(await runJobstack(searchQueries, maxItemsPerSource)));
+}
+if (sources.includes('inwork.cz')) {
+    collected.push(...(await runInwork()));
+}
+if (sources.includes('cocuma.cz')) {
+    // Cocuma narrows its own listing by city too; falls back to the general city list.
+    const cocumaCityList = cocumaCities && cocumaCities.length > 0 ? cocumaCities : cities;
+    collected.push(...(await runCocuma(searchQueries, cocumaCityList, cocumaMaxPages, maxItemsPerSource)));
+}
 
 // Dedupe against previous runs, apply keyword filters, push to Notion.
+const collectedInCity = collected.filter((offer) => matchesCity(offer, cities));
 const seen = await loadSeenIds();
-const fresh = filterNew(collected, seen).filter((offer) => !existingNotionUrls.has(offer.url));
-const matching = fresh.filter((job) => matchesFilters(job, keywords, excludeKeywords));
+const fresh = filterNew(collectedInCity, seen).filter((offer) => !existingNotionUrls.has(offer.url));
+const cityMatched = fresh.filter((job) => matchesCity(job, cities));
+const matching = cityMatched.filter((job) => matchesFilters(job, keywords, excludeKeywords));
 
 log.info(`Collected ${collected.length} offers, ${fresh.length} new, ${matching.length} match filters`);
+log.info(`City filter: ${cities.length ? cities.join(', ') : 'none'}; removed ${collected.length - collectedInCity.length} offers outside the chosen cities.`);
 
 if (matching.length > 0) {
     await Actor.pushData(matching);
-    const token = process.env.NOTION_TOKEN ?? notionToken;
+    const token = process.env.NOTION_TOKEN;
     if (token && notionDatabaseId) {
         const result = await pushToNotion(matching, token, notionDatabaseId);
         log.info(`Notion: created ${result.created} pages, ${result.failed} failed`);
     } else {
-        log.warning('No notionToken/notionDatabaseId in input, skipping Notion sync.');
+        log.warning('NOTION_TOKEN secret or notion_database_id is missing, skipping Notion sync.');
     }
 }
 

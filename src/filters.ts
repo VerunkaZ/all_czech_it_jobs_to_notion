@@ -2,8 +2,8 @@ import type { JobOffer } from './types.js';
 
 /** Keyword groups. Each group is one role family a user can switch on. */
 export const KEYWORD_GROUPS: Record<string, string[]> = {
-    groupDataBi: ['data analyst', 'data engineer', 'data scientist', 'data architect', 'data platform', 'data consultant', 'data specialist', 'data governance', 'data quality', 'analytik', 'datový analytik', 'datový inženýr', 'BI', 'business intelligence', 'ETL', 'dbt', 'Power BI', 'Tableau', 'data warehouse', 'DWH', 'Databricks', 'Snowflake', 'BigQuery', 'SQL', 'machine learning', 'ML engineer', 'AI engineer', 'analytics engineer'],
-    groupBackendFrontend: ['backend', 'frontend', 'full stack', 'fullstack', 'web developer', 'mobile developer', 'vývojář', 'programátor', 'Java', 'Python', '.NET', 'PHP', 'React', 'Angular', 'TypeScript'],
+    groupDataBi: ['data analyst', 'data engineer', 'data scientist', 'data architect', 'data platform', 'data consultant', 'data specialist', 'data governance', 'data quality', 'analytik', 'datový analytik', 'datový inženýr', 'BI', 'business intelligence', 'ETL', 'dbt', 'Power BI', 'Tableau', 'data warehouse', 'DWH', 'Databricks', 'Snowflake', 'BigQuery', 'SQL', 'machine learning', 'ML engineer', 'AI engineer', 'AI developer', 'ML developer', 'analytics engineer', 'agentic', 'agentic AI'],
+    groupBackendFrontend: ['backend', 'frontend', 'full stack', 'fullstack', 'web developer', 'mobile developer', 'vývojář', 'programátor', 'Java', 'Python', '.NET', 'PHP', 'React', 'Angular', 'TypeScript', 'software engineer', 'software developer', 'software architect', 'low code developer', 'low-code developer'],
     groupQaTesting: ['QA', 'tester', 'test engineer', 'test automation'],
     groupDevopsCloud: ['devops', 'cloud', 'AWS', 'Azure', 'Kubernetes', 'Docker', 'site reliability', 'SRE', 'sysadmin', 'správce sítě', 'správce systémů'],
     groupSecurity: ['security', 'bezpečnost', 'kybernetická bezpečnost', 'penetration tester', 'SOC', 'cybersecurity'],
@@ -25,13 +25,31 @@ function hasWord(text: string, term: string): boolean {
     return pattern.test(text);
 }
 
+/** Lowercase and strip accents, so "Plzeň" matches "plzen". */
+function normalizeCity(text: string): string {
+    return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
 /**
- * A job passes if its title contains at least one active keyword as a whole word,
- * and no exclude word appears in the title.
+ * City filter for every source. Offers with no known location always pass.
+ * An offer with a location passes if the location contains one of the chosen cities.
+ */
+export function matchesCity(job: JobOffer, cities: string[]): boolean {
+    const wanted = cities.map(normalizeCity).filter((c) => c.length > 0);
+    if (wanted.length === 0) return true;
+    if (!job.location || job.location.trim() === '') return true;
+    const location = normalizeCity(job.location);
+    return wanted.some((c) => location.includes(c));
+}
+
+/**
+ * A job passes only if its title contains at least one active keyword as a whole word,
+ * and no exclude word appears in the title. Keywords are always required for every source,
+ * so an empty keyword list drops every offer instead of letting all of them through.
  */
 export function matchesFilters(job: JobOffer, keywords: string[], excludeKeywords: string[]): boolean {
     const title = job.title;
     if (excludeKeywords.some((k) => k.trim() && hasWord(title, k.trim()))) return false;
-    if (keywords.length === 0) return true;
+    if (keywords.length === 0) return false;
     return keywords.some((k) => hasWord(title, k));
 }

@@ -1,19 +1,23 @@
 # Job board sources (user list)
 
 Store Actor covers these:
-- https://www.jobs.cz/ -> memo23/jobscz-scraper
+- https://www.jobs.cz/ -> shahidirfan/Jobs-cz-Scraper
 - https://www.profesia.cz/ -> unfenced-group/profesia-cz-scraper
+- https://www.startupjobs.cz/ -> tsutseisoftware/startupjobs-scraper (startupjobs.cz, default source since build 0.1.45)
+
+Custom parser built:
+- https://www.jobstack.it/ -> src/sources/jobstack.ts (IT category pages chosen by query term, up to 2 pages each; company, location and salary not shown; build 0.1.52, test run PdKRFo319oD1fNMue, 4 items)
+- https://www.cocuma.cz/jobs/ -> src/sources/cocuma.ts (page 1 only)
+- https://www.cooljobs.eu/cz -> src/sources/cooljobs.ts (front page only, about 7 positions; company, location and salary not in feed)
+- https://www.jobsik.cz/volna-pracovni-mista/it/ -> src/sources/jobsik.ts (IT category, all pages followed via ?paginator-page=N; title, company, city and salary parsed; default source since build 0.1.47, pending build)
 
 Remaining portals (need custom parser or browser):
-- https://www.jobstack.it/
 - https://asociace.ai/prace/
 - https://www.datatalk.cz/datajobs/
 - https://junior.guru/jobs/
-- https://www.cocuma.cz/jobs/
 - https://www.miton.cz/
 - https://www.atmoskop.cz/
 - https://www.titans.cz/
-- https://www.cooljobs.eu/cz
 - https://cz.jooble.org/
 - https://www.dobraprace.cz/
 - https://www.volnamista.cz/
@@ -21,7 +25,7 @@ Remaining portals (need custom parser or browser):
 - https://www.prace.cz/
 - https://www.pracezarohem.cz/
 - https://www.jenprace.cz/
-- https://www.prace-brigady.cz/ 
+- https://www.prace-brigady.cz/ (listed twice in the original)
 - https://www.gigaprace.cz/
 - https://www.inwork.cz/
 - https://prace.centrum.cz/

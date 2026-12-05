@@ -1,7 +1,7 @@
 export interface JobOffer {
     /** Stable key used for deduplication across runs, e.g. "jobs.cz:https://...". */
     id: string;
-    source: 'jobs.cz' | 'profesia.cz' | 'junior.guru' | 'datatalk.cz' | 'titans.cz';
+    source: 'jobs.cz' | 'profesia.cz' | 'junior.guru' | 'datatalk.cz' | 'titans.cz' | 'cocuma.cz' | 'startupjobs.cz' | 'cooljobs.eu' | 'jobsik.cz' | 'jobstack.it' | 'inwork.cz';
     title: string;
     company: string | null;
     location: string | null;
@@ -31,8 +31,8 @@ export interface Input {
     customKeywords?: string[];
     /** Offers whose title contains any of these words are dropped. */
     excludeKeywords?: string[];
-    /** Notion internal integration token. Store as a secret input. */
-    notionToken?: string;
+    /** Keep only offers located in these cities. Offers with no known location always pass. Empty = no filter. */
+    cities?: string[];
     /** ID of the Notion database to write offers into. */
     notionDatabaseId?: string;
 }

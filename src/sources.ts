@@ -5,6 +5,7 @@ import type { JobOffer } from './types.js';
 // checked with fetch-actor-details before writing this file.
 const JOBS_CZ_ACTOR = 'shahidirfan/Jobs-cz-Scraper';
 const PROFESIA_CZ_ACTOR = 'unfenced-group/profesia-cz-scraper';
+const STARTUPJOBS_CZ_ACTOR = 'tsutseisoftware/startupjobs-scraper';
 
 /**
  * Jobs.cz takes one keyword per run, so run it once per query.
@@ -41,6 +42,45 @@ export async function runProfesiaCz(queries: string[], maxItems: number): Promis
     }
 
     return offers;
+}
+
+/**
+ * StartupJobs.cz takes all keywords in one run; maxItemsPerSearch caps each keyword.
+ * Details are off to keep the run cheap; the listing fields are enough for Notion.
+ */
+export async function runStartupJobs(queries: string[], maxItems: number): Promise<JobOffer[]> {
+    const run = await Actor.call(STARTUPJOBS_CZ_ACTOR, {
+        searchQueries: queries,
+        maxItemsPerSearch: maxItems,
+        includeDetails: false,
+        includeCompanyInfo: false,
+        includeEmployerRating: false,
+        marketOverview: false,
+        sendErrorReports: false,
+    });
+    const items = await readDataset(run.defaultDatasetId);
+    log.info(`startupjobs.cz: ${items.length} items from ${STARTUPJOBS_CZ_ACTOR}`);
+    return items.map((item: any) => toStartupOffer(item, queries.join(', ')));
+}
+
+function toStartupOffer(item: any, fallbackQuery: string): JobOffer {
+    const url: string = String(item.url ?? item.jobUrl ?? item.link ?? '');
+    const text = (v: unknown): string | null => {
+        if (v === null || v === undefined || v === '') return null;
+        if (typeof v === 'object') return JSON.stringify(v);
+        return String(v);
+    };
+    return {
+        id: `startupjobs.cz:${url}`,
+        source: 'startupjobs.cz',
+        title: text(item.title ?? item.position ?? item.name) ?? '',
+        company: text(item.company ?? item.companyName ?? item.employer),
+        location: text(item.location ?? item.city ?? item.town),
+        salary: text(item.salary ?? item.salaryText),
+        url,
+        query: text(item.query ?? item.keyword) ?? fallbackQuery,
+        scrapedAt: new Date().toISOString(),
+    };
 }
 
 async function readDataset(datasetId: string): Promise<any[]> {

@@ -55,7 +55,7 @@ Jobs.cz location and salary are not returned by the Store Actor, so they stay em
 
 ### 3. Deduplicate (`dedup.ts`, `canonical.ts`)
 
-Each offer gets a canonical `id`. Jobs.cz postings use `jobs.cz:<number>` from the `/rpd/<number>/` path. titans.cz uses `titans.cz:<reference code>`. Every other URL is used as-is, without its query string, so an offer shared by two sources is counted once. The key-value store keeps the set of IDs already pushed, capped at 20,000 entries. Only IDs not in that set move on to the next step.
+Each offer gets a canonical `id`. Jobs.cz postings use `jobs.cz:<number>` from the `/rpd/<number>/` or `/pd/<number>/` path, on any jobs.cz subdomain (for example `o2.jobs.cz/pd/<number>`), so an offer that prace.cz or an employer subdomain links to is matched to its Jobs.cz key. titans.cz uses `titans.cz:<reference code>`. Every other URL is used as-is, without its query string, so an offer shared by two sources is counted once. The key-value store keeps the set of IDs already pushed, capped at 20,000 entries. Only IDs not in that set move on to the next step.
 
 ### 4. Filter for relevance (`filters.ts`)
 
@@ -65,7 +65,9 @@ An offer is kept when:
 
 Filters are chosen by the user in the input: eight keyword groups (Data and BI, Backend and frontend, QA and testing, DevOps and cloud, Security, IT support, Project and product management, SAP and ERP), each switched on or off, plus free-text custom keywords and exclude keywords. There are no built-in exclude words. Matching is on the title only, so "Senior Data Analyst" passes "Data Analyst" unless the user excludes "senior".
 
-The Data and BI group includes role phrases and tool names: data architect, data platform, data consultant, data specialist, data governance, data quality, analytics engineer, ML engineer, AI engineer, machine learning, DWH, Databricks, Snowflake, BigQuery, SQL. Bare "data" and bare "AI" were left out as too broad for title matching.
+The Data and BI group includes role phrases and tool names: data architect, data platform, data consultant, data specialist, data governance, data quality, analytics engineer, ML engineer, AI engineer, AI developer, ML developer, agentic, agentic AI, machine learning, DWH, Databricks, Snowflake, BigQuery, SQL. Build 0.1.50 added the AI developer, ML developer and agentic terms. The Backend and frontend group gained software engineer, software developer, software architect, low code developer and low-code developer (build 0.1.50). A bare "developer" is deliberately not a keyword, because it would match "Sales developer" and similar non-IT roles. Matching is by whole phrase, so combinations such as "AI developer" need their own entry. Offers already in the seen list are not re-checked, so new terms only apply to offers not yet seen. Bare "data" and bare "AI" were left out as too broad for title matching.
+
+City filter (builds 0.1.37 and 0.1.38): the `cities` input (empty means no filter) keeps an offer only when its location contains one of the chosen cities, ignoring case and accents. Offers with no location always pass, so they are never lost to the filter. The check runs on every source, after dedup and before the keyword filter. `cocumaCities` narrows cocuma.cz's own listing and falls back to `cities` when empty. The run log reports how many offers the city filter removed.
 
 ### 5. Store and push
 
@@ -86,6 +88,7 @@ The Data and BI group includes role phrases and tool names: data architect, data
 - junior.guru and datatalk.cz have run live in the 19 Nov run; the database holds 6 and 9 of their rows. Some junior.guru postings link to other platforms (LinkedIn, profesia.sk), which is expected because the site aggregates them.
 - Jobs.cz company, location and salary are often empty in the dataset. Several Notion rows are missing company or location, and some postings appear under more than one source (ACEMA, Mercedes-Benz, FLO).
 - Profesia returned zero offers for "bi developer" and "machine learning" on 19 Nov, and its robots.txt check logged "getProxy is not defined".
+- Build 0.1.41 (30 Nov 2026): tested live with run `krvww7jlYMkVncQuR` (Jobs.cz and Profesia.cz, Notion on). 181 collected, 86 new, 65 matched, 34 removed by the Prague city filter, 65 Notion pages created, 0 failed. Earlier 0.1.40 failed on `items.enum` in the input schema, removed in 0.1.41.
 - Build history: 0.1.1 and 0.1.2 failed, 0.1.3 was the first working build, 0.1.4 failed on a TypeScript error (`fetchText` not defined in `src/main.ts`), and 0.1.5 to 0.1.12 succeeded.
 - The custom scrapers for the other portals in `sources-list.md` are not built. They need selectors checked against the live pages, one site at a time.
 - The schedule (twice a day) is not created yet. It should be added after one successful manual run and a successful Notion test.
@@ -138,6 +141,11 @@ Two Titans listings are read by `src/sources/titans.ts`, both opt-in through the
 - 0.1.29 SUCCEEDED (23 Nov 2026): Notion database ID read from env `notion_database_id`. Run `Qluy1s6zKj7lJLh67` created 8 Notion pages, 0 failed.
 - 0.1.30: comment fix in `src/main.ts` (datatalk.cz and junior.guru are active; the runner files exist).
 - 0.1.31: SUCCEEDED (23 Nov 2026). Source not reviewed in this session; the build log confirms the image was pushed.
+- 0.1.37 (29 Nov 2026): SUCCEEDED. City filter (`cities` input) added for all sources; `cocumaCities` added for cocuma.cz's listing.
+- 0.1.38 (29 Nov 2026): SUCCEEDED. City filter log line added. Test run `heLYBFSrtHmnr2Znl` (cocuma.cz and datatalk.cz, cities Praha and Brno): collected 10 offers, the city filter removed 1, 9 were already in Notion (96 URLs), 0 new.
+- Shipped in 0.1.41 (30 Nov 2026): canonical ID matches `/pd/<number>` on any jobs.cz subdomain (`src/canonical.ts`). The `sources` input has no enum; the Console form shows a free list, and the seven source names are accepted (0.1.40 failed on `items.enum`).
+- 0.1.50 (4 Dec 2026): SUCCEEDED (build `ENcjQ6cIE843jHdw1`). New keyword terms in `src/filters.ts` (see step 4). Test run `w70IvlDY9egtJaJyx` (Software Engineering and Data and BI groups, 5 items per source, Notion on): dataset `WIwHQdtahefP5VnK4` with 16 items (jobs.cz 9, startupjobs.cz 7). Log: "Collected 30 offers, 24 new, 16 match filters"; "Notion: created 16 pages, 0 failed". The bare "developer" term was not part of this test.
+- 0.1.52 (5 Dec 2026): SUCCEEDED (build `s4RlRgA9WamLa2wCu`). New jobstack.it parser in `src/sources/jobstack.ts`: query terms map to category pages (data analyst to analytik, python to python-developer, data engineer and bi developer to specialista-data-bi-dwh-bigdata), up to 2 pages per category, one read per category per run. Test run `PdKRFo319oD1fNMue` (query "data analyst", Data and BI on, 5 items per source): dataset `9yWclz1e1InMvEjZI` with 4 items, log "Collected 10 offers, 10 new, 4 match filters", Notion "created 4 pages, 0 failed". Build 0.1.53 (SUCCEEDED, build `4tQi92lcQeGhxE7wt`): "data engineer" and "bi developer" share one category. Each category is now read once; the later term is skipped and logged. The `runJobstack` comment matches the code.
 - 0.1.32: SUCCEEDED (23 Nov 2026), built from source revision `866e8bc084102735` with Titans pagination at pages 1 to 8. Test run `aKNyhE5OfqUcOWEBG` (Titans sources only, Data and BI on, Notion off, 5 items): 1 offer collected, 1 new, 0 matched the filter. The log shows Notion already held 74 offer URLs. Pages read per listing are not logged, so the effect of the wider scan is not measured yet.
 
 **Notion test runs (22 Nov 2026, titans.cz only, 5 items)**
@@ -146,6 +154,25 @@ Two Titans listings are read by `src/sources/titans.ts`, both opt-in through the
 - Run `kObjgtzwMujN89QYp` (build 0.1.23, after renaming the token variable to `NOTION_TOKEN`): SUCCEEDED, same skip message. Cause: the token was not reaching the run.
 - Build 0.1.25 run `k6tCJs0vKqQXRDbHo` SUCCEEDED. Log: "Notion already holds 45 offer URLs; these are skipped." and "Notion: created 5 pages, 0 failed". The 45 URLs were read from the database, so earlier runs wrote there.
 - Open question: the user did not see the new offers in the Notion database after the earlier runs. The database ID used is `e8707fbb-85f2-8322-a910-018e90aa45ec`. The cause is not confirmed (a filter or view in Notion, or a different database). The 5 offers in run `k6tCJs0vKqQXRDbHo` were still counted as new, so the URL skip may not match what Notion stores.
+
+## Token input removed and build 0.1.43 (4 Dec 2026)
+
+- The `notionToken` input field was removed (revision 3fd12abc23f7c56f). `NOTION_TOKEN` is now read only from the secret environment variable. The `Input` type, `src/main.ts`, and the input schema no longer mention a token input.
+- Build 0.1.42 FAILED: TypeScript reported 20 errors in `cocuma.ts`, `datatalk.ts`, `junior-guru.ts` and `titans.ts`, all `Cannot find module 'cheerio'`. `cheerio` had only come in as a transitive dependency of `@crawlee/cheerio`, which the build did not install.
+- Fix (revision d62916753a76abb8): `"cheerio": "^1.0.0"` added as a direct dependency in `package.json`.
+- Build 0.1.43 SUCCEEDED (4 Dec 2026): TypeScript errors cleared.
+- Test run `Rn7XzuVJVLYGJE3jO` (build 0.1.43, all seven sources, Data and BI group on, 5 items per source, Notion on): 4 items, Notion "created 4 pages, 0 failed". Collected 67 offers, 28 new, 4 matched. Titans and cocuma.cz returned no items in this run.
+
+## startupjobs.cz, cooljobs.eu (4 Dec 2026, builds 0.1.44 and 0.1.45)
+
+- **startupjobs.cz** (Store Actor `tsutseisoftware/startupjobs-scraper`, wired in `src/sources.ts` as `runStartupJobs`): passes `searchQueries` and `maxItemsPerSearch`, and turns off details, company info, employer rating and market overview to keep the run cheap. Company, location and URL are mapped; salary is empty in the test. It is in the default `sources` list since build 0.1.45. Test run `7m1L9ZHk4aCe3c8VE` (build 0.1.44, 5 items, Notion 5 pages, 0 failed).
+- **cooljobs.eu** (`src/sources/cooljobs.ts`, `runCooljobs`): reads the front page only, about 7 positions (`.feed_item` with `data-code` `p<number>`; article items `a<number>` are skipped). Title and URL are set; company, location and salary are empty because the feed does not show them. The "load more" AJAX is not followed. Not in the default `sources` list; add it to the `sources` input. Test run `fmoMW1I2ltEEEI9mA` (build 0.1.45, cooljobs.eu and startupjobs.cz, 5 items each, Notion 10 pages, 0 failed). The cooljobs URL form `cooljobs.eu/<number>` was returned by the site; opening it in a browser is not yet checked. The title typo "Leada" comes from the source.
+
+## Keyword filter required for every source (builds 0.1.48 and 0.1.49, 4 Dec 2026)
+
+- Build 0.1.48: `src/sources/jobsik.ts` honors `maxItemsPerSource` again. The 0.1.47 pagination change had removed the cap, so test run `aA5to17bNphGiwPQu` pushed 137 jobsik.cz pages to Notion. Those pages were removed by hand in Notion.
+- `src/filters.ts` (revision 086d908f50d4e79f): an empty keyword list no longer keeps every offer. Every source needs at least one enabled keyword group or custom keyword to match the title, and this applies to jobsik.cz, cocuma.cz, startupjobs.cz and cooljobs.eu as well as the others. The Data and BI group is on by default.
+- Build 0.1.49 SUCCEEDED (build `RcWr35gewr5Ser99D`). Test run `vCWXH1AuuO4IbmpDf` (jobsik.cz only, no keyword group, Notion on, 5 items): 5 offers collected, all already in Notion (343 URLs skipped), so the keyword check did not run on new offers. Filter behavior on new offers is not yet confirmed.
 
 ## Sources added (17 Nov 2026, status updated 20 Nov 2026)
 
