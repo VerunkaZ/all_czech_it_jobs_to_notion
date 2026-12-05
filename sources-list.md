@@ -6,18 +6,19 @@ Store Actor covers these:
 - https://www.startupjobs.cz/ -> tsutseisoftware/startupjobs-scraper (startupjobs.cz, default source since build 0.1.45)
 
 Custom parser built:
+- https://asociace.ai/prace/ -> src/sources/asociace-ai.ts (opt-in; title and original URL)
+- https://www.datatalk.cz/datajobs/ -> src/sources/datatalk.ts
+- https://junior.guru/jobs/ -> src/sources/junior-guru.ts
+- https://www.titans.cz/ -> src/sources/titans.ts
+- https://www.inwork.cz/ -> src/sources/inwork.ts (not in defaults; last recorded live test returned HTTP 403)
 - https://www.jobstack.it/ -> src/sources/jobstack.ts (IT category pages chosen by query term, up to 2 pages each; company, location and salary not shown; build 0.1.52, test run PdKRFo319oD1fNMue, 4 items)
 - https://www.cocuma.cz/jobs/ -> src/sources/cocuma.ts (page 1 only)
 - https://www.cooljobs.eu/cz -> src/sources/cooljobs.ts (front page only, about 7 positions; company, location and salary not in feed)
 - https://www.jobsik.cz/volna-pracovni-mista/it/ -> src/sources/jobsik.ts (IT category, all pages followed via ?paginator-page=N; title, company, city and salary parsed; default source since build 0.1.47, pending build)
 
 Remaining portals (need custom parser or browser):
-- https://asociace.ai/prace/
-- https://www.datatalk.cz/datajobs/
-- https://junior.guru/jobs/
 - https://www.miton.cz/
 - https://www.atmoskop.cz/
-- https://www.titans.cz/
 - https://cz.jooble.org/
 - https://www.dobraprace.cz/
 - https://www.volnamista.cz/
@@ -27,7 +28,6 @@ Remaining portals (need custom parser or browser):
 - https://www.jenprace.cz/
 - https://www.prace-brigady.cz/ (listed twice in the original)
 - https://www.gigaprace.cz/
-- https://www.inwork.cz/
 - https://prace.centrum.cz/
 - https://tip-prace.cz/
 - https://prace.kurzy.cz/

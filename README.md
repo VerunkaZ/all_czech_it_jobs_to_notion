@@ -21,6 +21,7 @@ For the full history, design decisions and test results, see [DOCUMENTATION.md](
 | cooljobs.eu | Custom parser, `src/sources/cooljobs.ts` (front page only, about 7 positions; company, location and salary not shown) |
 | jobsik.cz | Custom parser, `src/sources/jobsik.ts` (IT category, all pages; company, city and salary parsed when shown). Default source from build 0.1.47 (pending build) |
 | jobstack.it | Custom parser, `src/sources/jobstack.ts` (IT category pages chosen by query term; company, location and salary not shown) |
+| asociace.ai | Optional listing adapter: title and original URL; other fields are not inferred |
 
 cocuma.cz is not in the default `sources` input; add it to the `sources` input to run it. The input accepts all seven source names.
 
