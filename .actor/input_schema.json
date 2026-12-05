@@ -7,7 +7,7 @@
         "sources": {
             "title": "Job boards",
             "type": "array",
-            "description": "Which Czech job boards to crawl. cocuma.cz, asociace.ai, jenprace.cz and dobraprace.cz are available but not in the default list.",
+            "description": "Which Czech job boards to crawl. cocuma.cz, asociace.ai, jenprace.cz, dobraprace.cz and hitprace.cz are available but not in the default list.",
             "editor": "json",
             "items": {
                 "type": "string"

@@ -24,6 +24,7 @@ For the full history, design decisions and test results, see [DOCUMENTATION.md](
 | asociace.ai | Optional listing adapter: title and original URL; other fields are not inferred |
 | jenprace.cz | Optional first page of the IT listings; company, location and salary when shown |
 | dobraprace.cz | Optional first page of the IT listings; advertiser, location and salary when shown |
+| hitprace.cz | Optional public Data Engineer and Datový analytik listings for Prague and Brno; title checked for data relevance |
 
 cocuma.cz is not in the default `sources` input; add it to the `sources` input to run it. The input accepts all seven source names.
 

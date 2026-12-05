@@ -1,7 +1,7 @@
 export interface JobOffer {
     /** Stable key used for deduplication across runs, e.g. "jobs.cz:https://...". */
     id: string;
-    source: 'jobs.cz' | 'profesia.cz' | 'junior.guru' | 'datatalk.cz' | 'titans.cz' | 'cocuma.cz' | 'startupjobs.cz' | 'cooljobs.eu' | 'jobsik.cz' | 'jobstack.it' | 'inwork.cz' | 'asociace.ai' | 'jenprace.cz' | 'dobraprace.cz';
+    source: 'jobs.cz' | 'profesia.cz' | 'junior.guru' | 'datatalk.cz' | 'titans.cz' | 'cocuma.cz' | 'startupjobs.cz' | 'cooljobs.eu' | 'jobsik.cz' | 'jobstack.it' | 'inwork.cz' | 'asociace.ai' | 'jenprace.cz' | 'dobraprace.cz' | 'hitprace.cz';
     title: string;
     company: string | null;
     location: string | null;
