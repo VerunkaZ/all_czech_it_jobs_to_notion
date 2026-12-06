@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { hitPraceTargets, isHitPraceDataTitle, parseHitPraceListing, runHitPrace } from '../src/sources/hitprace.js';
+import { hitPraceTargets, parseHitPraceListing, runHitPrace } from '../src/sources/hitprace.js';
 
 const card = (id: string, title: string, href = `/prace-detail/offer-${id}/`, extra = '') =>
     `<div class="jobs-item" data-detail-url="${href}">
@@ -27,24 +27,28 @@ describe('HitPrace data listings', () => {
         ]);
     });
 
-    it('keeps targeted roles and rejects irrelevant full-text search results', () => {
-        expect(['Data Engineer', 'AI & Data Analytics Intern', 'Junior BI-analytik', 'Datová analytička']
-            .every(isHitPraceDataTitle)).toBe(true);
-        expect(['Civil Engineer', 'Procesní analytik', 'Finanční analytik', 'IT Project Manager']
-            .some(isHitPraceDataTitle)).toBe(false);
+    it('uses the configured queries and a nationwide route', () => {
+        expect(hitPraceTargets([' data engineer ', 'Data Engineer', 'datový analytik', ''])).toEqual([
+            { url: 'https://www.hitprace.cz/profese/data-engineer/', query: 'data engineer' },
+            { url: 'https://www.hitprace.cz/profese/datovy-analytik/', query: 'datový analytik' },
+        ]);
     });
 
-    it('uses only verified city routes and does not fall back for unsupported cities', () => {
-        expect(hitPraceTargets([])).toHaveLength(4);
-        expect(hitPraceTargets(['Praha', 'Prague'])).toHaveLength(2);
-        expect(hitPraceTargets(['Ostrava'])).toEqual([]);
-    });
-
-    it('deduplicates across searches and caps after applying both filters', async () => {
+    it('caps raw offers and preserves titles for the Actor’s shared filter', async () => {
         const fetchHtml = vi.fn(async (_url: string) => card('A1', 'Civil Engineer')
             + card('A2', 'Senior Data Engineer') + card('A3', 'Junior BI Analyst'));
-        const hits = await runHitPrace(fetchHtml, ['Praha'], 2, (offer) => !offer.title.startsWith('Senior'));
-        expect(fetchHtml).toHaveBeenCalledTimes(2);
-        expect(hits.map((offer) => offer.id)).toEqual(['hitprace.cz:A3']);
+        const hits = await runHitPrace(['data engineer', 'bi analyst'], 2, fetchHtml);
+        expect(fetchHtml).toHaveBeenCalledTimes(1);
+        expect(hits.map((offer) => offer.id)).toEqual(['hitprace.cz:A1', 'hitprace.cz:A2']);
+    });
+
+    it('skips missing profession pages and deduplicates across queries', async () => {
+        const fetchHtml = vi.fn(async (url: string) => {
+            if (url.includes('/missing/')) throw new Error(`HTTP 404 for ${url}`);
+            return card('A1', 'Data Engineer') + (url.includes('/python/') ? card('A2', 'Python Developer') : '');
+        });
+        const hits = await runHitPrace(['missing', 'data engineer', 'python'], 2, fetchHtml);
+        expect(fetchHtml).toHaveBeenCalledTimes(3);
+        expect(hits.map((offer) => offer.id)).toEqual(['hitprace.cz:A1', 'hitprace.cz:A2']);
     });
 });

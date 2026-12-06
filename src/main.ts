@@ -87,24 +87,23 @@ if (sources.includes('inwork.cz')) {
     collected.push(...(await runInwork()));
 }
 if (sources.includes('mpsv.cz')) {
-    collected.push(...(await runMpsv(maxItemsPerSource,
-        (offer) => matchesCity(offer, cities) && matchesFilters(offer, keywords, excludeKeywords))));
+    try {
+        collected.push(...(await runMpsv(maxItemsPerSource)));
+    } catch (error) {
+        log.warning(`mpsv.cz skipped: ${error instanceof Error ? error.message : String(error)}`);
+    }
 }
 if (sources.includes('hitprace.cz')) {
-    collected.push(...(await runHitPrace(fetchText, cities, maxItemsPerSource,
-        (offer) => matchesCity(offer, cities) && matchesFilters(offer, keywords, excludeKeywords))));
+    collected.push(...(await runHitPrace(searchQueries, maxItemsPerSource)));
 }
 if (sources.includes('dobraprace.cz')) {
-    collected.push(...(await runDobraPrace(fetchText, maxItemsPerSource,
-        (offer) => matchesCity(offer, cities) && matchesFilters(offer, keywords, excludeKeywords))));
+    collected.push(...(await runDobraPrace(maxItemsPerSource)));
 }
 if (sources.includes('jenprace.cz')) {
-    collected.push(...(await runJenPrace(fetchText, maxItemsPerSource,
-        (offer) => matchesCity(offer, cities) && matchesFilters(offer, keywords, excludeKeywords))));
+    collected.push(...(await runJenPrace(maxItemsPerSource)));
 }
 if (sources.includes('asociace.ai')) {
-    collected.push(...(await runAsociaceAi(fetchText, maxItemsPerSource,
-        (offer) => matchesCity(offer, cities) && matchesFilters(offer, keywords, excludeKeywords))));
+    collected.push(...(await runAsociaceAi(maxItemsPerSource)));
 }
 if (sources.includes('cocuma.cz')) {
     // Cocuma narrows its own listing by city too; falls back to the general city list.

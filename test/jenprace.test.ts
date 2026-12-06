@@ -38,12 +38,12 @@ describe('JenPráce IT listing', () => {
         expect(parseJenPraceListing(html)).toEqual([]);
     });
 
-    it('fetches one page and applies the cap after relevance filtering', async () => {
+    it('caps raw results in listing order without applying relevance filters', async () => {
         const fetchHtml = vi.fn(async (_url: string) => card('/nabidka/xy1234/sales', 'Sales')
             + card('/nabidka/ab1234/engineer', 'Data Engineer')
             + card('/nabidka/cd5678/analyst', 'Data Analyst'));
-        const offers = await runJenPrace(fetchHtml, 1, (offer) => offer.title.startsWith('Data'));
+        const offers = await runJenPrace(1, fetchHtml);
         expect(fetchHtml).toHaveBeenCalledExactlyOnceWith(JENPRACE_IT_URL);
-        expect(offers.map((offer) => offer.id)).toEqual(['jenprace.cz:ab1234']);
+        expect(offers.map((offer) => offer.id)).toEqual(['jenprace.cz:xy1234']);
     });
 });

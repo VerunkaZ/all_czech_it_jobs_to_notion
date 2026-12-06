@@ -45,14 +45,14 @@ describe('MPSV public vacancy changes', () => {
         expect(parseMpsvVacancies([older, newer], new Map(), now).map(o => o.id)).toEqual(['mpsv.cz:102']);
     });
 
-    it('keeps the hourly wage unit and applies the output cap after filtering', async () => {
+    it('keeps the hourly wage unit and applies the cap before shared filtering', async () => {
         const filename = 'volna-mista-prirustek-2026-12-04.json';
         const download = vi.fn(async (url: string) => {
             if (url === MPSV_INDEX) return `<a href="${filename}">export</a>`;
             if (url === MPSV_CITIES) return JSON.stringify(dictionary);
-            return JSON.stringify(batch(row(101), row(102, { typMzdy: { id: 'TypMzdy/hod' }, mesicniMzdaOd: 250 }), row(103)));
+            return JSON.stringify(batch(row(102, { typMzdy: { id: 'TypMzdy/hod' }, mesicniMzdaOd: 250 }), row(101), row(103)));
         });
-        const hits = await runMpsv(1, o => o.id !== 'mpsv.cz:101', now, download);
+        const hits = await runMpsv(1, now, download);
         expect(download).toHaveBeenCalledTimes(3);
         expect(hits).toMatchObject([{ id: 'mpsv.cz:102', salary: 'od 250 Kč/hod' }]);
     });

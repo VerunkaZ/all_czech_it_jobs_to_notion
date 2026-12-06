@@ -24,6 +24,11 @@ Collect new Czech IT and Data job offers from job boards twice a day, filter the
 | `src/sources/junior-guru.ts`, `src/sources/junior-guru-run.ts` | junior.guru parser |
 | `src/sources/datatalk.ts` | datatalk.cz parser |
 | `src/sources/titans.ts` | titans.cz and join.titans.eu parsers |
+| `src/sources/asociace-ai.ts` | asociace.ai parser |
+| `src/sources/jenprace.ts` | jenprace.cz parser |
+| `src/sources/dobraprace.ts` | dobraprace.cz parser |
+| `src/sources/hitprace.ts` | hitprace.cz parser |
+| `src/sources/mpsv.ts` | Optional MPSV daily ICT/data vacancy changes |
 | `src/sources/fetch.ts` | Shared fetch helper |
 | `src/types.ts` | Shared `JobOffer` and `Input` types |
 | `src/dedup.ts` | Remembers seen job IDs in a key-value store, so each job is pushed once |
@@ -34,6 +39,8 @@ Collect new Czech IT and Data job offers from job boards twice a day, filter the
 | `.actor/actor.json` | Actor metadata (name `all-czech-it-jobs-to-notion`) |
 | `sources-list.md` | Full list of job portals, with the Store Actor or custom parser for each |
 | `test/main.test.ts` | Tests that run against saved HTML, not live sites |
+
+The four optional web sources return the same `JobOffer` type as the existing sources. Each runner takes the listing in source order up to the configured cap; the shared city filter, deduplication, keyword filtering, dataset and Notion writeback remain in `src/main.ts`. HitPráce uses the configured search phrases on nationwide profession listings in input order. Source-specific listing IDs are retained for these new adapters; matching an offer across unrelated aggregators is not guaranteed. The four web sources are not enabled by default. MPSV is a separate optional official source: it reads daily ICT/data changes, returns offers to the same shared pipeline, and a download or parse failure is logged without stopping the other sources.
 
 ## Logic of each step
 

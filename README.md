@@ -21,13 +21,13 @@ For the full history, design decisions and test results, see [DOCUMENTATION.md](
 | cooljobs.eu | Custom parser, `src/sources/cooljobs.ts` (front page only, about 7 positions; company, location and salary not shown) |
 | jobsik.cz | Custom parser, `src/sources/jobsik.ts` (IT category, all pages; company, city and salary parsed when shown). Default source from build 0.1.47 (pending build) |
 | jobstack.it | Custom parser, `src/sources/jobstack.ts` (IT category pages chosen by query term; company, location and salary not shown) |
-| asociace.ai | Optional listing adapter: title and original URL; other fields are not inferred |
-| jenprace.cz | Optional first page of the IT listings; company, location and salary when shown |
-| dobraprace.cz | Optional first page of the IT listings; advertiser, location and salary when shown |
-| hitprace.cz | Optional public Data Engineer and Datový analytik listings for Prague and Brno; title checked for data relevance |
-| mpsv.cz | Optional official Úřad práce daily JSON changes; ICT/data roles only, not a full historical import |
+| asociace.ai | Custom parser, `src/sources/asociace-ai.ts` (job title and original URL; other fields are not shown) |
+| jenprace.cz | Custom parser, `src/sources/jenprace.ts` (IT category, first listing page; company, location and salary when shown) |
+| dobraprace.cz | Custom parser, `src/sources/dobraprace.ts` (IT category, first listing page; advertiser, location and salary when shown) |
+| hitprace.cz | Custom parser, `src/sources/hitprace.ts` (nationwide profession listings chosen by the configured search phrases) |
+| mpsv.cz | Custom parser, `src/sources/mpsv.ts` (official daily ICT/data changes; unavailable feed is skipped) |
 
-cocuma.cz is not in the default `sources` input; add it to the `sources` input to run it. The input accepts all seven source names.
+cocuma.cz, asociace.ai, jenprace.cz, dobraprace.cz, hitprace.cz and mpsv.cz are not in the default `sources` input. Add a source by name to enable it.
 
 ## What it does
 

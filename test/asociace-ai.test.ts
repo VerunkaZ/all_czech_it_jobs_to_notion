@@ -34,14 +34,14 @@ describe('Asociace AI listing', () => {
         )).map((offer) => offer.title)).toEqual(['Data A', 'Data B', 'Data C', 'Data D']);
     });
 
-    it('fetches only the list and caps results after the supplied filter', async () => {
+    it('caps raw results in listing order without applying relevance filters', async () => {
         const fetchHtml = vi.fn(async (_url: string) => listing(
             card('Sales', 'https://example.com/1'),
             card('Data Engineer', 'https://example.com/2'),
             card('Data Analyst', 'https://example.com/3'),
         ));
-        const results = await runAsociaceAi(fetchHtml, 1, (offer) => offer.title.startsWith('Data'));
+        const results = await runAsociaceAi(1, fetchHtml);
         expect(fetchHtml).toHaveBeenCalledExactlyOnceWith(ASOCIACE_AI_URL);
-        expect(results.map((offer) => offer.title)).toEqual(['Data Engineer']);
+        expect(results.map((offer) => offer.title)).toEqual(['Sales']);
     });
 });
