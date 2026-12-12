@@ -1,5 +1,15 @@
 # all-czech-it-jobs-to-notion: documentation
 
+> **Current as of 12 December 2026.** The Apify source snapshot is build **0.1.73** (compiled). The last all-source live test used build **0.1.70**. See [README](README.md) for current behavior and [source inventory](sources-list.md) for source status. The historical notes below describe their original builds and are not current configuration.
+
+## Verified release status
+
+- Build **0.1.70**: 19 sources in one live run, with Prague selected and a cap of 15 offers retained per source. After filtering and deduplication, 2 new pages were written to Notion and verified; no failed writes. This is not a guarantee of results from every site. The cap applies to offers retained by this Actor, not necessarily to requests or results fetched by upstream Store Actors.
+- Build **0.1.73**: compiled successfully, not run live. Includes the explicit-employer text fallback for Asociace AI and the Indeed file import. The employer fallback has not been verified in a subsequent live run. CoolJobs detail extraction is implemented and existing cards were backfilled where verified, but a new CoolJobs location write was not demonstrated by the full live run.
+- Inwork and Tip-práce are not used in the regular live configuration. Contractors.cz and Glassdoor are candidates only. Indeed is not a live collector. No new schedule, integration or public Actor release was enabled.
+
+---
+
 This document explains the steps taken to build this Actor and the logic behind each part of the code.
 
 The Actor was renamed from `czech-it-data-jobs-notion-v2` to `zpevakova.vero/all-czech-it-jobs-to-notion` (builds 0.1.26 and 0.1.27). The npm name in `package.json` was changed to match.
@@ -24,11 +34,6 @@ Collect new Czech IT and Data job offers from job boards twice a day, filter the
 | `src/sources/junior-guru.ts`, `src/sources/junior-guru-run.ts` | junior.guru parser |
 | `src/sources/datatalk.ts` | datatalk.cz parser |
 | `src/sources/titans.ts` | titans.cz and join.titans.eu parsers |
-| `src/sources/asociace-ai.ts` | asociace.ai parser |
-| `src/sources/jenprace.ts` | jenprace.cz parser |
-| `src/sources/dobraprace.ts` | dobraprace.cz parser |
-| `src/sources/hitprace.ts` | hitprace.cz parser |
-| `src/sources/mpsv.ts` | Optional MPSV daily ICT/data vacancy changes |
 | `src/sources/fetch.ts` | Shared fetch helper |
 | `src/types.ts` | Shared `JobOffer` and `Input` types |
 | `src/dedup.ts` | Remembers seen job IDs in a key-value store, so each job is pushed once |
@@ -39,8 +44,6 @@ Collect new Czech IT and Data job offers from job boards twice a day, filter the
 | `.actor/actor.json` | Actor metadata (name `all-czech-it-jobs-to-notion`) |
 | `sources-list.md` | Full list of job portals, with the Store Actor or custom parser for each |
 | `test/main.test.ts` | Tests that run against saved HTML, not live sites |
-
-The four optional web sources return the same `JobOffer` type as the existing sources. Each runner takes the listing in source order up to the configured cap; the shared city filter, deduplication, keyword filtering, dataset and Notion writeback remain in `src/main.ts`. HitPráce uses the configured search phrases on nationwide profession listings in input order. Source-specific listing IDs are retained for these new adapters; matching an offer across unrelated aggregators is not guaranteed. The four web sources are not enabled by default. MPSV is a separate optional official source: it reads daily ICT/data changes, returns offers to the same shared pipeline, and a download or parse failure is logged without stopping the other sources.
 
 ## Logic of each step
 
@@ -62,7 +65,9 @@ Jobs.cz location and salary are not returned by the Store Actor, so they stay em
 
 ### 3. Deduplicate (`dedup.ts`, `canonical.ts`)
 
-Each offer gets a canonical `id`. Jobs.cz postings use `jobs.cz:<number>` from the `/rpd/<number>/` or `/pd/<number>/` path, on any jobs.cz subdomain (for example `o2.jobs.cz/pd/<number>`), so an offer that prace.cz or an employer subdomain links to is matched to its Jobs.cz key. titans.cz uses `titans.cz:<reference code>`. Every other URL is used as-is, without its query string, so an offer shared by two sources is counted once. The key-value store keeps the set of IDs already pushed, capped at 20,000 entries. Only IDs not in that set move on to the next step.
+Each offer gets a canonical `id`. Jobs.cz postings use `jobs.cz:<number>` from the `/rpd/<number>/` or `/pd/<number>/` path, on any jobs.cz subdomain (for example `o2.jobs.cz/pd/<number>`), so an offer that prace.cz or an employer subdomain links to is matched to its Jobs.cz key. titans.cz uses `titans.cz:<reference code>`. Every other URL is used as-is, without its query string, so an offer shared by two sources is counted once. Jobs.cz and Profesia.cz offers both use this canonical id (build 0.1.60). Before that, their ids were prefixed with the source name, so the same posting could be counted twice.
+
+The key-value store keeps the set of IDs of offers written to Notion, capped at 20,000 entries. Only IDs not in that set move on to the next step. Offers rejected by the filters, or whose Notion push failed, are not stored, so they are checked again on the next run (build 0.1.60).
 
 ### 4. Filter for relevance (`filters.ts`)
 
@@ -79,7 +84,7 @@ City filter (builds 0.1.37 and 0.1.38): the `cities` input (empty means no filte
 ### 5. Store and push
 
 - Each kept offer is saved to the Actor's default dataset, so the results can be inspected in Apify Console.
-- Each new offer is added to Notion as a new page through `POST /v1/pages`, using the database ID from the input and the token from `NOTION_TOKEN`. If either is missing, the Notion step is skipped and the log says so.
+- Each new offer is added to Notion as a new page through `POST /v1/pages`, using the database ID from the input and the token from `NOTION_TOKEN`. If either is missing, the Notion step is skipped and the log says so. Requests are spaced about 350 ms apart. A 429 (rate limited) response is retried up to 5 attempts in total, using the Retry-After header when Notion sends it and exponential backoff otherwise (build 0.1.60).
 
 ## Notion setup
 
@@ -90,6 +95,8 @@ City filter (builds 0.1.37 and 0.1.38): the `cities` input (empty means no filte
 5. Add the token as a secret environment variable named `NOTION_TOKEN` in Apify Console (Actor settings, environment variables), and enter the database ID as a normal input. Do not paste the token in chat.
 
 ## Limitations and next steps
+
+- Build 0.1.60 (built 10 Dec 2026, SUCCEEDED): review fixes 1, 2, 3, 4 and 6, plus the jobstack.it parser fix. The parser takes the company from the logo alt text when it follows the title, and the location from the text between company and salary. Test run `3vr6A7KggKDR5N4YP` (jobstack.it, startupjobs.cz and cooljobs.eu, 3 items per source) returned 1 item, from startupjobs.cz. No jobstack.it offer came back because its 21 IDs are still in the seen list, so the jobstack.it fix is not yet verified live. Fixes 5 (remove the proxy path) and 7 (filter docs) are not done. Jobs.cz and Profesia.cz use the canonical id. Only offers written to Notion are marked seen. Code default `sources` matches the input form (eight sources). `JobOffer.source` includes `join.titans.eu`. Notion requests are throttled and retried on 429. The `join.titans.eu` source name now starts the Titans runner, which was not dispatched before. The Profesia query field now holds the search term (it held the source name before).
 
 - Jobs.cz and Profesia.cz have run live. The Notion push was verified on run `jnacsTDfQi4BaAqlo` (build 0.1.12, 19 Nov 2026): 19 pages created, 0 failed. Run `ISXW2gMxgqfdb4N9E` skipped Notion because its input had no token or database ID.
 - junior.guru and datatalk.cz have run live in the 19 Nov run; the database holds 6 and 9 of their rows. Some junior.guru postings link to other platforms (LinkedIn, profesia.sk), which is expected because the site aggregates them.
@@ -125,6 +132,7 @@ Two Titans listings are read by `src/sources/titans.ts`, both opt-in through the
 
 **Known gaps**
 
+- join.titans.eu offers are still labelled `source: titans.cz` by `titans.ts`. Selecting only `join.titans.eu` also returns titans.cz offers from the same run, because both listings come from one runner. Per-site labels and switches are not implemented yet.
 - Pagination reads listing pages 1 to 8 (`runTitans`, build 0.1.32). Titans lists 8 or more pages, so the cap of 8 covers most of its listing. join.titans.eu lists 120+ pages, so only the first 8 are read for it too. Coverage beyond page 8 is not implemented.
 - The titans.cz company is always "TITANS"; the end client is not named on the page.
 - The Data and BI group is on by default in the input schema and filters out Titans offers that do not contain its keywords. Test runs turn it off.

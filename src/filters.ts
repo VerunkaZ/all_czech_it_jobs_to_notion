@@ -34,12 +34,63 @@ function normalizeCity(text: string): string {
  * City filter for every source. Offers with no known location always pass.
  * An offer with a location passes if the location contains one of the chosen cities.
  */
+/** Alternative names for a city, so "Prague" matches an offer that says "Praha" and the reverse. */
+const CITY_ALIASES: Record<string, string[]> = {
+    praha: ['prague', 'praga'],
+    prague: ['praha', 'praga'],
+    brno: ['brunn'],
+    plzen: ['pilsen'],
+    pilsen: ['plzen'],
+};
+
+/** Remote and home-office offers pass the city filter, whatever city they name. */
+const REMOTE_MARKERS = ['remote', 'home office', 'home-office', 'homeoffice', 'z domova', 'anywhere'];
+
+/** Apply Prague-area matching only when Prague is among the selected cities. */
+const PRAGUE_NAMES = new Set(["praha","prague","praga"]);
+// Official Prague municipality annex and cadastre list, plus local aliases (e.g. Novodvorska).
+const PRAGUE_DISTRICTS = [
+    "andel", "barrandov", "bechovice", "benice", "bohnice", "branik", "brevnov",
+    "brezineves", "bubenec", "budejovicka", "butovice", "cakovice", "cernokostelecka", "cerny most",
+    "cerveny vrch", "chodov", "cholupice", "cimice", "dablice", "dejvice", "dolni chabry",
+    "dolni mecholupy", "dolni pocernice", "dubec", "florenc", "haje", "hajek u uhrinevsi", "hloubetin",
+    "hlubocepy", "hodkovicky", "holesovice", "holyne", "horni mecholupy", "horni pocernice", "hostavice",
+    "hostivar", "hradcany", "hrdlorezy", "i. p. pavlova", "jinonice", "jizni mesto", "josefov",
+    "kacerov", "kamyk", "karlin", "kbely", "klanovice", "kobylisy", "kolodeje",
+    "kolovraty", "komorany", "kosire", "kralovice", "krc", "kreslice", "kunratice",
+    "kyje", "ladvi", "lahovice", "letna", "letnany", "lhotka", "liben",
+    "liboc", "libus", "lipany", "lipence", "lochkov", "lysolaje", "mala chuchle",
+    "mala strana", "malesice", "masarykovo nadrazi", "michle", "miskovice", "modrany", "motol",
+    "na knizeci", "nebusice", "nedvezi", "nedvezi u rican", "nove butovice", "nove dvory", "nove mesto",
+    "novodvorska", "nusle", "opatov", "palmovka", "pankrac", "petriny", "petrovice",
+    "pisnice", "pitkovice", "podoli", "predni kopanina", "prosek", "radlice", "radotin",
+    "reporyje", "repy", "roztyly", "ruzyne", "satalice", "seberov", "sedlec",
+    "slivenec", "smichov", "sobin", "stare mesto", "sterboholy", "stodulek", "stodulky",
+    "strasnice", "stresovice", "strizkov", "suchdol", "tocna", "trebonice", "treboradice",
+    "troja", "uhrineves", "ujezd", "ujezd nad lesy", "ujezd u pruhonic", "vaclavske namesti", "veleslavin",
+    "velka chuchle", "vinohrady", "vinor", "vitezne namesti", "vltavska", "vokovice", "vrsovice",
+    "vysehrad", "vysocany", "zabehlice", "zadni kopanina", "zahradni mesto", "zbraslav", "zizkov",
+    "zlicin",
+];
+const EXPLICIT_NON_PRAGUE = /\b(?:brno|brunn|ostrava|plzen|pilsen|olomouc|liberec|pardubice|hradec kralove|ceske budejovice|kladno|beroun|bratislava)\b|\b(?:praha|prague|praga)[ -]*(?:vychod|zapad|east|west)\b/;
+const PRAGUE_CITY_WORD = /\b(?:praha|prague|praga)\b(?!\s*(?:[-–—]\s*)?(?:vychod|zapad|east|west)\b)|\b(?:praha|prague|praga)(?:[1-9]|1\d|2[0-2])\b/;
+const REMOTE_ONLY_LOCATION = /^(?:100\s*%\s*|fully\s+|plne\s+)?(?:remote|home[ -]?office|z domova|anywhere)(?:\s*[-–—,(/]\s*(?:cz|cr|cesko|czechia|czech republic|eu|europe|worldwide)\)?)?$/;
+
 export function matchesCity(job: JobOffer, cities: string[]): boolean {
-    const wanted = cities.map(normalizeCity).filter((c) => c.length > 0);
-    if (wanted.length === 0) return true;
-    if (!job.location || job.location.trim() === '') return true;
-    const location = normalizeCity(job.location);
-    return wanted.some((c) => location.includes(c));
+    const names = cities.map(normalizeCity).filter(Boolean);
+    if (!names.length || !job.location?.trim()) return true;
+    const location = normalizeCity(job.location).replace(/\s+/g, ' ');
+    if (!names.some((name) => PRAGUE_NAMES.has(name))) {
+        return REMOTE_MARKERS.some((marker) => location.includes(marker))
+            || names.flatMap((name) => [name, ...(CITY_ALIASES[name] ?? [])]).some((name) => location.includes(name));
+    }
+    if (REMOTE_ONLY_LOCATION.test(location)) return true;
+    if (PRAGUE_CITY_WORD.test(location)) return true;
+    if (!EXPLICIT_NON_PRAGUE.test(location.replace(/[–—]/g, '-'))
+        && PRAGUE_DISTRICTS.some((district) => hasWord(location, district))) return true;
+    // Mixed city selections can still explicitly allow other locations.
+    return names.filter((name) => !PRAGUE_NAMES.has(name))
+        .flatMap((name) => [name, ...(CITY_ALIASES[name] ?? [])]).some((name) => hasWord(location, name));
 }
 
 /**

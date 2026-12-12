@@ -10,8 +10,7 @@ import { fetchText } from './fetch.js';
  * Server-rendered category pages such as https://www.jobstack.it/it-jobs/python-developer.
  * Each search term is mapped to one category slug. Each offer is a link to
  * /it-job/<category>/<id>. The link text holds title, tags, company, location and
- * salary together, so only the title is taken from it. Company, location and
- * salary stay null for now.
+ * salary together, so only the title is taken from it. The company logo's alt text gives the company, and the text between it and the salary gives the location. Cards without a logo keep company and location null.
  *
  * Pages are read with ?page=N, up to MAX_PAGES_PER_CATEGORY per search term.
  */
@@ -25,6 +24,8 @@ export const JOBSTACK_CATEGORY_BY_QUERY: Record<string, string> = {
 const JOBSTACK_BASE = 'https://www.jobstack.it';
 const MAX_PAGES_PER_CATEGORY = 2;
 
+const SALARY_RE = /(až\s+[\d\s]+Kč\s*\/\s*měsíc|[\d\s]+Kč\s*\/\s*měsíc|Navrhni si mzdu)/i;
+
 const clean = (s: string | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
 
 export function parseJobstackListing(html: string, query: string): JobOffer[] {
@@ -33,16 +34,30 @@ export function parseJobstackListing(html: string, query: string): JobOffer[] {
 
   $('a[href*="/it-job/"]').each((_, el) => {
     const href = $(el).attr('href');
-    const title = clean($(el).text()).split(' ').slice(0, 12).join(' ');
+    const linkText = clean($(el).text());
+    const title = linkText.split(' ').slice(0, 12).join(' ');
     if (!href || !title) return;
+
+    const salaryMatch = linkText.match(SALARY_RE);
+    const salary = salaryMatch && salaryMatch.index !== undefined ? salaryMatch[0] : null;
+    const beforeSalary = salaryMatch && salaryMatch.index !== undefined ? linkText.slice(0, salaryMatch.index).trim() : linkText;
+
+    // The logo alt text is the company only when it appears after the title.
+    // Some cards use the title as alt text, which starts the link text and is rejected here.
+    const alt = clean($(el).find('img').first().attr('alt'));
+    const logoIsCompany = alt !== '' && !linkText.startsWith(alt) && beforeSalary.includes(alt);
+    const company = logoIsCompany ? alt : null;
+    const location = logoIsCompany
+      ? clean(beforeSalary.slice(beforeSalary.indexOf(alt) + alt.length)) || null
+      : null;
 
     const url = new URL(href, JOBSTACK_BASE).toString();
     offers.push({
       id: canonicalId(url),
       title,
-      company: null,
-      location: null,
-      salary: null,
+      company,
+      location,
+      salary,
       url,
       source: 'jobstack.it',
       query,

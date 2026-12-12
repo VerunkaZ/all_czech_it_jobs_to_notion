@@ -134,6 +134,7 @@ async function fetchBoundedText(url: string): Promise<string> {
 
 export async function runMpsv(
     maxItems: number,
+    accepts: (offer: JobOffer) => boolean,
     now = new Date(),
     download = fetchBoundedText,
 ): Promise<JobOffer[]> {
@@ -143,5 +144,5 @@ export async function runMpsv(
     if (!cities.size) throw new Error('MPSV municipality dictionary is empty.');
     const exports: unknown[] = [];
     for (const url of files) exports.push(JSON.parse(await download(url)) as unknown);
-    return parseMpsvVacancies(exports, cities, now).slice(0, maxItems);
+    return parseMpsvVacancies(exports, cities, now).filter(accepts).slice(0, maxItems);
 }

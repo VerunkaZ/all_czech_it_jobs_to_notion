@@ -1,35 +1,41 @@
-# Job board sources (user list)
+# Job board sources — audited against Actor dispatch
 
-Store Actor covers these:
-- https://www.jobs.cz/ -> shahidirfan/Jobs-cz-Scraper
-- https://www.profesia.cz/ -> unfenced-group/profesia-cz-scraper
-- https://www.startupjobs.cz/ -> tsutseisoftware/startupjobs-scraper (startupjobs.cz, default source since build 0.1.45)
+This list distinguishes live sources, inactive code, manual import and candidates. The saved regular input has 19 live sources; the shipped input schema preselects eight entries for new users (including the Titans alias). See the [README](README.md) for defaults. A listing here does not enable crawling or grant rights to reuse third-party data.
 
-Custom parser built:
-- https://data.mpsv.cz/web/data/prirustky-volnych-mist-za-celou-cr -> src/sources/mpsv.ts (opt-in official daily ICT/data changes; separate from Kurzy.cz)
-- https://www.hitprace.cz/ -> src/sources/hitprace.ts (opt-in; nationwide profession listings from configured search phrases)
-- https://www.dobraprace.cz/informacni-technologie/ -> src/sources/dobraprace.ts (opt-in; first public IT listing)
-- https://www.jenprace.cz/nabidky/informatika -> src/sources/jenprace.ts (opt-in; first public IT listing)
-- https://asociace.ai/prace/ -> src/sources/asociace-ai.ts (opt-in; title and original URL)
-- https://www.datatalk.cz/datajobs/ -> src/sources/datatalk.ts
-- https://junior.guru/jobs/ -> src/sources/junior-guru.ts
-- https://www.titans.cz/ -> src/sources/titans.ts
-- https://www.inwork.cz/ -> src/sources/inwork.ts (not in defaults; last recorded live test returned HTTP 403)
-- https://www.jobstack.it/ -> src/sources/jobstack.ts (IT category pages chosen by query term, up to 2 pages each; company, location and salary not shown; build 0.1.52, test run PdKRFo319oD1fNMue, 4 items)
-- https://www.cocuma.cz/jobs/ -> src/sources/cocuma.ts (page 1 only)
-- https://www.cooljobs.eu/cz -> src/sources/cooljobs.ts (front page only, about 7 positions; company, location and salary not in feed)
-- https://www.jobsik.cz/volna-pracovni-mista/it/ -> src/sources/jobsik.ts (IT category, all pages followed via ?paginator-page=N; title, company, city and salary parsed; default source since build 0.1.47, pending build)
+## Active — 19 sources
 
-Remaining portals (need custom parser or browser):
-- https://www.miton.cz/
-- https://www.atmoskop.cz/
-- https://cz.jooble.org/
-- https://www.volnamista.cz/
-- https://www.pracezarohem.cz/
-- https://www.prace-brigady.cz/ (listed twice in the original)
-- https://www.gigaprace.cz/
-- https://prace.centrum.cz/
-- https://tip-prace.cz/
-- https://prace.kurzy.cz/
-- https://prace.katalog.cz/
-- https://www.jenfirmy.cz/
+| Source | Implementation |
+| --- | --- |
+| jobs.cz | External Apify Store Actor, called through src/sources.ts |
+| profesia.cz | External Apify Store Actor, called through src/sources.ts |
+| startupjobs.cz | External Apify Store Actor, called through src/sources.ts |
+| jobstack.it | Own src/sources/jobstack.ts |
+| cocuma.cz | Own src/sources/cocuma.ts |
+| cooljobs.eu | Own src/sources/cooljobs.ts; matched detail supplies the location |
+| jobsik.cz | Own src/sources/jobsik.ts |
+| asociace.ai | Own src/sources/asociace-ai.ts; structured or explicit employer data |
+| datatalk.cz | Own src/sources/datatalk.ts |
+| junior.guru | Own src/sources/junior-guru.ts and runner |
+| titans.cz | Own src/sources/titans.ts; join.titans.eu is an alias, not a second source |
+| cz.jooble.org | Own src/sources/jooble.ts adapter to the official API |
+| dobraprace.cz | Own src/sources/dobraprace.ts |
+| hitprace.cz | Own src/sources/hitprace.ts |
+| jenprace.cz | Own src/sources/jenprace.ts |
+| prace-brigady.cz | Own src/sources/prace-brigady.ts |
+| prace.katalog.cz | Own src/sources/prace-katalog.ts |
+| jenfirmy.cz | Own src/sources/jenfirmy.ts |
+| mpsv.cz | Own src/sources/mpsv.ts; previously missing in this inventory |
+
+## Implemented, not in the regular live input
+
+- **inwork.cz**: src/sources/inwork.ts exists; live source disabled after access refused.
+- **tip-prace.cz**: src/sources/tip-prace.ts exists; live source disabled after HTTP 403. No bypass or public feed verified.
+- **Indeed Czechia**: implemented as manual authorized JSON export only; no crawler or external fetch. Pass the normalized input fields `countryCode` (`CZ`), `title` and `url`, with optional `company`, `location` and `salary`, in `indeedExport`. The manual path runs independently, uses the shared city/keyword filters, deduplication and limit, and previews in the dataset unless Notion writes are explicitly enabled with `indeedExportWriteToNotion`. [Job Sync](https://docs.indeed.com/job-sync-api/) is for employers' postings, not an export feed. [Indeed terms](https://www.indeed.com/legal).
+
+## No parser or approved live adapter (10)
+
+- **miton.cz** — no individual job listings found in prior review.
+- **atmoskop.cz**, **volnamista.cz**, **pracezarohem.cz**, **gigaprace.cz**, **prace.centrum.cz**, **prace.kurzy.cz** — not implemented. Verify a permitted, useful source before reconsidering.
+- **prace.cz** — not implemented; previously excluded due to overlap with Jobs.cz.
+- **Contractors.cz** — [Czech IT listings](https://www.contractors.cz/cz/nabizene-pozice); no approved feed for this integration verified.
+- **Glassdoor** — requires an authorized route for automated collection and the destination. [Terms](https://www.glassdoor.com/about/terms-2025-11-19/) · [API terms](https://www.glassdoor.com/crs/api/glassdoor-public-api-terms.pdf).

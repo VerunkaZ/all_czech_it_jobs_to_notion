@@ -1,5 +1,6 @@
 import { Actor, log } from 'apify';
 import type { JobOffer } from './types.js';
+import { canonicalId } from './canonical.js';
 
 // Store Actors used for each source. Their input and output schemas were
 // checked with fetch-actor-details before writing this file.
@@ -15,11 +16,15 @@ export async function runJobsCz(queries: string[], maxItems: number): Promise<Jo
     const offers: JobOffer[] = [];
 
     for (const query of queries) {
-        const run = await Actor.call(JOBS_CZ_ACTOR, { keyword: query, results_wanted: maxItems, collectDetails: true });
+        const remaining = maxItems - offers.length;
+        if (remaining <= 0) break;
+        const run = await Actor.call(JOBS_CZ_ACTOR, { keyword: query, results_wanted: remaining, collectDetails: true });
         const items = await readDataset(run.defaultDatasetId);
         log.info(`jobs.cz "${query}": ${items.length} items from ${JOBS_CZ_ACTOR}`);
         for (const item of items) {
-            offers.push(toOffer('jobs.cz', item, item.url ?? '', query));
+            const offer = toOffer('jobs.cz', item, item.url ?? '', query);
+            if (offer.url && !offers.some((existing) => existing.id === offer.id)) offers.push(offer);
+            if (offers.length >= maxItems) break;
         }
     }
 
@@ -33,11 +38,15 @@ export async function runProfesiaCz(queries: string[], maxItems: number): Promis
     const offers: JobOffer[] = [];
 
     for (const query of queries) {
-        const run = await Actor.call(PROFESIA_CZ_ACTOR, { searchQuery: query, maxItems });
+        const remaining = maxItems - offers.length;
+        if (remaining <= 0) break;
+        const run = await Actor.call(PROFESIA_CZ_ACTOR, { searchQuery: query, maxItems: remaining });
         const items = await readDataset(run.defaultDatasetId);
         log.info(`profesia.cz "${query}": ${items.length} items`);
         for (const item of items) {
-            offers.push(toOffer('profesia.cz', item, query, 'profesia.cz'));
+            const offer = toOffer('profesia.cz', item, '', query);
+            if (offer.url && !offers.some((existing) => existing.id === offer.id)) offers.push(offer);
+            if (offers.length >= maxItems) break;
         }
     }
 
@@ -101,7 +110,7 @@ function toOffer(source: JobOffer['source'], item: any, fallbackUrl: string, que
     // Placeholder text like "...kde jinde." is not a company name.
     const company = cleaned && !cleaned.startsWith('...') ? cleaned : null;
     return {
-        id: `${source}:${url}`,
+        id: canonicalId(url),
         source,
         title,
         company,

@@ -1,7 +1,7 @@
 export interface JobOffer {
     /** Stable key used for deduplication across runs, e.g. "jobs.cz:https://...". */
     id: string;
-    source: 'jobs.cz' | 'profesia.cz' | 'junior.guru' | 'datatalk.cz' | 'titans.cz' | 'cocuma.cz' | 'startupjobs.cz' | 'cooljobs.eu' | 'jobsik.cz' | 'jobstack.it' | 'inwork.cz' | 'asociace.ai' | 'jenprace.cz' | 'dobraprace.cz' | 'hitprace.cz' | 'mpsv.cz';
+    source: 'jobs.cz' | 'profesia.cz' | 'junior.guru' | 'datatalk.cz' | 'titans.cz' | 'join.titans.eu' | 'cocuma.cz' | 'startupjobs.cz' | 'cooljobs.eu' | 'jobsik.cz' | 'jobstack.it' | 'inwork.cz' | 'prace-brigady.cz' | 'jenfirmy.cz' | 'prace.katalog.cz' | 'tip-prace.cz' | 'cz.jooble.org' | 'asociace.ai' | 'jenprace.cz' | 'dobraprace.cz' | 'mpsv.cz' | 'hitprace.cz' | 'indeed.com';
     title: string;
     company: string | null;
     location: string | null;
@@ -12,6 +12,9 @@ export interface JobOffer {
 }
 
 export interface Input {
+    /** Authorized Indeed export; method does not fetch from Indeed. */
+    indeedExport?: unknown[];
+    indeedExportWriteToNotion?: boolean;
     /** Search terms, one search per term on each board. */
     searchQueries?: string[];
     /** Which job boards to query. */

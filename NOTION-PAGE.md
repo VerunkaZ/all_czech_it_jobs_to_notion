@@ -1,9 +1,19 @@
 # Apify: Czech IT and data job collector
 
-## Status (23 Nov 2026)
+> **Current as of 12 December 2026.** The Apify source snapshot is build **0.1.73** (compiled). The last all-source live test used build **0.1.70**. See [README](README.md) for current behavior and [source inventory](sources-list.md) for source status. The historical notes below describe their original builds and are not current configuration.
+
+## Verified release status
+
+- Build **0.1.70**: 19 sources in one live run, with Prague selected and a cap of 15 offers retained per source. After filtering and deduplication, 2 new pages were written to Notion and verified; no failed writes. This is not a guarantee of results from every site. The cap applies to offers retained by this Actor, not necessarily to requests or results fetched by upstream Store Actors.
+- Build **0.1.73**: compiled successfully, not run live. Includes the explicit-employer text fallback for Asociace AI and the Indeed file import. The employer fallback has not been verified in a subsequent live run. CoolJobs detail extraction is implemented and existing cards were backfilled where verified, but a new CoolJobs location write was not demonstrated by the full live run.
+- Inwork and Tip-práce are not used in the regular live configuration. Contractors.cz and Glassdoor are candidates only. Indeed is not a live collector. No new schedule, integration or public Actor release was enabled.
+
+---
+
+## Status (10 Dec 2026)
 
 - Goal: collect Czech IT and data job offers twice a day into a Notion database.
-- Actor: `zpevakova.vero/all-czech-it-jobs-to-notion`, build 0.1.32 (tag latest). Build 0.1.29 is the last Notion-tested build; build 0.1.32 has a Titans-only test (run aKNyhE5OfqUcOWEBG).
+- Actor: `zpevakova.vero/all-czech-it-jobs-to-notion`, build 0.1.60 (tag latest, 10 Dec 2026). Build 0.1.29 is the last Notion-tested build; build 0.1.32 has a Titans-only test (run aKNyhE5OfqUcOWEBG).
 - Working live: Jobs.cz (Store Actor shahidirfan/Jobs-cz-Scraper), Profesia.cz (Store Actor unfenced-group/profesia-cz-scraper), junior.guru and datatalk.cz (custom parsers). Both custom parsers are active in the default sources.
 - Notion push verified on build 0.1.29: run Qluy1s6zKj7lJLh67 created 8 pages, 0 failed. The token is read from NOTION_TOKEN and the database ID from the notion_database_id environment variable.
 - Working live: titans.cz (custom parser). Build 0.1.19 test run zwAYiaY7o2uRTBWO9 returned 5 offers. Build 0.1.32 reads Titans listing pages 1 to 8. Titans is in the default sources.
@@ -23,9 +33,9 @@
 
 1. Build sources: one Jobs.cz search per query, one Profesia run per query, and one fetch each of datatalk.cz, junior.guru, and the Titans listings.
 2. Normalize each item to JobOffer (id, source, title, company, location, salary, url, query, scrapedAt).
-3. Dedup against SEEN_JOB_IDS in the Actor key-value store (capped at 20,000 ids).
+3. Dedup against SEEN_JOB_IDS in the Actor key-value store (capped at 20,000 ids). Only offers written to Notion are stored, so offers rejected by filters or failed in the Notion push are checked again next run.
 4. Filter with include and exclude keywords on the title. Only the Data and BI group is on by default.
-5. Store the results in the dataset and push new offers to Notion.
+5. Store the results in the dataset and push new offers to Notion. Notion requests are spaced about 350 ms apart and retried on 429 responses (up to 5 attempts).
 
 ## Files
 

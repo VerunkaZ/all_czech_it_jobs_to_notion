@@ -11,14 +11,42 @@ import { runCocuma } from './sources/cocuma.js';
 import { runCooljobs } from './sources/cooljobs.js';
 import { runJobsik } from './sources/jobsik.js';
 import { runJobstack } from './sources/jobstack.js';
+import { runInwork } from './sources/inwork.js';
+import { runPraceBrigady } from './sources/prace-brigady.js';
+import { runJenFirmy } from './sources/jenfirmy.js';
+import { runPraceKatalog } from './sources/prace-katalog.js';
+import { runTipPrace } from './sources/tip-prace.js';
+import { runJooble } from './sources/jooble.js';
 import { runAsociaceAi } from './sources/asociace-ai.js';
 import { runJenPrace } from './sources/jenprace.js';
 import { runDobraPrace } from './sources/dobraprace.js';
-import { runHitPrace } from './sources/hitprace.js';
 import { runMpsv } from './sources/mpsv.js';
-import { runInwork } from './sources/inwork.js';
+import { runHitPrace } from './sources/hitprace.js';
 import { fetchText } from './sources/fetch.js';
 import type { JobOffer, Input } from './types.js';
+
+// Manual input shape. This is not an Indeed API or a scraper.
+function parseIndeedExport(rows: readonly unknown[], maxItems: number, accepts: (offer: JobOffer) => boolean): JobOffer[] {
+    const clean = (x: unknown): string => typeof x === 'string' ? x.replace(/\s+/g, ' ').trim() : '';
+    const offers = new Map<string, JobOffer>();
+    const scrapedAt = new Date().toISOString();
+    for (const raw of rows.slice(0, 5000)) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+        const row = raw as Record<string, unknown>;
+        const title = clean(row.title);
+        const link = /^https:\/\/(?:cz\.|www\.)indeed\.com\/viewjob\?jk=([a-f0-9]{16})(?:[&#][^\s]*)?$/i.exec(clean(row.url));
+        const jobKey = link?.[1]?.toLowerCase();
+        if (clean(row.countryCode).toUpperCase() !== 'CZ' || !title || title.length > 300 || !jobKey || offers.has(jobKey)) continue;
+        const offer: JobOffer = { id: 'indeed.com:' + jobKey, source: 'indeed.com', title,
+            url: 'https://cz.indeed.com/viewjob?jk=' + jobKey,
+            company: clean(row.company).slice(0, 200) || null, location: clean(row.location).slice(0, 200) || null,
+            salary: clean(row.salary).slice(0, 200) || null, query: '', scrapedAt };
+        if (!accepts(offer)) continue;
+        offers.set(jobKey, offer);
+        if (offers.size >= maxItems) break;
+    }
+    return [...offers.values()];
+}
 
 await Actor.init();
 
@@ -26,7 +54,7 @@ const input = ((await Actor.getInput<Input>()) ?? {}) as Input;
 
 const {
     searchQueries = ['data engineer', 'data analyst', 'python', 'machine learning', 'bi developer'],
-    sources = ['jobs.cz', 'profesia.cz', 'junior.guru', 'datatalk.cz'],
+    sources = ['jobs.cz', 'profesia.cz', 'junior.guru', 'datatalk.cz', 'titans.cz', 'join.titans.eu', 'startupjobs.cz', 'jobsik.cz'],
     maxItemsPerSource = 5,
     customKeywords = [],
     excludeKeywords = [],
@@ -53,62 +81,55 @@ if (existingNotionUrls.size > 0) {
     log.info(`Notion already holds ${existingNotionUrls.size} offer URLs; these are skipped.`);
 }
 
-// Run each source's Store Actor, collect everything into one list.
+// Enforce a single result budget per parser, not per search term.
+const sourceLimit = Number.isSafeInteger(maxItemsPerSource) && maxItemsPerSource > 0 ? maxItemsPerSource : 5;
 const collected: JobOffer[] = [];
-
-if (sources.includes('jobs.cz')) {
-    collected.push(...(await runJobsCz(searchQueries, maxItemsPerSource)));
-}
-if (sources.includes('profesia.cz')) {
-    collected.push(...(await runProfesiaCz(searchQueries, maxItemsPerSource)));
-}
-if (sources.includes('junior.guru')) {
-    collected.push(...(await runJuniorGuru(searchQueries, maxItemsPerSource, fetchText)));
-}
-if (sources.includes('datatalk.cz')) {
-    collected.push(...(await runDatatalk(fetchText, searchQueries, maxItemsPerSource)));
-}
-if (sources.includes('titans.cz')) {
-    collected.push(...(await runTitans(maxItemsPerSource, existingNotionUrls)));
-}
-if (sources.includes('startupjobs.cz')) {
-    collected.push(...(await runStartupJobs(searchQueries, maxItemsPerSource)));
-}
-if (sources.includes('cooljobs.eu')) {
-    collected.push(...(await runCooljobs(maxItemsPerSource)));
-}
-if (sources.includes('jobsik.cz')) {
-    collected.push(...(await runJobsik(maxItemsPerSource)));
-}
-if (sources.includes('jobstack.it')) {
-    collected.push(...(await runJobstack(searchQueries, maxItemsPerSource)));
-}
-if (sources.includes('inwork.cz')) {
-    collected.push(...(await runInwork()));
-}
-if (sources.includes('mpsv.cz')) {
+const manualIndeed = Array.isArray(input.indeedExport) && input.indeedExport.length > 0;
+const effectiveSources: JobOffer['source'][] = manualIndeed ? ['indeed.com'] : sources;
+const indeedPreview = manualIndeed && input.indeedExportWriteToNotion !== true;
+const cocumaCityList = cocumaCities?.length ? cocumaCities : cities;
+const acceptsLegacyOffer = (offer: JobOffer) =>
+    matchesCity(offer, cities) && matchesFilters(offer, keywords, excludeKeywords) && !existingNotionUrls.has(offer.url);
+const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () => Promise<JobOffer[]> }> = [
+    { sources: ['indeed.com'], run: async () => parseIndeedExport(input.indeedExport ?? [], sourceLimit, acceptsLegacyOffer) },
+    { sources: ['jobs.cz'], run: () => runJobsCz(searchQueries, sourceLimit) },
+    { sources: ['profesia.cz'], run: () => runProfesiaCz(searchQueries, sourceLimit) },
+    { sources: ['junior.guru'], run: () => runJuniorGuru(searchQueries, sourceLimit, fetchText) },
+    { sources: ['datatalk.cz'], run: () => runDatatalk(fetchText, searchQueries, sourceLimit) },
+    { sources: ['titans.cz', 'join.titans.eu'], run: () => runTitans(sourceLimit, existingNotionUrls) },
+    { sources: ['startupjobs.cz'], run: () => runStartupJobs(searchQueries, sourceLimit) },
+    { sources: ['cooljobs.eu'], run: () => runCooljobs(sourceLimit) },
+    { sources: ['jobsik.cz'], run: () => runJobsik(sourceLimit) },
+    { sources: ['jobstack.it'], run: () => runJobstack(searchQueries, sourceLimit) },
+    { sources: ['inwork.cz'], run: () => runInwork() },
+    { sources: ['cocuma.cz'], run: () => runCocuma(searchQueries, cocumaCityList, cocumaMaxPages, sourceLimit) },
+    { sources: ['prace-brigady.cz'], run: () => runPraceBrigady(sourceLimit) },
+    { sources: ['jenfirmy.cz'], run: () => runJenFirmy(sourceLimit) },
+    { sources: ['prace.katalog.cz'], run: () => runPraceKatalog(sourceLimit) },
+    { sources: ['tip-prace.cz'], run: () => runTipPrace(sourceLimit) },
+    { sources: ['cz.jooble.org'], run: () => runJooble(searchQueries, sourceLimit) },
+    { sources: ['asociace.ai'], run: () => runAsociaceAi(fetchText, sourceLimit, acceptsLegacyOffer) },
+    { sources: ['jenprace.cz'], run: () => runJenPrace(fetchText, sourceLimit, acceptsLegacyOffer) },
+    { sources: ['dobraprace.cz'], run: () => runDobraPrace(fetchText, sourceLimit, acceptsLegacyOffer) },
+    { sources: ['mpsv.cz'], run: () => runMpsv(sourceLimit, acceptsLegacyOffer) },
+    { sources: ['hitprace.cz'], run: () => runHitPrace(fetchText, cities, sourceLimit, acceptsLegacyOffer) },
+];
+const unknownSources = effectiveSources.filter((source) => !jobs.some((job) => job.sources.includes(source)));
+if (unknownSources.length) throw new Error('Unwired sources: ' + unknownSources.join(', '));
+for (const job of jobs) {
+    const source = job.sources.find((key) => effectiveSources.includes(key));
+    if (!source) continue;
     try {
-        collected.push(...(await runMpsv(maxItemsPerSource)));
+        const offers = await job.run();
+        const unique = [...new Map(offers.filter((offer) => offer.id && offer.url).map((offer) => [offer.id, offer])).values()];
+        const kept = unique.slice(0, sourceLimit);
+        collected.push(...kept);
+        log.info('SOURCE_RESULT ' + source + ': returned=' + offers.length + ', kept=' + kept.length + ', limit=' + sourceLimit);
     } catch (error) {
-        log.warning(`mpsv.cz skipped: ${error instanceof Error ? error.message : String(error)}`);
+        const message = error instanceof Error ? error.message : String(error);
+        const status = message.match(/HTTP (\d{3})/)?.[1];
+        log.warning('SOURCE_RESULT ' + source + ': failed' + (status ? ' HTTP ' + status : ''));
     }
-}
-if (sources.includes('hitprace.cz')) {
-    collected.push(...(await runHitPrace(searchQueries, maxItemsPerSource)));
-}
-if (sources.includes('dobraprace.cz')) {
-    collected.push(...(await runDobraPrace(maxItemsPerSource)));
-}
-if (sources.includes('jenprace.cz')) {
-    collected.push(...(await runJenPrace(maxItemsPerSource)));
-}
-if (sources.includes('asociace.ai')) {
-    collected.push(...(await runAsociaceAi(maxItemsPerSource)));
-}
-if (sources.includes('cocuma.cz')) {
-    // Cocuma narrows its own listing by city too; falls back to the general city list.
-    const cocumaCityList = cocumaCities && cocumaCities.length > 0 ? cocumaCities : cities;
-    collected.push(...(await runCocuma(searchQueries, cocumaCityList, cocumaMaxPages, maxItemsPerSource)));
 }
 
 // Dedupe against previous runs, apply keyword filters, push to Notion.
@@ -121,19 +142,29 @@ const matching = cityMatched.filter((job) => matchesFilters(job, keywords, exclu
 log.info(`Collected ${collected.length} offers, ${fresh.length} new, ${matching.length} match filters`);
 log.info(`City filter: ${cities.length ? cities.join(', ') : 'none'}; removed ${collected.length - collectedInCity.length} offers outside the chosen cities.`);
 
-if (matching.length > 0) {
+let writtenToNotion: JobOffer[] = [];
+if (matching.length === 0) {
+    log.info('NOTION_SYNC skipped_no_matches: no new offers passed the filters.');
+} else {
     await Actor.pushData(matching);
     const token = process.env.NOTION_TOKEN;
-    if (token && notionDatabaseId) {
+    if (indeedPreview) {
+        log.info('NOTION_SYNC preview_only: no pages written.');
+    } else if (token && notionDatabaseId) {
         const result = await pushToNotion(matching, token, notionDatabaseId);
-        log.info(`Notion: created ${result.created} pages, ${result.failed} failed`);
+        writtenToNotion = result.written;
+        const status = result.failed === 0 ? 'written' : result.created === 0 ? 'failed' : 'partial';
+        const summary = `NOTION_SYNC ${status}: ${result.created}/${matching.length} written, ${result.failed} failed.`;
+        if (result.failed > 0) log.warning(summary);
+        else log.info(summary);
     } else {
-        log.warning('NOTION_TOKEN secret or notion_database_id is missing, skipping Notion sync.');
+        log.warning('NOTION_SYNC skipped_missing_config: NOTION_TOKEN or notion_database_id is missing.');
     }
 }
 
-// Remember every new offer, even ones filtered out, so they are not re-checked next run.
-for (const job of fresh) seen.add(job.id);
-await saveSeenIds(seen);
+// Mark as seen only the offers written to Notion. Offers rejected by filters, or whose
+// Notion push failed, stay unseen so they are checked again on the next run.
+for (const job of writtenToNotion) seen.add(job.id);
+if (!indeedPreview) await saveSeenIds(seen);
 
 await Actor.exit();

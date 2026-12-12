@@ -5,8 +5,48 @@ import type { JobOffer } from './types.js';
 const NOTION_API = 'https://api.notion.com/v1';
 const NOTION_VERSION = '2022-06-28';
 
+// Notion allows about 3 requests per second per integration.
+const MIN_INTERVAL_MS = 350;
+// Total attempts for one request when Notion answers 429 (rate limited).
+const MAX_ATTEMPTS = 5;
+
+let lastRequestAt = 0;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Calls the Notion API with spacing between requests and retries on 429.
+ * Uses the Retry-After header when Notion sends one, otherwise backs off exponentially.
+ */
+async function notionRequest(url: string, method: string, token: string, body: unknown): Promise<Response> {
+    const init = {
+        method,
+        headers: {
+            Authorization: `Bearer ${token}`,
+            'Notion-Version': NOTION_VERSION,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+    };
+
+    for (let attempt = 1; ; attempt++) {
+        const wait = lastRequestAt + MIN_INTERVAL_MS - Date.now();
+        if (wait > 0) await sleep(wait);
+        lastRequestAt = Date.now();
+
+        const res = await fetch(url, init);
+        if (res.status !== 429 || attempt >= MAX_ATTEMPTS) return res;
+
+        const retryAfter = Number(res.headers.get('retry-after'));
+        const delayMs = retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt;
+        log.warning(`Notion rate limit hit; retrying in ${delayMs} ms (attempt ${attempt} of ${MAX_ATTEMPTS}).`);
+        await sleep(delayMs);
+    }
+}
+
 /**
  * Creates one page per job offer in the given Notion database.
+ * Returns the offers that were written, so the caller marks only those as seen.
  *
  * The database must have these properties (names are case-sensitive):
  *   Name (title), Company (rich text), Location (rich text), Salary (rich text),
@@ -19,8 +59,8 @@ export async function pushToNotion(
     offers: JobOffer[],
     token: string,
     databaseId: string,
-): Promise<{ created: number; failed: number }> {
-    let created = 0;
+): Promise<{ created: number; failed: number; written: JobOffer[] }> {
+    const written: JobOffer[] = [];
     let failed = 0;
 
     for (const offer of offers) {
@@ -38,25 +78,17 @@ export async function pushToNotion(
             },
         };
 
-        const res = await fetch(`${NOTION_API}/pages`, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${token}`,
-                'Notion-Version': NOTION_VERSION,
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(body),
-        });
+        const res = await notionRequest(`${NOTION_API}/pages`, 'POST', token, body);
 
         if (res.ok) {
-            created++;
+            written.push(offer);
         } else {
             failed++;
             log.warning(`Notion rejected "${offer.title}": ${res.status} ${await res.text()}`);
         }
     }
 
-    return { created, failed };
+    return { created: written.length, failed, written };
 }
 
 /**
@@ -69,15 +101,12 @@ export async function loadExistingUrls(token: string, databaseId: string): Promi
     let cursor: string | undefined;
 
     do {
-        const res = await fetch(`${NOTION_API}/databases/${databaseId}/query`, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${token}`,
-                'Notion-Version': NOTION_VERSION,
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) }),
-        });
+        const res = await notionRequest(
+            `${NOTION_API}/databases/${databaseId}/query`,
+            'POST',
+            token,
+            { page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) },
+        );
         if (!res.ok) {
             throw new Error(`Notion database query failed: ${res.status} ${await res.text()}`);
         }

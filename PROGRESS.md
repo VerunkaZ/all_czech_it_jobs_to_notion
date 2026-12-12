@@ -1,5 +1,15 @@
 # all-czech-it-jobs-to-notion: progress (23 Nov 2026)
 
+> **Current as of 12 December 2026.** The Apify source snapshot is build **0.1.73** (compiled). The last all-source live test used build **0.1.70**. See [README](README.md) for current behavior and [source inventory](sources-list.md) for source status. The historical notes below describe their original builds and are not current configuration.
+
+## Verified release status
+
+- Build **0.1.70**: 19 sources in one live run, with Prague selected and a cap of 15 offers retained per source. After filtering and deduplication, 2 new pages were written to Notion and verified; no failed writes. This is not a guarantee of results from every site. The cap applies to offers retained by this Actor, not necessarily to requests or results fetched by upstream Store Actors.
+- Build **0.1.73**: compiled successfully, not run live. Includes the explicit-employer text fallback for Asociace AI and the Indeed file import. The employer fallback has not been verified in a subsequent live run. CoolJobs detail extraction is implemented and existing cards were backfilled where verified, but a new CoolJobs location write was not demonstrated by the full live run.
+- Inwork and Tip-práce are not used in the regular live configuration. Contractors.cz and Glassdoor are candidates only. Indeed is not a live collector. No new schedule, integration or public Actor release was enabled.
+
+---
+
 ## Goal
 Collect Czech IT and data job offers twice a day and push new ones to a Notion database.
 
@@ -16,11 +26,12 @@ Collect Czech IT and data job offers twice a day and push new ones to a Notion d
 | cocuma.cz | Custom parser `src/sources/cocuma.ts`, not in default `sources` | Live test on build 0.1.35 (run `ofFaxSXJimMj1qNci`, query "Praha"): 5 items, page 1 only (233 open jobs). Default queries returned 0. Salary always empty. Build 0.1.36 added `q` and `city` filters (run `bVH6H0WHe17T8iBpj`, 5 Praha items). Build 0.1.38 city filter tested (see Done) |
 | startupjobs.cz | Store Actor `tsutseisoftware/startupjobs-scraper`, source tag `startupjobs.cz`, not in default `sources` | Wired in build 0.1.44. Live test run `7m1L9ZHk4aCe3c8VE` (query "python", 5 items, Praha, all with URLs, salary empty) |
 | jobsik.cz | Custom parser `src/sources/jobsik.ts`, default `sources` from build 0.1.47 | Live test on build 0.1.46 (run `YQ7GWFraJE7axbCxt`): 5 items, Notion 5 pages, 0 failed; company, location and salary were empty. Build 0.1.47 parses those fields and reads all IT pages (pending build, not yet tested) |
-| jobstack.it | Custom parser `src/sources/jobstack.ts`, not in default `sources` | Build 0.1.52. Test run `PdKRFo319oD1fNMue` (query "data analyst", 4 items, Notion 4 pages, 0 failed). Query "python" matched no Data and BI titles. Company, location and salary empty |
+| jobstack.it | Custom parser `src/sources/jobstack.ts`, not in default `sources` | Build 0.1.52. Test run `PdKRFo319oD1fNMue` (query "data analyst", 4 items, Notion 4 pages, 0 failed). Query "python" matched no Data and BI titles. Build 0.1.60 parses company and location (see Done); not yet verified live |
 | inwork.cz | Custom parser `src/sources/inwork.ts`, not in default `sources` | Build 0.1.54 (`soJ639b6pbomHQ6x1`). Test run `0dn5hrkhqnXOoC0VR` FAILED: the IT category page returned HTTP 403 to the Actor's plain fetch, while the web fetch tool read it. Not yet fixed |
 | Other portals | Not started | See `sources-list.md` |
 
 ## Done
+- Build 0.1.60 (10 Dec 2026, built and SUCCEEDED; test run `3vr6A7KggKDR5N4YP` returned 1 startupjobs.cz item, no jobstack.it item because its 21 IDs are still in the seen list). Includes the jobstack.it company and location parser in `src/sources/jobstack.ts`: review fixes applied to v0.1. Jobs.cz and Profesia.cz offers use the canonical id (`src/sources.ts`). Only offers written to Notion are marked seen, so rejected or failed-push offers are checked again next run (`src/main.ts`). Code default `sources` now matches the input form, eight sources (`src/main.ts`). `join.titans.eu` added to the `JobOffer.source` union (`src/types.ts`). Notion requests spaced about 350 ms apart with up to 5 attempts on 429 (`src/notion.ts`). Proxy removal from `src/sources/fetch.ts` not done (user did not select it). Filter docs fix (DOCUMENTATION.md filter sections, `src/filters.ts`) not done.
 - Build 0.1.57 (5 Dec 2026, build `GT2FhoIOJ50ODTixE`): inwork.cz fetch switched to the residential proxy group. Test run `UfHEVAd4MJsfUCJxD` (query "python", Data and BI on) still got HTTP 403, so the residential proxy is blocked too. inwork.cz is not usable from the Actor for now.
  (failed, TypeScript error on proxy URL) and 0.1.56 (5 Dec 2026, build `1gQadl7na2117RXEw`): inwork.cz page is fetched through an Apify datacenter proxy (`fetchTextViaProxy` in `src/sources/fetch.ts`, `undici` added to `package.json`). Test run `uOafORcmGcKmUYhQF` (query "python", Data and BI on) still got HTTP 403, so the datacenter proxy is blocked too. Next: residential proxy group switched on in `fetch.ts` (build in progress, test pending).
 - Build 0.1.54 (5 Dec 2026, build `soJ639b6pbomHQ6x1`): inwork.cz parser added (`src/sources/inwork.ts`, IT category page 1, title from link text, location from URL path, company from bold text, salary only when shown). Wired into `src/types.ts` and `src/main.ts`. Test run `0dn5hrkhqnXOoC0VR` (query "python", Data and BI on, Notion on) failed with HTTP 403 on inwork.cz, so nothing was written to Notion. Needs a request that passes the site's bot check before the parser can be tested.
