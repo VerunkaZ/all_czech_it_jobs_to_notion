@@ -19,6 +19,7 @@ For the full history, design decisions and test results, see [DOCUMENTATION.md](
 | join.titans.eu | Custom parser, `src/sources/titans.ts` (freelance projects) |
 | cocuma.cz | Custom parser, `src/sources/cocuma.ts` (searched by phrase; first listing page by default; city filtered by the global `cities` input; salary not shown) |
 | startupjobs.cz | Store Actor `tsutseisoftware/startupjobs-scraper` (child run, salary often empty) |
+| linkedin.com | Store Actor `BHzefUZlZRKWxkTck` (child run; one title/location search per query) |
 | cooljobs.eu | Custom parser, `src/sources/cooljobs.ts` (front page only, about 7 positions; company, location and salary not shown) |
 | jobsik.cz | Custom parser, `src/sources/jobsik.ts` (IT category, all pages; company, city and salary parsed when shown). Included in the input defaults |
 | jobstack.it | Custom parser, `src/sources/jobstack.ts` (IT category pages chosen by query term; company from the logo when it follows the title, location and salary parsed; not yet verified live) |
@@ -40,7 +41,7 @@ Inwork and Profesia.sk stay listed in the [source inventory](sources-list.md) fo
 
 | Field | Purpose |
 |---|---|
-| `sources` | Job boards to crawl. Default: the 19 boards listed under Sources (the same list as the input form) |
+| `sources` | Job boards to crawl. Default: the 22 source selections listed in the input form |
 | `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Keyword groups to match in the title. Only Data and BI is on by default |
 | `customKeywords` | Extra words to match in the title |
 | `excludeKeywords` | Words that drop an offer when they appear in the title |
@@ -53,6 +54,8 @@ Notion settings:
 
 - **Token:** only the secret environment variable `NOTION_TOKEN`. It is not an input field.
 - **Database ID:** the environment variable `notion_database_id` first, then the `notionDatabaseId` input.
+
+The LinkedIn child Actor uses the standard Apify `APIFY_TOKEN`; when that is unset, it also accepts the secret environment variable `Apify`. The token is never logged or included in Actor input.
 
 Notion runs only when both a token and a database ID are found. Otherwise the Notion step is skipped and the log says so. Notion requests are spaced about 350 ms apart and retried up to 5 times on a 429 response (build 0.1.60).
 

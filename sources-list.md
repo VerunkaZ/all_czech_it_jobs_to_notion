@@ -2,7 +2,7 @@
 
 This public source snapshot is based on Apify build 0.1.92. Inwork and Profesia.sk are tracked in the source inventory for future access changes, but are not part of this snapshot's default run. No new automated adapter for Profesia.sk is included. The existing Profesia.cz integration and the legacy Inwork files are unchanged.
 
-This list distinguishes live sources, inactive code, manual import and candidates. The saved regular input has 19 live sources. A listing here does not enable crawling or grant rights to reuse third-party data.
+This list distinguishes live sources, inactive code, manual import and candidates. The saved regular input has 22 source selections, including the two Titans aliases handled by one adapter. A listing here does not grant rights to reuse third-party data.
 
 ## Working source changes
 
@@ -16,6 +16,7 @@ This list distinguishes live sources, inactive code, manual import and candidate
 | profesia.cz | External Apify Store Actor, called through src/sources.ts |
 | getjob.cz | Direct public IT listings; native postings only, shared filters and one source cap. |
 | startupjobs.cz | External Apify Store Actor, called through src/sources.ts |
+| linkedin.com | External Apify Store Actor `BHzefUZlZRKWxkTck`, called through src/sources.ts |
 | jobstack.it | Own src/sources/jobstack.ts |
 | cocuma.cz | Own src/sources/cocuma.ts |
 | cooljobs.eu | Own src/sources/cooljobs.ts; matched detail supplies the location |
@@ -32,6 +33,8 @@ This list distinguishes live sources, inactive code, manual import and candidate
 | prace.katalog.cz | Own src/sources/prace-katalog.ts |
 | jenfirmy.cz | Own src/sources/jenfirmy.ts |
 | mpsv.cz | Own src/sources/mpsv.ts; previously missing in this inventory |
+
+LinkedIn uses the Store Actor with one title search, a location, and a per-run row limit. The adapter is wired into the standard source list; confirm that your intended collection and use are authorized before running it live.
 
 ## Implemented, not in the regular live input
 

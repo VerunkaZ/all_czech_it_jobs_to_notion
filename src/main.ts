@@ -4,7 +4,7 @@ import { Actor, log } from 'apify';
 import { loadSeenIds, saveSeenIds, filterNew } from './dedup.js';
 import { pushToNotion, loadExistingUrls } from './notion.js';
 import { matchesFilters, matchesCity, activeKeywords, KEYWORD_GROUPS } from './filters.js';
-import { runJobsCz, runProfesiaCz, runStartupJobs } from './sources.js';
+import { runJobsCz, runProfesiaCz, runStartupJobs, runLinkedInJobs } from './sources.js';
 import { runDatatalk } from './sources/datatalk.js';
 import { runJuniorGuru } from './sources/junior-guru-run.js';
 import { runTitans } from './sources/titans.js';
@@ -26,6 +26,10 @@ import { runHitPrace } from './sources/hitprace.js';
 import { fetchText } from './sources/fetch.js';
 import { withDescriptionField } from './offer-fields.js';
 import type { JobOffer, Input } from './types.js';
+
+if (!process.env.APIFY_TOKEN && process.env.Apify) {
+    process.env.APIFY_TOKEN = process.env.Apify;
+}
 
 // Manual input shape. This is not an Indeed API or a scraper.
 function parseIndeedExport(rows: readonly unknown[], maxItems: number, accepts: (offer: JobOffer) => boolean): JobOffer[] {
@@ -56,7 +60,7 @@ const input = ((await Actor.getInput<Input>()) ?? {}) as Input;
 
 const {
     searchQueries = ['data engineer', 'data analyst', 'python', 'machine learning', 'bi developer'],
-    sources = ['jobs.cz', 'profesia.cz', 'junior.guru', 'datatalk.cz', 'titans.cz', 'join.titans.eu', 'startupjobs.cz', 'jobsik.cz'],
+    sources = ['jobs.cz', 'profesia.cz', 'junior.guru', 'datatalk.cz', 'titans.cz', 'join.titans.eu', 'startupjobs.cz', 'jobsik.cz', 'linkedin.com'],
     maxItemsPerSource = 5,
     customKeywords = [],
     excludeKeywords = [],
@@ -104,6 +108,7 @@ const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () 
     { sources: ['datatalk.cz'], run: () => runDatatalk(fetchText, searchQueries, sourceLimit) },
     { sources: ['titans.cz', 'join.titans.eu'], run: () => runTitans(sourceLimit, existingNotionUrls) },
     { sources: ['startupjobs.cz'], run: () => runStartupJobs(searchQueries, sourceLimit) },
+    { sources: ['linkedin.com'], run: () => runLinkedInJobs(searchQueries, sourceLimit, cities) },
     { sources: ['cooljobs.eu'], run: () => runCooljobs(sourceLimit) },
     { sources: ['jobsik.cz'], run: () => runJobsik(sourceLimit) },
     { sources: ['jobstack.it'], run: () => runJobstack(searchQueries, sourceLimit) },

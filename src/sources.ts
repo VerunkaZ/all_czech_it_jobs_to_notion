@@ -8,6 +8,7 @@ import { readFullDescription } from './description.js';
 const JOBS_CZ_ACTOR = 'shahidirfan/Jobs-cz-Scraper';
 const PROFESIA_CZ_ACTOR = 'unfenced-group/profesia-cz-scraper';
 const STARTUPJOBS_CZ_ACTOR = 'tsutseisoftware/startupjobs-scraper';
+const LINKEDIN_JOBS_ACTOR = 'BHzefUZlZRKWxkTck';
 
 /**
  * Jobs.cz takes one keyword per run, so run it once per query.
@@ -71,6 +72,29 @@ export async function runStartupJobs(queries: string[], maxItems: number): Promi
     const items = await readDataset(run.defaultDatasetId);
     log.info(`startupjobs.cz: ${items.length} items from ${STARTUPJOBS_CZ_ACTOR}`);
     return items.map((item: any) => toStartupOffer(item, queries.join(', ')));
+}
+
+/**
+ * LinkedIn's Store Actor accepts one title and location per run.
+ */
+export async function runLinkedInJobs(queries: string[], maxItems: number, cities: string[]): Promise<JobOffer[]> {
+    const offers: JobOffer[] = [];
+    const location = cities.length === 1 ? cities[0] : 'Czech Republic';
+
+    for (const query of queries) {
+        const remaining = maxItems - offers.length;
+        if (remaining <= 0) break;
+        const run = await Actor.call(LINKEDIN_JOBS_ACTOR, { title: query, location, rows: remaining });
+        const items = await readDataset(run.defaultDatasetId);
+        log.info(`linkedin.com "${query}": ${items.length} items from ${LINKEDIN_JOBS_ACTOR}`);
+        for (const item of items) {
+            const offer = toOffer('linkedin.com', item, '', query);
+            if (offer.url && !offers.some((existing) => existing.id === offer.id)) offers.push(offer);
+            if (offers.length >= maxItems) break;
+        }
+    }
+
+    return offers;
 }
 
 function toStartupOffer(item: any, fallbackQuery: string): JobOffer {
