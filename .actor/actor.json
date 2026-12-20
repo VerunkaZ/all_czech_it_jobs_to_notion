@@ -7,8 +7,7 @@
     "version": "0.1",
     "buildTag": "latest",
     "meta": {
-        "templateId": "ts-crawlee-cheerio",
-        "generatedBy": "Claude"
+        "templateId": "ts-crawlee-cheerio"
     },
     "inputSchema": "./input_schema.json",
     "dockerfile": "../Dockerfile"

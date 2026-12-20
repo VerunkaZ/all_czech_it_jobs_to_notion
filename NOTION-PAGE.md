@@ -1,24 +1,16 @@
 # Apify: Czech IT and data job collector
 
-> **Current as of 12 December 2026.** The Apify source snapshot is build **0.1.73** (compiled). The last all-source live test used build **0.1.70**. See [README](README.md) for current behavior and [source inventory](sources-list.md) for source status. The historical notes below describe their original builds and are not current configuration.
+This public source snapshot is based on Apify build 0.1.92. Inwork and Profesia.sk are tracked in the source inventory for future access changes, but are not part of this snapshot's default run. No new automated adapter for Profesia.sk is included. The existing Profesia.cz integration and the legacy Inwork files are unchanged.
 
-## Verified release status
+## 20 December 2026: public checkpoint
 
-- Build **0.1.70**: 19 sources in one live run, with Prague selected and a cap of 15 offers retained per source. After filtering and deduplication, 2 new pages were written to Notion and verified; no failed writes. This is not a guarantee of results from every site. The cap applies to offers retained by this Actor, not necessarily to requests or results fetched by upstream Store Actors.
-- Build **0.1.73**: compiled successfully, not run live. Includes the explicit-employer text fallback for Asociace AI and the Indeed file import. The employer fallback has not been verified in a subsequent live run. CoolJobs detail extraction is implemented and existing cards were backfilled where verified, but a new CoolJobs location write was not demonstrated by the full live run.
-- Inwork and Tip-práce are not used in the regular live configuration. Contractors.cz and Glassdoor are candidates only. Indeed is not a live collector. No new schedule, integration or public Actor release was enabled.
+Cocuma and Jobstack descriptions were verified against captured public HTML in the Apify source (4,487 and 1,361 characters). The resolver also keeps offer descriptions out of the parent Apify dataset. Pages that require JavaScript rendering are not yet supported; there is no end-to-end live Notion verification for this snapshot.
 
----
-
-## Status (10 Dec 2026)
+## Historical status (10 Dec 2026)
 
 - Goal: collect Czech IT and data job offers twice a day into a Notion database.
-- Actor: `zpevakova.vero/all-czech-it-jobs-to-notion`, build 0.1.60 (tag latest, 10 Dec 2026). Build 0.1.29 is the last Notion-tested build; build 0.1.32 has a Titans-only test (run aKNyhE5OfqUcOWEBG).
 - Working live: Jobs.cz (Store Actor shahidirfan/Jobs-cz-Scraper), Profesia.cz (Store Actor unfenced-group/profesia-cz-scraper), junior.guru and datatalk.cz (custom parsers). Both custom parsers are active in the default sources.
-- Notion push verified on build 0.1.29: run Qluy1s6zKj7lJLh67 created 8 pages, 0 failed. The token is read from NOTION_TOKEN and the database ID from the notion_database_id environment variable.
-- Working live: titans.cz (custom parser). Build 0.1.19 test run zwAYiaY7o2uRTBWO9 returned 5 offers. Build 0.1.32 reads Titans listing pages 1 to 8. Titans is in the default sources.
 - Not yet working: join.titans.eu. Parser is in place, but no open project has been returned by a live run.
-- Confirmed: the rows from run Qluy1s6zKj7lJLh67 are in the Notion database (checked by the user, 23 Nov 2026).
 - Not yet done: the twice-daily schedule. It should stay off until the project is ready.
 - Not started: the remaining portals listed in sources-list.md.
 

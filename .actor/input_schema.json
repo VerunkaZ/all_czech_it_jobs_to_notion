@@ -7,7 +7,7 @@
     "sources": {
       "title": "Job boards",
       "type": "array",
-      "description": "Which Czech job boards to crawl. cocuma.cz is available but not in the default list.",
+      "description": "Job boards used in a standard collection run. Authorized Indeed imports run separately.",
       "editor": "json",
       "items": {
         "type": "string"
@@ -15,22 +15,48 @@
       "default": [
         "jobs.cz",
         "profesia.cz",
+        "getjob.cz",
         "junior.guru",
         "datatalk.cz",
         "titans.cz",
         "join.titans.eu",
         "startupjobs.cz",
-        "jobsik.cz"
+        "jobsik.cz",
+        "cocuma.cz",
+        "cooljobs.eu",
+        "jobstack.it",
+        "prace-brigady.cz",
+        "jenfirmy.cz",
+        "prace.katalog.cz",
+        "cz.jooble.org",
+        "asociace.ai",
+        "jenprace.cz",
+        "dobraprace.cz",
+        "mpsv.cz",
+        "hitprace.cz"
       ],
       "prefill": [
         "jobs.cz",
         "profesia.cz",
+        "getjob.cz",
         "junior.guru",
         "datatalk.cz",
         "titans.cz",
         "join.titans.eu",
         "startupjobs.cz",
-        "jobsik.cz"
+        "jobsik.cz",
+        "cocuma.cz",
+        "cooljobs.eu",
+        "jobstack.it",
+        "prace-brigady.cz",
+        "jenfirmy.cz",
+        "prace.katalog.cz",
+        "cz.jooble.org",
+        "asociace.ai",
+        "jenprace.cz",
+        "dobraprace.cz",
+        "mpsv.cz",
+        "hitprace.cz"
       ]
     },
     "groupDataBi": {
@@ -98,9 +124,9 @@
     "cities": {
       "title": "Cities",
       "type": "array",
-      "description": "Keep only offers located in these cities (e.g. Praha, Brno). Offers with no known location are always kept. Leave empty for no city filter.",
+      "description": "Keep only offers located in these cities (e.g. Praha, Brno). Praha also matches Prague. Offers with no known location and remote or home-office offers are always kept. Leave empty for no city filter.",
       "editor": "stringList",
-      "default": []
+      "default": ["Praha"]
     },
     "maxItemsPerSource": {
       "title": "Max items per source",

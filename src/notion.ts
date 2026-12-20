@@ -1,5 +1,6 @@
 import { log } from 'apify';
 import type { JobOffer } from './types.js';
+import { buildDescriptionToggle } from './description.js';
 
 // Notion REST API. Pinned version header is required.
 const NOTION_API = 'https://api.notion.com/v1';
@@ -64,6 +65,7 @@ export async function pushToNotion(
     let failed = 0;
 
     for (const offer of offers) {
+        const description = buildDescriptionToggle(offer);
         const body = {
             parent: { database_id: databaseId },
             properties: {
@@ -76,12 +78,14 @@ export async function pushToNotion(
                 Query: richText(offer.query),
                 Scraped: { date: { start: offer.scrapedAt } },
             },
+            ...(description ? { children: [description] } : {}),
         };
 
         const res = await notionRequest(`${NOTION_API}/pages`, 'POST', token, body);
 
         if (res.ok) {
             written.push(offer);
+            if (description) await attachJobDescriptionLink(token, res, offer);
         } else {
             failed++;
             log.warning(`Notion rejected "${offer.title}": ${res.status} ${await res.text()}`);
@@ -89,6 +93,30 @@ export async function pushToNotion(
     }
 
     return { created: written.length, failed, written };
+}
+
+/**
+ * Sets the Job Description property of the page just created to an internal Notion link.
+ * Uses the page ID returned by Notion, so no page is created again on retry.
+ * Retries once on a server error. A failure leaves the card in place without the link.
+ */
+async function attachJobDescriptionLink(token: string, created: Response, offer: JobOffer): Promise<void> {
+    const pageId = ((await created.json()) as { id?: string }).id;
+    if (!pageId) {
+        log.warning(`Job Description link not set for "${offer.title}": page ID missing from create response.`);
+        return;
+    }
+    const link = `https://www.notion.so/${pageId.replace(/-/g, '')}`;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+        const res = await notionRequest(`${NOTION_API}/pages/${pageId}`, 'PATCH', token, {
+            properties: { 'Job Description': { url: link } },
+        });
+        if (res.ok) return;
+        if (res.status < 500 || attempt === 2) {
+            log.warning(`Job Description link not set for "${offer.title}": HTTP ${res.status}.`);
+            return;
+        }
+    }
 }
 
 /**

@@ -1,18 +1,42 @@
 # all-czech-it-jobs-to-notion: documentation
 
-> **Current as of 12 December 2026.** The Apify source snapshot is build **0.1.73** (compiled). The last all-source live test used build **0.1.70**. See [README](README.md) for current behavior and [source inventory](sources-list.md) for source status. The historical notes below describe their original builds and are not current configuration.
+This public source snapshot is based on Apify build 0.1.92. Inwork and Profesia.sk are tracked in the source inventory for future access changes, but are not part of this snapshot's default run. No new automated adapter for Profesia.sk is included. The existing Profesia.cz integration and the legacy Inwork files are unchanged.
 
-## Verified release status
+## Engineering log · 19–20 December 2026 (Europe/Prague)
 
-- Build **0.1.70**: 19 sources in one live run, with Prague selected and a cap of 15 offers retained per source. After filtering and deduplication, 2 new pages were written to Notion and verified; no failed writes. This is not a guarantee of results from every site. The cap applies to offers retained by this Actor, not necessarily to requests or results fetched by upstream Store Actors.
-- Build **0.1.73**: compiled successfully, not run live. Includes the explicit-employer text fallback for Asociace AI and the Indeed file import. The employer fallback has not been verified in a subsequent live run. CoolJobs detail extraction is implemented and existing cards were backfilled where verified, but a new CoolJobs location write was not demonstrated by the full live run.
-- Inwork and Tip-práce are not used in the regular live configuration. Contractors.cz and Glassdoor are candidates only. Indeed is not a live collector. No new schedule, integration or public Actor release was enabled.
+### What broke, why, and what was checked
 
----
+| Area | Cause / finding | Fix or current status |
+| --- | --- | --- |
+| Cocuma city coverage | A separate site-side city filter could drop listings before the shared filter saw them. | The agreed design is one shared city filter, including recognised Prague districts. Review the saved configuration and a representative live run before claiming full coverage. |
+| Source diagnostics | A successful Actor run did not show whether an individual source was empty, filtered, duplicated or failed. | Per-source counters separate returned, valid, duplicate, filtered, matched and written offers. The 06:04 run showed that one write can succeed even when no description is prepared. |
+| Description leakage | The main dataset originally received the whole description. The Jobs.cz helper could also store full details in its own output. | The main dataset strips descriptionText; the Jobs.cz helper runs with detail collection off. Full text goes to the Notion card body, not the main output; existing helper data was not purged. |
+| Missing Jobs.cz descriptions | The first detail request could return a trailing-slash redirect. The later Jobs.cz-only resolver still rejected employer subdomains and did not follow redirects. | Build 0.1.89 normalised the slash but did not solve employer pages. In the 05:31 test (30 each from Jobs.cz and StartupJobs), five Job cards were written, all from Jobs.cz, and zero descriptions were automatic. Three were briefly added manually; those were not an Actor success. |
+| StartupJobs and HitPráce | Listing collection and full-text extraction are separate. The old code only extracted details for Jobs.cz. | Both sources can supply listings; the earlier version wrote metadata only for these sources. The shared detail resolver now attempts the public detail for every new, matched offer, regardless of source. |
+| Notion layout | The table and the layout inside each offer card were confused during a change. | Table layout restored. Name → Open shows the card body; the table properties remain available. No change to the Actor's Notion mapping is part of this fix. |
+| Test settings and cleanup | Save & start saved the test input and triggered an extra run while restoring defaults. | The extra run wrote no Notion cards. The 22 test-day cards were moved to Notion Trash and the three corresponding main Apify datasets were removed after confirmation; run history and helper datasets were not intentionally changed. |
+| GitHub sync and additional sources | Live description coverage was not proven. LinkedIn/Indeed/Glassdoor are not interchangeable with an approved data feed. | No GitHub push or publication. Keep unresolved sources out of live tests unless their input is verified. |
+
+### Shared description resolver
+
+The resolver runs after deduplication and filtering, immediately before the Notion write. It tries the original public HTTPS detail and follows at most one HTTP redirect, to the first destination only. It accepts a uniquely matched JobPosting description or a specific recognised description element. The existing direct Jobs.cz layout remains supported. The original source URL is preserved. The resolver does not execute page scripts, send credentials or cookies, follow links on the destination page, or bypass a blocked response. DNS answers must be public and the connection uses a validated IP address while still verifying the HTTPS hostname.
+
+**Build 0.1.90:** TypeScript rejected the extra autoSelectFamily option. The correction removes that option but keeps the explicit IP family, validated address and pinned lookup.
+
+**Verified locally:** 12 deterministic cases passed, including arbitrary employer domains, a normal first redirect, a second redirect being rejected, private and mixed DNS, a prohibited literal IP, a URL with credentials, HTTP 403, a JavaScript-only shell, a wrong or ambiguous posting title, and the original Jobs.cz layout. An earlier isolated Notion check independently proved that a supplied 3,177-character description is preserved in the payload. The mock verification is not a live Notion write or a measurement of coverage.
+
+**Build 0.1.91 passed** in Apify (build only; no live collection or Notion write). Full-text coverage is not yet verified by source. If the first public HTTPS destination supplies no verifiable description (including JavaScript-only pages like the previously inspected NN and CEZ examples, blocked or expired listings, or a second redirect), the offer keeps metadata only. Next: read back a bounded, separately approved Notion pilot and measure coverage by source.
+
+**HTML template follow-up:** Cocuma and Jobstack returned HTTP 200 and contained the description in ordinary HTML, but neither sample exposed matched JobPosting metadata. The new fallback selects Cocuma job-detail sections and Jobstack description, requirements and benefits separately, with a matching title and a verified detail URL. Local replay of the captured pages recovered 4,487 and 1,361 characters respectively; unrelated titles, injected contact links and navigation were rejected. NN and CEZ still need browser rendering on the first destination because their raw HTML has an empty vacancy container. No live collection or Notion sync was run for this change.
 
 This document explains the steps taken to build this Actor and the logic behind each part of the code.
 
 The Actor was renamed from `czech-it-data-jobs-notion-v2` to `zpevakova.vero/all-czech-it-jobs-to-notion` (builds 0.1.26 and 0.1.27). The npm name in `package.json` was changed to match.
+
+## Current integration notes
+
+- GetJob.cz reads the public IT listing directly, keeps only native postings, applies Search Queries and the shared city and relevance filters, and stops after the source cap or five listing pages. It stores listing metadata, not full text or recruiter details. HTTP refusal or a changed response shape is reported as a source failure.
+- The per-source quality log distinguishes valid records, duplicates, filtered records and successful Notion writes. Offline job-description tests covered the Notion payload, link retry and the metadata-only projection for the parent dataset. The parent Actor now omits descriptionText from its dataset but still supplies eligible text to Notion. The Jobs.cz child Actor can separately retain its own detailed output; this change does not modify child storage or historical datasets.
 
 ## Goal
 
@@ -44,6 +68,20 @@ Collect new Czech IT and Data job offers from job boards twice a day, filter the
 | `.actor/actor.json` | Actor metadata (name `all-czech-it-jobs-to-notion`) |
 | `sources-list.md` | Full list of job portals, with the Store Actor or custom parser for each |
 | `test/main.test.ts` | Tests that run against saved HTML, not live sites |
+
+## Job descriptions and the Notion detail link
+
+Status: source change in revision 93ad41fa83cee94d. Not built, not run live, no Notion writes.
+
+- **Field:** `description_text` from the Jobs.cz child Actor (`shahidirfan/Jobs-cz-Scraper`). `description_html` is not read.
+- **Completeness:** text is used only when it has visible content, no truncation flag (`isTruncated`, `descriptionTruncated`, `truncated`) is set, and it does not end in an ellipsis (`...` or the single ellipsis character). No character-count rule is applied, because a length check cannot prove the text is complete.
+- **Live sample check:** dataset `Fb7SrrkmgQgFKJsU6` (child run from 12 Dec 2026, 2 of 20 items read) has `description_text` values that end in an ellipsis. Under the rule above those offers get no full text and no link. This is the expected result until the child Actor returns complete text.
+- **Notion layout:** the create-page request carries a collapsed toggle "Job Description" with the text split into paragraphs (line breaks and indentation kept, segments of at most 2000 characters), then the original URL and the capture time. If the text would need more than the 100-block request limit, no toggle is written.
+- **Link:** after a successful create, the code sets the **Job Description** property (a URL property) to the internal Notion link of the same page. The original **URL** property is unchanged. The PATCH is retried once on a server error. If it still fails, the card stays and a warning with the status is logged. No second page is created.
+- **Logs:** source text is never logged, only status codes and titles.
+- **Not verified:** whether the Notion API keeps line breaks and leading spaces in rich text, and whether the Notion database has the **Job Description** property (it must be added by the user). Tests in `test/description.test.ts` use synthetic data and a stubbed fetch; they were not run in this session.
+- **All sources:** `descriptionText` is set on every offer. `src/main.ts` passes each offer through `withDescriptionField` (`src/offer-fields.ts`) after the source loop, so sources without verified full text get `null`. Only Jobs.cz sets text. Tests: `test/offer-fields.test.ts`.
+- **Not changed:** existing cards, comments, statuses, and dedup state. No backfill.
 
 ## Logic of each step
 
@@ -79,7 +117,7 @@ Filters are chosen by the user in the input: eight keyword groups (Data and BI, 
 
 The Data and BI group includes role phrases and tool names: data architect, data platform, data consultant, data specialist, data governance, data quality, analytics engineer, ML engineer, AI engineer, AI developer, ML developer, agentic, agentic AI, machine learning, DWH, Databricks, Snowflake, BigQuery, SQL. Build 0.1.50 added the AI developer, ML developer and agentic terms. The Backend and frontend group gained software engineer, software developer, software architect, low code developer and low-code developer (build 0.1.50). A bare "developer" is deliberately not a keyword, because it would match "Sales developer" and similar non-IT roles. Matching is by whole phrase, so combinations such as "AI developer" need their own entry. Offers already in the seen list are not re-checked, so new terms only apply to offers not yet seen. Bare "data" and bare "AI" were left out as too broad for title matching.
 
-City filter (builds 0.1.37 and 0.1.38): the `cities` input (empty means no filter) keeps an offer only when its location contains one of the chosen cities, ignoring case and accents. Offers with no location always pass, so they are never lost to the filter. The check runs on every source, after dedup and before the keyword filter. `cocumaCities` narrows cocuma.cz's own listing and falls back to `cities` when empty. The run log reports how many offers the city filter removed.
+City filter (builds 0.1.37 and 0.1.38): the `cities` input (empty means no filter) keeps an offer only when its location contains one of the chosen cities, ignoring case and accents. Offers with no location always pass, so they are never lost to the filter. Remote and home-office offers also pass any city filter. The input default is `Praha`, and the alias table in `filters.ts` treats Prague as Praha. Empty `cities` means no filter. The check runs on every source, after dedup and before the keyword filter. Since build 0.1.80, cocuma.cz is no longer narrowed by a city parameter on the site. Its listing is read by phrase only, and each offer passes the same `matchesCity` check as every other source before it counts toward `maxItemsPerSource`. The old `cocumaCities` input is ignored and a warning is logged. The run log reports how many offers the city filter removed.
 
 ### 5. Store and push
 
@@ -96,13 +134,10 @@ City filter (builds 0.1.37 and 0.1.38): the `cities` input (empty means no filte
 
 ## Limitations and next steps
 
-- Build 0.1.60 (built 10 Dec 2026, SUCCEEDED): review fixes 1, 2, 3, 4 and 6, plus the jobstack.it parser fix. The parser takes the company from the logo alt text when it follows the title, and the location from the text between company and salary. Test run `3vr6A7KggKDR5N4YP` (jobstack.it, startupjobs.cz and cooljobs.eu, 3 items per source) returned 1 item, from startupjobs.cz. No jobstack.it offer came back because its 21 IDs are still in the seen list, so the jobstack.it fix is not yet verified live. Fixes 5 (remove the proxy path) and 7 (filter docs) are not done. Jobs.cz and Profesia.cz use the canonical id. Only offers written to Notion are marked seen. Code default `sources` matches the input form (eight sources). `JobOffer.source` includes `join.titans.eu`. Notion requests are throttled and retried on 429. The `join.titans.eu` source name now starts the Titans runner, which was not dispatched before. The Profesia query field now holds the search term (it held the source name before).
+- Build 0.1.80 (19 Dec 2026, build ID ePczMqZXjGGZ5mLQ1, SUCCEEDED, not tagged latest): cocuma.cz uses the global `cities` filter only. `src/sources/cocuma.ts`: no city URL parameter; page 1 is `/jobs/?q=`, later pages `/jobs/page/N/?q=`; `matchesCity` runs before an offer counts toward the cap; duplicates dropped by URL per query; reading stops at an empty page; bounded by `cocumaMaxPages`. `src/main.ts`: `cocumaCities` no longer used (warning logged if set); cocuma call is `runCocuma(searchQueries, cocumaMaxPages, sourceLimit, cities)`. Tests: 11 mocked cocuma tests in a sandbox copy (empty cities, Praha and Prague, Karlín district without the word Praha, Brno, mixed cities, remote and unknown locations, duplicates, non-matching page 1 followed by matches on page 2). These tests are not yet in the Actor repository. The existing Titans test still fails on its reference-ID expectation, as before. Trade-off: one listing page by default, so a Prague search may return few offers. No live run yet.
 
-- Jobs.cz and Profesia.cz have run live. The Notion push was verified on run `jnacsTDfQi4BaAqlo` (build 0.1.12, 19 Nov 2026): 19 pages created, 0 failed. Run `ISXW2gMxgqfdb4N9E` skipped Notion because its input had no token or database ID.
 - junior.guru and datatalk.cz have run live in the 19 Nov run; the database holds 6 and 9 of their rows. Some junior.guru postings link to other platforms (LinkedIn, profesia.sk), which is expected because the site aggregates them.
 - Jobs.cz company, location and salary are often empty in the dataset. Several Notion rows are missing company or location, and some postings appear under more than one source (ACEMA, Mercedes-Benz, FLO).
-- Profesia returned zero offers for "bi developer" and "machine learning" on 19 Nov, and its robots.txt check logged "getProxy is not defined".
-- Build 0.1.41 (30 Nov 2026): tested live with run `krvww7jlYMkVncQuR` (Jobs.cz and Profesia.cz, Notion on). 181 collected, 86 new, 65 matched, 34 removed by the Prague city filter, 65 Notion pages created, 0 failed. Earlier 0.1.40 failed on `items.enum` in the input schema, removed in 0.1.41.
 - Build history: 0.1.1 and 0.1.2 failed, 0.1.3 was the first working build, 0.1.4 failed on a TypeScript error (`fetchText` not defined in `src/main.ts`), and 0.1.5 to 0.1.12 succeeded.
 - The custom scrapers for the other portals in `sources-list.md` are not built. They need selectors checked against the live pages, one site at a time.
 - The schedule (twice a day) is not created yet. It should be added after one successful manual run and a successful Notion test.
@@ -125,9 +160,6 @@ Two Titans listings are read by `src/sources/titans.ts`, both opt-in through the
 
 **Test results**
 
-- Build 0.1.16, run `wk4DgvTQ50P1HgjMu` (titans.cz, 5 items): 5 offers after the `@graph` fix.
-- Build 0.1.18, run `REyiwQy28tXdQs9hL` (titans.cz and join.titans.eu, Data and BI filter off, 5 items): 5 titans.cz offers, 0 join.titans.eu offers.
-- Build 0.1.19, run `zwAYiaY7o2uRTBWO9` (both sources, Notion off, 5 items): dataset `tSof9h3EnkTUe96PE`, 5 titans.cz offers with monthly CZK salaries, 0 join.titans.eu offers.
 - Checked by hand (22 Nov): 6 of the 25 join.titans.eu projects on the first listing page, all marked filled. No open project has been seen yet, so it is not confirmed that the parser handles an open one.
 
 **Known gaps**
@@ -147,28 +179,22 @@ Two Titans listings are read by `src/sources/titans.ts`, both opt-in through the
 - 0.1.18: SUCCEEDED, with join.titans.eu added as a listing source.
 - 0.1.19: SUCCEEDED, with monthly salary parsing for join.titans.eu.
 - 0.1.20: SUCCEEDED, with `titans.cz` and `join.titans.eu` in the default `sources` list.
-- 0.1.21: SUCCEEDED (22 Nov 2026). Data and BI keyword group expanded (see step 4 above). Test run `45nP7kw7a76fzycZE` on titans.cz (Data and BI on, Notion off, 5 items): 5 offers collected, 0 matched, dataset `mksUqr4L99yqDhqch` empty. The five offers were SAP and IT administration roles with no data-role title, so zero matches is expected for that sample. The new terms are not yet tested against a data-titled offer.
 - 0.1.22 to 0.1.24: intermediate builds during the Notion token work (22 Nov 2026).
 - 0.1.23: used for the Notion test runs below.
 - 0.1.25: SUCCEEDED (22 Nov 2026), Notion push tested (see below).
 - 0.1.26 and 0.1.27: rename builds. - 0.1.27 SUCCEEDED (23 Nov 2026) with the Actor name `all-czech-it-jobs-to-notion`.
 - 0.1.28 SUCCEEDED (23 Nov 2026): rebuild after the docs update.
-- 0.1.29 SUCCEEDED (23 Nov 2026): Notion database ID read from env `notion_database_id`. Run `Qluy1s6zKj7lJLh67` created 8 Notion pages, 0 failed.
 - 0.1.30: comment fix in `src/main.ts` (datatalk.cz and junior.guru are active; the runner files exist).
 - 0.1.31: SUCCEEDED (23 Nov 2026). Source not reviewed in this session; the build log confirms the image was pushed.
 - 0.1.37 (29 Nov 2026): SUCCEEDED. City filter (`cities` input) added for all sources; `cocumaCities` added for cocuma.cz's listing.
-- 0.1.38 (29 Nov 2026): SUCCEEDED. City filter log line added. Test run `heLYBFSrtHmnr2Znl` (cocuma.cz and datatalk.cz, cities Praha and Brno): collected 10 offers, the city filter removed 1, 9 were already in Notion (96 URLs), 0 new.
+- 0.1.77 (15 Dec 2026): SUCCEEDED. Default `sources` in the input form has 15 boards.
+- 0.1.78 (15 Dec 2026): SUCCEEDED. Default `sources` has 19 boards (asociace.ai, jenprace.cz, dobraprace.cz, mpsv.cz and hitprace.cz added). `cities` default is Praha. Input schema change only.
+- 0.1.79 (15 Dec 2026): SUCCEEDED. Rebuild of the same version, now tagged `latest`. No code change from 0.1.78.
+
 - Shipped in 0.1.41 (30 Nov 2026): canonical ID matches `/pd/<number>` on any jobs.cz subdomain (`src/canonical.ts`). The `sources` input has no enum; the Console form shows a free list, and the seven source names are accepted (0.1.40 failed on `items.enum`).
-- 0.1.50 (4 Dec 2026): SUCCEEDED (build `ENcjQ6cIE843jHdw1`). New keyword terms in `src/filters.ts` (see step 4). Test run `w70IvlDY9egtJaJyx` (Software Engineering and Data and BI groups, 5 items per source, Notion on): dataset `WIwHQdtahefP5VnK4` with 16 items (jobs.cz 9, startupjobs.cz 7). Log: "Collected 30 offers, 24 new, 16 match filters"; "Notion: created 16 pages, 0 failed". The bare "developer" term was not part of this test.
-- 0.1.52 (5 Dec 2026): SUCCEEDED (build `s4RlRgA9WamLa2wCu`). New jobstack.it parser in `src/sources/jobstack.ts`: query terms map to category pages (data analyst to analytik, python to python-developer, data engineer and bi developer to specialista-data-bi-dwh-bigdata), up to 2 pages per category, one read per category per run. Test run `PdKRFo319oD1fNMue` (query "data analyst", Data and BI on, 5 items per source): dataset `9yWclz1e1InMvEjZI` with 4 items, log "Collected 10 offers, 10 new, 4 match filters", Notion "created 4 pages, 0 failed". Build 0.1.53 (SUCCEEDED, build `4tQi92lcQeGhxE7wt`): "data engineer" and "bi developer" share one category. Each category is now read once; the later term is skipped and logged. The `runJobstack` comment matches the code.
-- 0.1.32: SUCCEEDED (23 Nov 2026), built from source revision `866e8bc084102735` with Titans pagination at pages 1 to 8. Test run `aKNyhE5OfqUcOWEBG` (Titans sources only, Data and BI on, Notion off, 5 items): 1 offer collected, 1 new, 0 matched the filter. The log shows Notion already held 74 offer URLs. Pages read per listing are not logged, so the effect of the wider scan is not measured yet.
 
 **Notion test runs (22 Nov 2026, titans.cz only, 5 items)**
 
-- Run `Vz558sB9CoFqDJXMr` (build 0.1.23, database ID passed as input): SUCCEEDED, but the log says "No notionToken/notionDatabaseId in input, skipping Notion sync." No Notion write.
-- Run `kObjgtzwMujN89QYp` (build 0.1.23, after renaming the token variable to `NOTION_TOKEN`): SUCCEEDED, same skip message. Cause: the token was not reaching the run.
-- Build 0.1.25 run `k6tCJs0vKqQXRDbHo` SUCCEEDED. Log: "Notion already holds 45 offer URLs; these are skipped." and "Notion: created 5 pages, 0 failed". The 45 URLs were read from the database, so earlier runs wrote there.
-- Open question: the user did not see the new offers in the Notion database after the earlier runs. The database ID used is `e8707fbb-85f2-8322-a910-018e90aa45ec`. The cause is not confirmed (a filter or view in Notion, or a different database). The 5 offers in run `k6tCJs0vKqQXRDbHo` were still counted as new, so the URL skip may not match what Notion stores.
 
 ## Token input removed and build 0.1.43 (4 Dec 2026)
 
@@ -176,18 +202,13 @@ Two Titans listings are read by `src/sources/titans.ts`, both opt-in through the
 - Build 0.1.42 FAILED: TypeScript reported 20 errors in `cocuma.ts`, `datatalk.ts`, `junior-guru.ts` and `titans.ts`, all `Cannot find module 'cheerio'`. `cheerio` had only come in as a transitive dependency of `@crawlee/cheerio`, which the build did not install.
 - Fix (revision d62916753a76abb8): `"cheerio": "^1.0.0"` added as a direct dependency in `package.json`.
 - Build 0.1.43 SUCCEEDED (4 Dec 2026): TypeScript errors cleared.
-- Test run `Rn7XzuVJVLYGJE3jO` (build 0.1.43, all seven sources, Data and BI group on, 5 items per source, Notion on): 4 items, Notion "created 4 pages, 0 failed". Collected 67 offers, 28 new, 4 matched. Titans and cocuma.cz returned no items in this run.
 
 ## startupjobs.cz, cooljobs.eu (4 Dec 2026, builds 0.1.44 and 0.1.45)
 
-- **startupjobs.cz** (Store Actor `tsutseisoftware/startupjobs-scraper`, wired in `src/sources.ts` as `runStartupJobs`): passes `searchQueries` and `maxItemsPerSearch`, and turns off details, company info, employer rating and market overview to keep the run cheap. Company, location and URL are mapped; salary is empty in the test. It is in the default `sources` list since build 0.1.45. Test run `7m1L9ZHk4aCe3c8VE` (build 0.1.44, 5 items, Notion 5 pages, 0 failed).
-- **cooljobs.eu** (`src/sources/cooljobs.ts`, `runCooljobs`): reads the front page only, about 7 positions (`.feed_item` with `data-code` `p<number>`; article items `a<number>` are skipped). Title and URL are set; company, location and salary are empty because the feed does not show them. The "load more" AJAX is not followed. Not in the default `sources` list; add it to the `sources` input. Test run `fmoMW1I2ltEEEI9mA` (build 0.1.45, cooljobs.eu and startupjobs.cz, 5 items each, Notion 10 pages, 0 failed). The cooljobs URL form `cooljobs.eu/<number>` was returned by the site; opening it in a browser is not yet checked. The title typo "Leada" comes from the source.
 
 ## Keyword filter required for every source (builds 0.1.48 and 0.1.49, 4 Dec 2026)
 
-- Build 0.1.48: `src/sources/jobsik.ts` honors `maxItemsPerSource` again. The 0.1.47 pagination change had removed the cap, so test run `aA5to17bNphGiwPQu` pushed 137 jobsik.cz pages to Notion. Those pages were removed by hand in Notion.
 - `src/filters.ts` (revision 086d908f50d4e79f): an empty keyword list no longer keeps every offer. Every source needs at least one enabled keyword group or custom keyword to match the title, and this applies to jobsik.cz, cocuma.cz, startupjobs.cz and cooljobs.eu as well as the others. The Data and BI group is on by default.
-- Build 0.1.49 SUCCEEDED (build `RcWr35gewr5Ser99D`). Test run `vCWXH1AuuO4IbmpDf` (jobsik.cz only, no keyword group, Notion on, 5 items): 5 offers collected, all already in Notion (343 URLs skipped), so the keyword check did not run on new offers. Filter behavior on new offers is not yet confirmed.
 
 ## Sources added (17 Nov 2026, status updated 20 Nov 2026)
 

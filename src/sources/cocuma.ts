@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 import type { JobOffer } from '../types.js';
 import { canonicalId } from '../canonical.js';
+import { matchesCity } from '../filters.js';
 import { fetchText } from './fetch.js';
 
 /**
@@ -12,7 +13,9 @@ import { fetchText } from './fetch.js';
  *   - p.job-thumbnail-city    : city (title="Město")
  *   - href                    : /job/... or /s/... (Superjoby) relative link
  *
- * Only page 1 is read in this first version.
+ * The site is searched by phrase (q) only. The city is not sent to the site:
+ * the global Cities input (matchesCity) decides which offers are kept, the same
+ * rule every other source uses.
  */
 export const COCUMA_URL = 'https://www.cocuma.cz/jobs/';
 const COCUMA_BASE = 'https://www.cocuma.cz';
@@ -48,14 +51,13 @@ export function parseCocumaListing(html: string, query: string): JobOffer[] {
 }
 
 /**
- * Builds the listing URL for a search phrase, city and page number.
- * Page 1 uses /jobs/ with query parameters; later pages use /jobs/page/N/,
- * which is how the site links its own pagination.
+ * Builds the listing URL for a search phrase and page number.
+ * Page 1 uses /jobs/ with the query parameter; later pages use /jobs/page/N/,
+ * which is how the site links its own pagination. No city parameter is sent.
  */
-export function cocumaListingUrl(query: string, city: string | undefined, page: number): string {
+export function cocumaListingUrl(query: string, page: number): string {
   const params = new URLSearchParams();
   if (query) params.set('q', query);
-  if (city) params.set('city', city);
   if (page === 1) {
     return `${COCUMA_URL}?${params.toString()}`;
   }
@@ -63,34 +65,34 @@ export function cocumaListingUrl(query: string, city: string | undefined, page: 
 }
 
 /**
- * Reads cocuma listing pages for each query and city. The site filters by
- * the search phrase (q) and city, so each query is sent to the site as well.
- * Pages 1 to maxPages are read per query and city. Offers are capped at
- * maxItems per query.
+ * Reads cocuma listing pages for each query. Pages 1 to maxPages are read per query,
+ * and each offer is checked with the shared matchesCity filter before it counts
+ * toward maxItems, so offers outside the chosen cities cannot use up the cap.
+ * Duplicates are dropped by URL within each query. Reading stops at an empty page.
  */
 export async function runCocuma(
   queries: string[],
-  cities: string[],
   maxPages: number,
   maxItems: number,
+  cities: string[],
 ): Promise<JobOffer[]> {
-  const cityList: (string | undefined)[] = cities.length > 0 ? cities : [undefined];
   const all: JobOffer[] = [];
   for (const query of queries) {
     const seenUrls = new Set<string>();
     const perQuery: JobOffer[] = [];
-    for (const city of cityList) {
-      for (let page = 1; page <= maxPages; page++) {
-        const html = await fetchText(cocumaListingUrl(query, city, page));
-        const offers = parseCocumaListing(html, query).filter((o) => !seenUrls.has(o.url));
-        if (offers.length === 0) break;
-        for (const o of offers) {
-          seenUrls.add(o.url);
-          perQuery.push(o);
-        }
+    for (let page = 1; page <= maxPages && perQuery.length < maxItems; page++) {
+      const html = await fetchText(cocumaListingUrl(query, page));
+      const offers = parseCocumaListing(html, query);
+      if (offers.length === 0) break;
+      for (const offer of offers) {
+        if (seenUrls.has(offer.url)) continue;
+        seenUrls.add(offer.url);
+        if (!matchesCity(offer, cities)) continue;
+        perQuery.push(offer);
+        if (perQuery.length >= maxItems) break;
       }
     }
-    all.push(...perQuery.slice(0, maxItems));
+    all.push(...perQuery);
   }
   return all;
 }

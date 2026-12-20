@@ -1,3 +1,4 @@
+import process from 'node:process';
 import { Actor, log } from 'apify';
 
 import { loadSeenIds, saveSeenIds, filterNew } from './dedup.js';
@@ -23,6 +24,7 @@ import { runDobraPrace } from './sources/dobraprace.js';
 import { runMpsv } from './sources/mpsv.js';
 import { runHitPrace } from './sources/hitprace.js';
 import { fetchText } from './sources/fetch.js';
+import { withDescriptionField } from './offer-fields.js';
 import type { JobOffer, Input } from './types.js';
 
 // Manual input shape. This is not an Indeed API or a scraper.
@@ -60,9 +62,13 @@ const {
     excludeKeywords = [],
     notionDatabaseId: notionDatabaseIdInput,
     cities = [],
-    cocumaCities,
     cocumaMaxPages = 1,
-} = input as Input & { cocumaCities?: string[]; cocumaMaxPages?: number };
+} = input as Input & { cocumaMaxPages?: number };
+
+// cocumaCities was a per-source city override. It is ignored; the global cities filter applies to every source.
+if ((input as { cocumaCities?: unknown }).cocumaCities !== undefined) {
+    log.warning('cocumaCities is ignored. Use cities; the same filter applies to Cocuma and all other sources.');
+}
 
 // The database ID is read from the environment variable notion_database_id, falling back to the input.
 const notionDatabaseId = process.env.notion_database_id ?? notionDatabaseIdInput;
@@ -85,15 +91,15 @@ if (existingNotionUrls.size > 0) {
 const sourceLimit = Number.isSafeInteger(maxItemsPerSource) && maxItemsPerSource > 0 ? maxItemsPerSource : 5;
 const collected: JobOffer[] = [];
 const manualIndeed = Array.isArray(input.indeedExport) && input.indeedExport.length > 0;
-const effectiveSources: JobOffer['source'][] = manualIndeed ? ['indeed.com'] : sources;
+const effectiveSources: JobOffer['source'][] = manualIndeed ? ['indeed.com'] : [...new Set<JobOffer['source']>(sources)];
 const indeedPreview = manualIndeed && input.indeedExportWriteToNotion !== true;
-const cocumaCityList = cocumaCities?.length ? cocumaCities : cities;
 const acceptsLegacyOffer = (offer: JobOffer) =>
     matchesCity(offer, cities) && matchesFilters(offer, keywords, excludeKeywords) && !existingNotionUrls.has(offer.url);
 const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () => Promise<JobOffer[]> }> = [
     { sources: ['indeed.com'], run: async () => parseIndeedExport(input.indeedExport ?? [], sourceLimit, acceptsLegacyOffer) },
     { sources: ['jobs.cz'], run: () => runJobsCz(searchQueries, sourceLimit) },
     { sources: ['profesia.cz'], run: () => runProfesiaCz(searchQueries, sourceLimit) },
+    { sources: ['getjob.cz'], run: () => runGetJob(searchQueries, sourceLimit, acceptsLegacyOffer) },
     { sources: ['junior.guru'], run: () => runJuniorGuru(searchQueries, sourceLimit, fetchText) },
     { sources: ['datatalk.cz'], run: () => runDatatalk(fetchText, searchQueries, sourceLimit) },
     { sources: ['titans.cz', 'join.titans.eu'], run: () => runTitans(sourceLimit, existingNotionUrls) },
@@ -102,7 +108,7 @@ const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () 
     { sources: ['jobsik.cz'], run: () => runJobsik(sourceLimit) },
     { sources: ['jobstack.it'], run: () => runJobstack(searchQueries, sourceLimit) },
     { sources: ['inwork.cz'], run: () => runInwork() },
-    { sources: ['cocuma.cz'], run: () => runCocuma(searchQueries, cocumaCityList, cocumaMaxPages, sourceLimit) },
+    { sources: ['cocuma.cz'], run: () => runCocuma(searchQueries, cocumaMaxPages, sourceLimit, cities) },
     { sources: ['prace-brigady.cz'], run: () => runPraceBrigady(sourceLimit) },
     { sources: ['jenfirmy.cz'], run: () => runJenFirmy(sourceLimit) },
     { sources: ['prace.katalog.cz'], run: () => runPraceKatalog(sourceLimit) },
@@ -116,16 +122,50 @@ const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () 
 ];
 const unknownSources = effectiveSources.filter((source) => !jobs.some((job) => job.sources.includes(source)));
 if (unknownSources.length) throw new Error('Unwired sources: ' + unknownSources.join(', '));
+type SourceQuality = {
+    returned: number; valid: number; duplicates: number; kept: number;
+    outsideCity: number; filteredOut: number; matched: number; written: number;
+    status: 'ok' | 'failed';
+};
+const quality = new Map<JobOffer['source'], SourceQuality>();
+const reportFor = (source: JobOffer['source']): SourceQuality => {
+    source = jobs.find((job) => job.sources.includes(source))?.sources.find((key) => effectiveSources.includes(key)) ?? source;
+    const current = quality.get(source) ?? {
+        returned: 0, valid: 0, duplicates: 0, kept: 0, outsideCity: 0,
+        filteredOut: 0, matched: 0, written: 0, status: 'ok',
+    };
+    quality.set(source, current);
+    return current;
+};
+function isValidOffer(offer: JobOffer): boolean {
+    if (!offer || typeof offer.id !== 'string' || !offer.id.trim() ||
+        typeof offer.title !== 'string' || !offer.title.trim() ||
+        typeof offer.url !== 'string' || !offer.url.trim()) return false;
+    try {
+        const url = new URL(offer.url);
+        return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password;
+    } catch {
+        return false;
+    }
+}
 for (const job of jobs) {
     const source = job.sources.find((key) => effectiveSources.includes(key));
     if (!source) continue;
+    const report = reportFor(source);
     try {
         const offers = await job.run();
-        const unique = [...new Map(offers.filter((offer) => offer.id && offer.url).map((offer) => [offer.id, offer])).values()];
-        const kept = unique.slice(0, sourceLimit);
+        if (!Array.isArray(offers)) throw new TypeError('Expected an array of offers');
+        const valid = offers.filter(isValidOffer);
+        const unique = [...new Map(valid.map((offer) => [offer.id, offer])).values()];
+        report.returned += offers.length;
+        report.valid += valid.length;
+        report.duplicates += valid.length - unique.length;
+        const kept = unique.slice(0, sourceLimit).map(withDescriptionField);
+        report.kept += kept.length;
         collected.push(...kept);
         log.info('SOURCE_RESULT ' + source + ': returned=' + offers.length + ', kept=' + kept.length + ', limit=' + sourceLimit);
     } catch (error) {
+        report.status = 'failed';
         const message = error instanceof Error ? error.message : String(error);
         const status = message.match(/HTTP (\d{3})/)?.[1];
         log.warning('SOURCE_RESULT ' + source + ': failed' + (status ? ' HTTP ' + status : ''));
@@ -133,28 +173,41 @@ for (const job of jobs) {
 }
 
 // Dedupe against previous runs, apply keyword filters, push to Notion.
-const collectedInCity = collected.filter((offer) => matchesCity(offer, cities));
+const collectedInCity = collected.filter((offer) => {
+    const passes = matchesCity(offer, cities);
+    if (!passes) reportFor(offer.source).outsideCity++;
+    return passes;
+});
 const seen = await loadSeenIds();
 const fresh = filterNew(collectedInCity, seen).filter((offer) => !existingNotionUrls.has(offer.url));
-const cityMatched = fresh.filter((job) => matchesCity(job, cities));
-const matching = cityMatched.filter((job) => matchesFilters(job, keywords, excludeKeywords));
+const freshOffers = new Set(fresh);
+for (const offer of collectedInCity) {
+    if (!freshOffers.has(offer)) reportFor(offer.source).duplicates++;
+}
+const matching = fresh.filter((offer) => {
+    const passes = matchesFilters(offer, keywords, excludeKeywords);
+    const report = reportFor(offer.source);
+    if (passes) report.matched++;
+    else report.filteredOut++;
+    return passes;
+});
 
-log.info(`Collected ${collected.length} offers, ${fresh.length} new, ${matching.length} match filters`);
-log.info(`City filter: ${cities.length ? cities.join(', ') : 'none'}; removed ${collected.length - collectedInCity.length} offers outside the chosen cities.`);
+log.info('Collected ' + collected.length + ' offers, ' + fresh.length + ' new, ' + matching.length + ' match filters');
+log.info('City filter: ' + (cities.length ? cities.join(', ') : 'none') + '; removed ' + (collected.length - collectedInCity.length) + ' offers outside the chosen cities.');
 
 let writtenToNotion: JobOffer[] = [];
 if (matching.length === 0) {
     log.info('NOTION_SYNC skipped_no_matches: no new offers passed the filters.');
 } else {
-    await Actor.pushData(matching);
+    await Actor.pushData(matching.map(({ descriptionText: _descriptionText, ...metadata }) => metadata));
     const token = process.env.NOTION_TOKEN;
     if (indeedPreview) {
         log.info('NOTION_SYNC preview_only: no pages written.');
     } else if (token && notionDatabaseId) {
-        const result = await pushToNotion(matching, token, notionDatabaseId);
+        const result = await pushToNotion(await (await import('./sources.js')).enrichJobsCzForNotion(matching), token, notionDatabaseId);
         writtenToNotion = result.written;
         const status = result.failed === 0 ? 'written' : result.created === 0 ? 'failed' : 'partial';
-        const summary = `NOTION_SYNC ${status}: ${result.created}/${matching.length} written, ${result.failed} failed.`;
+        const summary = 'NOTION_SYNC ' + status + ': ' + result.created + '/' + matching.length + ' written, ' + result.failed + ' failed.';
         if (result.failed > 0) log.warning(summary);
         else log.info(summary);
     } else {
@@ -162,9 +215,59 @@ if (matching.length === 0) {
     }
 }
 
-// Mark as seen only the offers written to Notion. Offers rejected by filters, or whose
-// Notion push failed, stay unseen so they are checked again on the next run.
-for (const job of writtenToNotion) seen.add(job.id);
+// Mark as seen only the offers written to Notion.
+for (const job of writtenToNotion) {
+    seen.add(job.id);
+    reportFor(job.source).written++;
+}
+for (const [source, report] of quality) {
+    log.info('SOURCE_QUALITY ' + source + ': ' + JSON.stringify(report));
+}
 if (!indeedPreview) await saveSeenIds(seen);
 
 await Actor.exit();
+
+function normalizeGetJob(value: string): string {
+    return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+}
+
+async function runGetJob(
+    queries: string[], maxItems: number, accepts: (offer: JobOffer) => boolean,
+): Promise<JobOffer[]> {
+    const terms = [...new Set(queries.map(normalizeGetJob).filter(Boolean))].map((query) => query.split(/\s+/));
+    const offers = new Map<string, JobOffer>();
+    const scrapedAt = new Date().toISOString();
+    for (let page = 1; page <= 5 && offers.size < maxItems; page++) {
+        const url = new URL('https://getjob.cz/api/jobs/board');
+        url.searchParams.set('obor', 'IT a technologie');
+        url.searchParams.set('strana', String(page));
+        const response = await fetch(url, { signal: AbortSignal.timeout(10000), redirect: 'error' });
+        if (!response.ok) throw new Error('GetJob HTTP ' + response.status);
+        const data = await response.json() as { nabidky?: unknown; ma_dalsi?: unknown };
+        if (!Array.isArray(data?.nabidky) || typeof data.ma_dalsi !== 'boolean') {
+            throw new Error('Unexpected GetJob listings format');
+        }
+        for (const raw of data.nabidky) {
+            if (!raw || typeof raw !== 'object' || raw.zdroj?.kind !== 'vlastni') continue;
+            const clean = (x: unknown) => typeof x === 'string' ? x.trim() : '';
+            const slug = clean(raw.slug);
+            const title = clean(raw.title);
+            if (!/^[a-z0-9-]+$/.test(slug) || !title) continue;
+            const id = 'getjob.cz:' + (clean(raw.id) || slug);
+            if (offers.has(id)) continue;
+            const searchable = normalizeGetJob([title, ...(Array.isArray(raw.tags) ? raw.tags.map(clean) : [])].join(' '));
+            if (terms.length && !terms.some((words) => words.every((word) => searchable.includes(word)))) continue;
+            const offer: JobOffer = {
+                id, source: 'getjob.cz', title,
+                url: 'https://getjob.cz/prace/' + slug,
+                company: clean(raw.company) || null, location: clean(raw.location) || null,
+                salary: raw.mzda?.je_odhad === false ? clean(raw.mzda.text) || null : null,
+                query: '', scrapedAt,
+            };
+            if (accepts(offer)) offers.set(id, offer);
+            if (offers.size >= maxItems) break;
+        }
+        if (!data.ma_dalsi) break;
+    }
+    return [...offers.values()];
+}

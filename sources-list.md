@@ -1,13 +1,20 @@
 # Job board sources — audited against Actor dispatch
 
-This list distinguishes live sources, inactive code, manual import and candidates. The saved regular input has 19 live sources; the shipped input schema preselects eight entries for new users (including the Titans alias). See the [README](README.md) for defaults. A listing here does not enable crawling or grant rights to reuse third-party data.
+This public source snapshot is based on Apify build 0.1.92. Inwork and Profesia.sk are tracked in the source inventory for future access changes, but are not part of this snapshot's default run. No new automated adapter for Profesia.sk is included. The existing Profesia.cz integration and the legacy Inwork files are unchanged.
 
-## Active — 19 sources
+This list distinguishes live sources, inactive code, manual import and candidates. The saved regular input has 19 live sources. A listing here does not enable crawling or grant rights to reuse third-party data.
+
+## Working source changes
+
+- Per-source quality reporting counts valid, duplicate, filtered and successfully written offers. The synthetic checks covered malformed data, empty and failed sources and partial Notion writes.
+
+## Standard sources
 
 | Source | Implementation |
 | --- | --- |
 | jobs.cz | External Apify Store Actor, called through src/sources.ts |
 | profesia.cz | External Apify Store Actor, called through src/sources.ts |
+| getjob.cz | Direct public IT listings; native postings only, shared filters and one source cap. |
 | startupjobs.cz | External Apify Store Actor, called through src/sources.ts |
 | jobstack.it | Own src/sources/jobstack.ts |
 | cocuma.cz | Own src/sources/cocuma.ts |
@@ -30,7 +37,7 @@ This list distinguishes live sources, inactive code, manual import and candidate
 
 - **inwork.cz**: src/sources/inwork.ts exists; live source disabled after access refused.
 - **tip-prace.cz**: src/sources/tip-prace.ts exists; live source disabled after HTTP 403. No bypass or public feed verified.
-- **Indeed Czechia**: implemented as manual authorized JSON export only; no crawler or external fetch. Pass the normalized input fields `countryCode` (`CZ`), `title` and `url`, with optional `company`, `location` and `salary`, in `indeedExport`. The manual path runs independently, uses the shared city/keyword filters, deduplication and limit, and previews in the dataset unless Notion writes are explicitly enabled with `indeedExportWriteToNotion`. [Job Sync](https://docs.indeed.com/job-sync-api/) is for employers' postings, not an export feed. [Indeed terms](https://www.indeed.com/legal).
+- **Indeed Czechia**: implemented as manual authorized JSON export only; no crawler or external fetch. The normalized input fields are countryCode, title and url, with optional company, location and salary. The manual path runs independently, uses the shared city/keyword filters, deduplication and limit, and previews in the dataset unless Notion writes are explicitly enabled. [Job Sync](https://docs.indeed.com/job-sync-api/) is for employers' postings, not an export feed. [Indeed terms](https://www.indeed.com/legal).
 
 ## No parser or approved live adapter (10)
 
@@ -39,3 +46,8 @@ This list distinguishes live sources, inactive code, manual import and candidate
 - **prace.cz** — not implemented; previously excluded due to overlap with Jobs.cz.
 - **Contractors.cz** — [Czech IT listings](https://www.contractors.cz/cz/nabizene-pozice); no approved feed for this integration verified.
 - **Glassdoor** — requires an authorized route for automated collection and the destination. [Terms](https://www.glassdoor.com/about/terms-2025-11-19/) · [API terms](https://www.glassdoor.com/crs/api/glassdoor-public-api-terms.pdf).
+
+## Tracked for future evaluation
+
+- **Profesia.sk** ([website](https://www.profesia.sk/)): retained in the inventory; no active adapter in this public snapshot. Revisit when a supported access path is available.
+- **Inwork.cz** ([website](https://www.inwork.cz/)): retained in the inventory. The existing repository files stay unchanged and it is not selected by default.
