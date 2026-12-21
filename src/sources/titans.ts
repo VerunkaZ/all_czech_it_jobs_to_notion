@@ -108,10 +108,13 @@ export function parseTitansDetail(html: string, url: string): JobOffer | null {
     const salary = displayedSalary($) ?? formatSalary(posting.baseSalary);
     const company = posting.hiringOrganization?.name ?? null;
     // Titans offers have a reference code (e.g. 261014DCZ) that is stable across runs.
-    const reference = posting.identifier?.value ?? url;
+    const reference = posting.identifier?.value;
+    const id = typeof reference === 'string' && /^\d{6}[A-Z]{3}$/.test(reference)
+        ? `titans.cz:${reference}`
+        : canonicalId(url);
 
     return {
-        id: canonicalId(url),
+        id,
         source: 'titans.cz',
         title: String(posting.title).trim(),
         company: company ? String(company).trim() : null,

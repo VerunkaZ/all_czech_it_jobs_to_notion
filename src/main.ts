@@ -60,19 +60,19 @@ const input = ((await Actor.getInput<Input>()) ?? {}) as Input;
 
 const {
     searchQueries = ['data engineer', 'data analyst', 'python', 'machine learning', 'bi developer'],
-    sources = ['jobs.cz', 'profesia.cz', 'junior.guru', 'datatalk.cz', 'titans.cz', 'join.titans.eu', 'startupjobs.cz', 'jobsik.cz', 'linkedin.com'],
-    maxItemsPerSource = 5,
+    sources = [
+        'jobs.cz', 'profesia.cz', 'getjob.cz', 'junior.guru', 'datatalk.cz', 'titans.cz', 'join.titans.eu',
+        'startupjobs.cz', 'linkedin.com', 'jobsik.cz', 'cocuma.cz', 'cooljobs.eu', 'jobstack.it',
+        'prace-brigady.cz', 'jenfirmy.cz', 'prace.katalog.cz', 'cz.jooble.org', 'asociace.ai', 'jenprace.cz',
+        'dobraprace.cz', 'mpsv.cz', 'hitprace.cz',
+    ],
+    maxItemsPerSource = 30,
     customKeywords = [],
     excludeKeywords = [],
     notionDatabaseId: notionDatabaseIdInput,
     cities = [],
     cocumaMaxPages = 1,
 } = input as Input & { cocumaMaxPages?: number };
-
-// cocumaCities was a per-source city override. It is ignored; the global cities filter applies to every source.
-if ((input as { cocumaCities?: unknown }).cocumaCities !== undefined) {
-    log.warning('cocumaCities is ignored. Use cities; the same filter applies to Cocuma and all other sources.');
-}
 
 // The database ID is read from the environment variable notion_database_id, falling back to the input.
 const notionDatabaseId = process.env.notion_database_id ?? notionDatabaseIdInput;
@@ -92,7 +92,7 @@ if (existingNotionUrls.size > 0) {
 }
 
 // Enforce a single result budget per parser, not per search term.
-const sourceLimit = Number.isSafeInteger(maxItemsPerSource) && maxItemsPerSource > 0 ? maxItemsPerSource : 5;
+const sourceLimit = Number.isSafeInteger(maxItemsPerSource) && maxItemsPerSource > 0 ? maxItemsPerSource : 30;
 const collected: JobOffer[] = [];
 const manualIndeed = Array.isArray(input.indeedExport) && input.indeedExport.length > 0;
 const effectiveSources: JobOffer['source'][] = manualIndeed ? ['indeed.com'] : [...new Set<JobOffer['source']>(sources)];
@@ -209,7 +209,7 @@ if (matching.length === 0) {
     if (indeedPreview) {
         log.info('NOTION_SYNC preview_only: no pages written.');
     } else if (token && notionDatabaseId) {
-        const result = await pushToNotion(await (await import('./sources.js')).enrichJobsCzForNotion(matching), token, notionDatabaseId);
+        const result = await pushToNotion(await (await import('./sources.js')).enrichOffersForNotion(matching), token, notionDatabaseId);
         writtenToNotion = result.written;
         const status = result.failed === 0 ? 'written' : result.created === 0 ? 'failed' : 'partial';
         const summary = 'NOTION_SYNC ' + status + ': ' + result.created + '/' + matching.length + ' written, ' + result.failed + ' failed.';

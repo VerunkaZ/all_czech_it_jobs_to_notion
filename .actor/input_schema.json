@@ -134,7 +134,7 @@
       "title": "Max items per source",
       "type": "integer",
       "description": "Upper limit of offers taken from each job board. Use a small number for test runs.",
-      "default": 5,
+      "default": 30,
       "minimum": 1,
       "maximum": 500
     },

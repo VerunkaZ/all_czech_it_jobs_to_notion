@@ -35,19 +35,18 @@ Inwork and Profesia.sk stay listed in the [source inventory](sources-list.md) fo
 3. Removes duplicates, both against earlier runs and across sources. Jobs.cz postings are matched by their posting number on any jobs.cz subdomain (for example o2.jobs.cz/pd/<number>), so the same job reached through prace.cz or another employer subdomain is counted once.
 4. Applies the `cities` filter (if set) to every source's offers. Offers with no location always pass.
 5. Keeps only offers whose title matches an enabled keyword group or a custom keyword, for every source. An offer with no keyword match is dropped, so turning every group off no longer lets all offers through. Drops offers matching an exclude keyword.
-6. Marks as seen only the offers written to Notion. Offers rejected by the filters, or whose Notion push failed, are checked again on the next run. Writes metadata to the run dataset and, when configured, creates one Notion page per new offer. Full descriptions are written only to Notion when extraction succeeds.
+6. Marks as seen only the offers written to Notion. Every enabled source uses the same Notion write path; failed page writes are logged and do not prevent later offers from being attempted. Offers rejected by filters or failed writes are checked again on the next run. For each matching new offer, the Actor attempts to extract a complete description from its public detail page, following at most one redirect to a company career site. It writes the description only when the page can be verified; JavaScript-only or unrecognized pages still get a normal Notion card.
 
 ## Input
 
 | Field | Purpose |
 |---|---|
-| `sources` | Job boards to crawl. Default: the 22 source selections listed in the input form |
+| `sources` | Job boards to crawl. Default: the 22 source selections listed in the input form, including `linkedin.com` |
 | `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Keyword groups to match in the title. Only Data and BI is on by default |
 | `customKeywords` | Extra words to match in the title |
 | `excludeKeywords` | Words that drop an offer when they appear in the title |
-| `maxItemsPerSource` | Upper limit per source, 1 to 500, default 5 |
+| `maxItemsPerSource` | Upper limit per source, 1 to 500, default 30. For LinkedIn, each title/location Actor call requests up to the remaining source limit |
 | `cities` | Keep only offers whose location contains one of these cities (accent and case ignored). Default: Praha, which also matches Prague. Empty means all cities. Offers with no location and remote or home-office offers always pass |
-| `cocumaCities` | Ignored since build 0.1.80 (a warning is logged if set). The global `cities` filter applies to cocuma.cz too |
 | `notionDatabaseId` | 32-character ID from the Notion database URL |
 
 Notion settings:
@@ -59,7 +58,7 @@ The LinkedIn child Actor uses the standard Apify `APIFY_TOKEN`; when that is uns
 
 Notion runs only when both a token and a database ID are found. Otherwise the Notion step is skipped and the log says so. Notion requests are spaced about 350 ms apart and retried up to 5 times on a 429 response (build 0.1.60).
 
-Jobs.cz offers whose source text is complete (`description_text`) get a collapsed toggle "Job Description" with the text on their own Notion page. The card's **Job Description** property links to that page. The original **URL** is not changed. Missing, cut-off (ends in an ellipsis) or too-long text is not saved: only the normal card is written, with no link. Existing cards are not changed. Other sources do not have this yet. Pending build.
+Every matching new offer is checked for a complete description, using source-provided text when available or fetching its public detail page (and at most one redirect). Recognized JobPosting metadata, known page templates, or a uniquely marked description are supported. A complete description is added as a collapsed toggle on the Notion page; the **Job Description** property links to that page. The original **URL** remains unchanged. Missing, truncated, ambiguous, or unrecognized text is omitted, but the normal offer card is still written. JavaScript-rendered pages are not supported.
 
 ## Notion setup
 
@@ -77,6 +76,8 @@ If `NOTION_TOKEN` or the database ID is missing, the Notion step is skipped and 
 2. Check the dataset in Apify Console, then the Notion database.
 3. When the output looks right, add a twice-daily schedule.
 
+To collect more than one LinkedIn offer, make sure `linkedin.com` is enabled in `sources` and set `maxItemsPerSource` to at least 2 (the default is 30). The current saved run input takes precedence over the code defaults, so change it in the Apify input form if it is still set to 1. Search terms, selected cities, the keyword/city filters, and LinkedIn's available results can still reduce the final count.
+
 Local tests: `npm install`, then `npm test`. The tests use saved HTML and do not depend on live sites.
 
 ## Project structure
@@ -90,7 +91,9 @@ Local tests: `npm install`, then `npm test`. The tests use saved HTML and do not
 | `src/canonical.ts` | Stable cross-source id for each offer |
 | `src/dedup.ts` | Remembers seen ids in a key-value store, capped at 20,000 |
 | `src/filters.ts` | Keyword include and exclude matching on the title |
-| `src/description.ts` | Completeness check for Jobs.cz text and the collapsed Job Description toggle |
+| `src/description.ts` | Completeness checks and the collapsed Job Description toggle |
+| `src/page-description.ts` | Extracts descriptions from public detail pages |
+| `src/page-redirect.ts` | Follows at most one redirect for detail-page extraction |
 | `src/notion.ts` | Creates one Notion page per new offer and sets its Job Description link |
 | `.actor/` | Actor metadata and input schema |
 | `test/` | Tests against saved HTML |

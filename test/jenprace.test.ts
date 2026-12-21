@@ -42,7 +42,7 @@ describe('JenPráce IT listing', () => {
         const fetchHtml = vi.fn(async (_url: string) => card('/nabidka/xy1234/sales', 'Sales')
             + card('/nabidka/ab1234/engineer', 'Data Engineer')
             + card('/nabidka/cd5678/analyst', 'Data Analyst'));
-        const offers = await runJenPrace(1, fetchHtml);
+        const offers = await runJenPrace(fetchHtml, 1, () => true);
         expect(fetchHtml).toHaveBeenCalledExactlyOnceWith(JENPRACE_IT_URL);
         expect(offers.map((offer) => offer.id)).toEqual(['jenprace.cz:xy1234']);
     });

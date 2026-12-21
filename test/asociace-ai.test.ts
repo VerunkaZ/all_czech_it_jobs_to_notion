@@ -40,8 +40,10 @@ describe('Asociace AI listing', () => {
             card('Data Engineer', 'https://example.com/2'),
             card('Data Analyst', 'https://example.com/3'),
         ));
-        const results = await runAsociaceAi(1, fetchHtml);
+        const fetchDetail = vi.fn(async (_url: string) => '');
+        const results = await runAsociaceAi(fetchHtml, 1, () => true, fetchDetail);
         expect(fetchHtml).toHaveBeenCalledExactlyOnceWith(ASOCIACE_AI_URL);
+        expect(fetchDetail).toHaveBeenCalledTimes(3);
         expect(results.map((offer) => offer.title)).toEqual(['Sales']);
     });
 });

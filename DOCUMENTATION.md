@@ -71,16 +71,17 @@ Collect new Czech IT and Data job offers from job boards twice a day, filter the
 
 ## Job descriptions and the Notion detail link
 
-Status: source change in revision 93ad41fa83cee94d. Not built, not run live, no Notion writes.
+Every matching new offer from every enabled source is passed through the shared public-detail resolver before the Notion write. The resolver fetches the original URL and follows at most one redirect, which permits a job-board URL to reach a company career page.
 
-- **Field:** `description_text` from the Jobs.cz child Actor (`shahidirfan/Jobs-cz-Scraper`). `description_html` is not read.
+- **Sources:** complete source-provided `description_text` is retained where available; otherwise the resolver tries the offer's public detail page regardless of source. `description_html` from the Jobs.cz Actor is not read.
 - **Completeness:** text is used only when it has visible content, no truncation flag (`isTruncated`, `descriptionTruncated`, `truncated`) is set, and it does not end in an ellipsis (`...` or the single ellipsis character). No character-count rule is applied, because a length check cannot prove the text is complete.
-- **Live sample check:** dataset `Fb7SrrkmgQgFKJsU6` (child run from 12 Dec 2026, 2 of 20 items read) has `description_text` values that end in an ellipsis. Under the rule above those offers get no full text and no link. This is the expected result until the child Actor returns complete text.
+- **Extraction:** accepts a uniquely title-matched JobPosting description, recognized templates, or one uniquely marked description element on a page whose heading matches the offer. The original offer URL remains unchanged.
 - **Notion layout:** the create-page request carries a collapsed toggle "Job Description" with the text split into paragraphs (line breaks and indentation kept, segments of at most 2000 characters), then the original URL and the capture time. If the text would need more than the 100-block request limit, no toggle is written.
 - **Link:** after a successful create, the code sets the **Job Description** property (a URL property) to the internal Notion link of the same page. The original **URL** property is unchanged. The PATCH is retried once on a server error. If it still fails, the card stays and a warning with the status is logged. No second page is created.
-- **Logs:** source text is never logged, only status codes and titles.
-- **Not verified:** whether the Notion API keeps line breaks and leading spaces in rich text, and whether the Notion database has the **Job Description** property (it must be added by the user). Tests in `test/description.test.ts` use synthetic data and a stubbed fetch; they were not run in this session.
-- **All sources:** `descriptionText` is set on every offer. `src/main.ts` passes each offer through `withDescriptionField` (`src/offer-fields.ts`) after the source loop, so sources without verified full text get `null`. Only Jobs.cz sets text. Tests: `test/offer-fields.test.ts`.
+- **Logs:** source text is never logged. Description extraction failures are logged by source and title.
+- **Limits:** JavaScript-only content, blocked pages, ambiguous titles, and a second redirect are not extracted. Missing descriptions do not prevent creation of the normal Notion offer card.
+- **Notion source column:** configured as rich text, so any enabled source name can be written without managing select options. A failed page create is logged and does not stop later offers from being attempted.
+- **Not verified:** the target Notion database schema and live write still need to be checked. Tests use synthetic data and stubbed fetch.
 - **Not changed:** existing cards, comments, statuses, and dedup state. No backfill.
 
 ## Logic of each step
@@ -117,7 +118,7 @@ Filters are chosen by the user in the input: eight keyword groups (Data and BI, 
 
 The Data and BI group includes role phrases and tool names: data architect, data platform, data consultant, data specialist, data governance, data quality, analytics engineer, ML engineer, AI engineer, AI developer, ML developer, agentic, agentic AI, machine learning, DWH, Databricks, Snowflake, BigQuery, SQL. Build 0.1.50 added the AI developer, ML developer and agentic terms. The Backend and frontend group gained software engineer, software developer, software architect, low code developer and low-code developer (build 0.1.50). A bare "developer" is deliberately not a keyword, because it would match "Sales developer" and similar non-IT roles. Matching is by whole phrase, so combinations such as "AI developer" need their own entry. Offers already in the seen list are not re-checked, so new terms only apply to offers not yet seen. Bare "data" and bare "AI" were left out as too broad for title matching.
 
-City filter (builds 0.1.37 and 0.1.38): the `cities` input (empty means no filter) keeps an offer only when its location contains one of the chosen cities, ignoring case and accents. Offers with no location always pass, so they are never lost to the filter. Remote and home-office offers also pass any city filter. The input default is `Praha`, and the alias table in `filters.ts` treats Prague as Praha. Empty `cities` means no filter. The check runs on every source, after dedup and before the keyword filter. Since build 0.1.80, cocuma.cz is no longer narrowed by a city parameter on the site. Its listing is read by phrase only, and each offer passes the same `matchesCity` check as every other source before it counts toward `maxItemsPerSource`. The old `cocumaCities` input is ignored and a warning is logged. The run log reports how many offers the city filter removed.
+City filter (builds 0.1.37 and 0.1.38): the `cities` input (empty means no filter) keeps an offer only when its location contains one of the chosen cities, ignoring case and accents. Offers with no location always pass, so they are never lost to the filter. Remote and home-office offers also pass any city filter. The input default is `Praha`, and the alias table in `filters.ts` treats Prague as Praha. Empty `cities` means no filter. The check runs on every source, after dedup and before the keyword filter. Since build 0.1.80, cocuma.cz is no longer narrowed by a city parameter on the site. Its listing is read by phrase only, and each offer passes the same `matchesCity` check as every other source before it counts toward `maxItemsPerSource`. The run log reports how many offers the city filter removed.
 
 ### 5. Store and push
 

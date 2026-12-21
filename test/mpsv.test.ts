@@ -52,7 +52,7 @@ describe('MPSV public vacancy changes', () => {
             if (url === MPSV_CITIES) return JSON.stringify(dictionary);
             return JSON.stringify(batch(row(102, { typMzdy: { id: 'TypMzdy/hod' }, mesicniMzdaOd: 250 }), row(101), row(103)));
         });
-        const hits = await runMpsv(1, now, download);
+        const hits = await runMpsv(1, () => true, now, download);
         expect(download).toHaveBeenCalledTimes(3);
         expect(hits).toMatchObject([{ id: 'mpsv.cz:102', salary: 'od 250 Kč/hod' }]);
     });

@@ -58,6 +58,51 @@ describe('buildDescriptionToggle', () => {
 });
 
 describe('pushToNotion', () => {
+    it('writes offers from different sources with the source name as text', async () => {
+        const creates: any[] = [];
+        vi.stubGlobal('fetch', async (_url: string, init: any) => {
+            creates.push(JSON.parse(init.body));
+            return new Response(JSON.stringify({ id: `page-${creates.length}` }), { status: 200 });
+        });
+        const linkedin = {
+            ...offer(null),
+            id: 'linkedin.com:456',
+            source: 'linkedin.com' as const,
+            title: 'Data Analyst',
+            url: 'https://www.linkedin.com/jobs/view/456',
+        };
+
+        const result = await pushToNotion([offer(null), linkedin], 'test-token', 'db-id');
+
+        expect(result.created).toBe(2);
+        expect(result.failed).toBe(0);
+        expect(creates.map((body) => body.properties.Source.rich_text[0].text.content))
+            .toEqual(['jobs.cz', 'linkedin.com']);
+    }, 20000);
+
+    it('continues writing later offers when one create request fails', async () => {
+        let attempts = 0;
+        vi.stubGlobal('fetch', async () => {
+            attempts++;
+            if (attempts === 1) throw new Error('temporary connection failure');
+            return new Response(JSON.stringify({ id: 'page-2' }), { status: 200 });
+        });
+        const linkedin = {
+            ...offer(null),
+            id: 'linkedin.com:456',
+            source: 'linkedin.com' as const,
+            title: 'Data Analyst',
+            url: 'https://www.linkedin.com/jobs/view/456',
+        };
+
+        const result = await pushToNotion([offer(null), linkedin], 'test-token', 'db-id');
+
+        expect(attempts).toBe(2);
+        expect(result.created).toBe(1);
+        expect(result.failed).toBe(1);
+        expect(result.written).toEqual([linkedin]);
+    }, 20000);
+
     it('creates one page with the toggle and no Job Description property, then links it', async () => {
         const calls: { url: string; method: string; body: any }[] = [];
         vi.stubGlobal('fetch', async (url: string, init: any) => {

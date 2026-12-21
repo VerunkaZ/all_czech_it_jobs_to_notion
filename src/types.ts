@@ -9,7 +9,7 @@ export interface JobOffer {
     url: string;
     query: string;
     scrapedAt: string;
-    /** Full plain text of the posting, only when verified complete (Jobs.cz). Null otherwise. */
+    /** Full plain text of the posting, only when verified complete. Null otherwise. */
     descriptionText?: string | null;
 }
 
@@ -21,7 +21,7 @@ export interface Input {
     searchQueries?: string[];
     /** Which job boards to query. */
     sources?: JobOffer['source'][];
-    /** Max offers per search term per board (passed to the child Actor). */
+    /** Upper limit of offers collected from each source. */
     maxItemsPerSource?: number;
     /** Keyword groups switched on by the user (see filters.ts KEYWORD_GROUPS). */
     groupDataBi?: boolean;

@@ -51,7 +51,7 @@ async function notionRequest(url: string, method: string, token: string, body: u
  *
  * The database must have these properties (names are case-sensitive):
  *   Name (title), Company (rich text), Location (rich text), Salary (rich text),
- *   Source (select), URL (url), Query (rich text), Scraped (date)
+ *   Source (rich text), URL (url), Query (rich text), Scraped (date)
  *
  * The integration must be shared with the database in Notion
  * (database "..." menu > Connections > add your integration).
@@ -73,7 +73,7 @@ export async function pushToNotion(
                 Company: richText(offer.company),
                 Location: richText(offer.location),
                 Salary: richText(offer.salary),
-                Source: { select: { name: offer.source } },
+                Source: richText(offer.source),
                 URL: { url: offer.url },
                 Query: richText(offer.query),
                 Scraped: { date: { start: offer.scrapedAt } },
@@ -81,14 +81,19 @@ export async function pushToNotion(
             ...(description ? { children: [description] } : {}),
         };
 
-        const res = await notionRequest(`${NOTION_API}/pages`, 'POST', token, body);
-
-        if (res.ok) {
+        try {
+            const res = await notionRequest(`${NOTION_API}/pages`, 'POST', token, body);
+            if (!res.ok) {
+                failed++;
+                log.warning(`Notion rejected "${offer.title}": ${res.status} ${await res.text()}`);
+                continue;
+            }
             written.push(offer);
             if (description) await attachJobDescriptionLink(token, res, offer);
-        } else {
+        } catch (error) {
             failed++;
-            log.warning(`Notion rejected "${offer.title}": ${res.status} ${await res.text()}`);
+            const message = error instanceof Error ? error.message : String(error);
+            log.warning(`Notion could not write "${offer.title}" from ${offer.source}: ${message}`);
         }
     }
 
@@ -101,19 +106,32 @@ export async function pushToNotion(
  * Retries once on a server error. A failure leaves the card in place without the link.
  */
 async function attachJobDescriptionLink(token: string, created: Response, offer: JobOffer): Promise<void> {
-    const pageId = ((await created.json()) as { id?: string }).id;
+    let pageId: string | undefined;
+    try {
+        pageId = ((await created.json()) as { id?: string }).id;
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        log.warning(`Job Description link not set for "${offer.title}": ${message}`);
+        return;
+    }
     if (!pageId) {
         log.warning(`Job Description link not set for "${offer.title}": page ID missing from create response.`);
         return;
     }
     const link = `https://www.notion.so/${pageId.replace(/-/g, '')}`;
     for (let attempt = 1; attempt <= 2; attempt++) {
-        const res = await notionRequest(`${NOTION_API}/pages/${pageId}`, 'PATCH', token, {
-            properties: { 'Job Description': { url: link } },
-        });
-        if (res.ok) return;
-        if (res.status < 500 || attempt === 2) {
-            log.warning(`Job Description link not set for "${offer.title}": HTTP ${res.status}.`);
+        try {
+            const res = await notionRequest(`${NOTION_API}/pages/${pageId}`, 'PATCH', token, {
+                properties: { 'Job Description': { url: link } },
+            });
+            if (res.ok) return;
+            if (res.status < 500 || attempt === 2) {
+                log.warning(`Job Description link not set for "${offer.title}": HTTP ${res.status}.`);
+                return;
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            log.warning(`Job Description link not set for "${offer.title}": ${message}`);
             return;
         }
     }

@@ -39,7 +39,7 @@ describe('DobráPráce IT listing', () => {
     it('caps raw results in listing order without applying relevance filters', async () => {
         const fetchHtml = vi.fn(async (_url: string) => card('/100-sales.html', 'Sales')
             + card('/101-engineer.html', 'Data Engineer') + card('/102-analyst.html', 'Data Analyst'));
-        const offers = await runDobraPrace(1, fetchHtml);
+        const offers = await runDobraPrace(fetchHtml, 1, () => true);
         expect(fetchHtml).toHaveBeenCalledExactlyOnceWith(DOBRAPRACE_IT_URL);
         expect(offers.map((offer) => offer.id)).toEqual(['dobraprace.cz:100']);
     });

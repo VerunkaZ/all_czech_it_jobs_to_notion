@@ -27,28 +27,34 @@ describe('HitPrace data listings', () => {
         ]);
     });
 
-    it('uses the configured queries and a nationwide route', () => {
-        expect(hitPraceTargets([' data engineer ', 'Data Engineer', 'datový analytik', ''])).toEqual([
-            { url: 'https://www.hitprace.cz/profese/data-engineer/', query: 'data engineer' },
-            { url: 'https://www.hitprace.cz/profese/datovy-analytik/', query: 'datový analytik' },
+    it('maps configured cities to the supported listing routes and defaults to Prague and Brno', () => {
+        expect(hitPraceTargets(['Praha', 'Prague', 'Brno', 'Unsupported'])).toEqual([
+            { url: 'https://www.hitprace.cz/prace/praha/data-engineer/', query: 'data-engineer' },
+            { url: 'https://www.hitprace.cz/prace/praha/datovy-analytik/', query: 'datovy-analytik' },
+            { url: 'https://www.hitprace.cz/prace/brno/data-engineer/', query: 'data-engineer' },
+            { url: 'https://www.hitprace.cz/prace/brno/datovy-analytik/', query: 'datovy-analytik' },
         ]);
+        expect(hitPraceTargets([])).toHaveLength(4);
     });
 
     it('caps raw offers and preserves titles for the Actor’s shared filter', async () => {
-        const fetchHtml = vi.fn(async (_url: string) => card('A1', 'Civil Engineer')
-            + card('A2', 'Senior Data Engineer') + card('A3', 'Junior BI Analyst'));
-        const hits = await runHitPrace(['data engineer', 'bi analyst'], 2, fetchHtml);
-        expect(fetchHtml).toHaveBeenCalledTimes(1);
-        expect(hits.map((offer) => offer.id)).toEqual(['hitprace.cz:A1', 'hitprace.cz:A2']);
+        const fetchHtml = vi.fn(async (url: string) => url.includes('data-engineer')
+            ? card('A1', 'Civil Engineer') + card('A2', 'Senior Data Engineer') + card('A3', 'Junior BI Analyst')
+            : card('A4', 'Data Analyst'));
+        const hits = await runHitPrace(fetchHtml, ['Praha'], 2, () => true);
+        expect(fetchHtml).toHaveBeenCalledTimes(2);
+        expect(fetchHtml).toHaveBeenNthCalledWith(1, 'https://www.hitprace.cz/prace/praha/data-engineer/');
+        expect(fetchHtml).toHaveBeenNthCalledWith(2, 'https://www.hitprace.cz/prace/praha/datovy-analytik/');
+        expect(hits.map((offer) => offer.id)).toEqual(['hitprace.cz:A2', 'hitprace.cz:A3']);
     });
 
-    it('skips missing profession pages and deduplicates across queries', async () => {
+    it('deduplicates offers found on multiple configured listing pages', async () => {
         const fetchHtml = vi.fn(async (url: string) => {
-            if (url.includes('/missing/')) throw new Error(`HTTP 404 for ${url}`);
-            return card('A1', 'Data Engineer') + (url.includes('/python/') ? card('A2', 'Python Developer') : '');
+            return card('A1', 'Data Engineer')
+                + (url.includes('datovy-analytik') ? card('A2', 'Data Analyst') : '');
         });
-        const hits = await runHitPrace(['missing', 'data engineer', 'python'], 2, fetchHtml);
-        expect(fetchHtml).toHaveBeenCalledTimes(3);
+        const hits = await runHitPrace(fetchHtml, ['Praha'], 2, () => true);
+        expect(fetchHtml).toHaveBeenCalledTimes(2);
         expect(hits.map((offer) => offer.id)).toEqual(['hitprace.cz:A1', 'hitprace.cz:A2']);
     });
 });

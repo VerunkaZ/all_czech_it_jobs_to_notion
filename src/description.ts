@@ -6,7 +6,7 @@ export const NOTION_CHILD_LIMIT = 100;
 
 export const DESCRIPTION_TOGGLE_LABEL = 'Job Description';
 
-// The documented plain-text field of the Jobs.cz child Actor. Formatted HTML is never read.
+// The plain-text field provided by a source. Formatted HTML is never read.
 const PLAIN_TEXT_FIELD = 'description_text';
 // Flags a source may set when its text is cut short.
 const TRUNCATION_FLAGS = ['isTruncated', 'descriptionTruncated', 'truncated'] as const;

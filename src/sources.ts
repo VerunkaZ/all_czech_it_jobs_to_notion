@@ -2,6 +2,8 @@ import { Actor, log } from 'apify';
 import type { JobOffer } from './types.js';
 import { canonicalId } from './canonical.js';
 import { readFullDescription } from './description.js';
+import { extractPageDescription } from './page-description.js';
+import { readPageFollowingOneRedirect } from './page-redirect.js';
 
 // Store Actors used for each source. Their input and output schemas were
 // checked with fetch-actor-details before writing this file.
@@ -117,6 +119,7 @@ function toStartupOffer(item: any, fallbackQuery: string): JobOffer {
         url,
         query: text(item.query ?? item.keyword) ?? fallbackQuery,
         scrapedAt: new Date().toISOString(),
+        descriptionText: readFullDescription(item),
     };
 }
 
@@ -147,12 +150,11 @@ function toOffer(source: JobOffer['source'], item: any, fallbackUrl: string, que
         url,
         query: item.query ?? query,
         scrapedAt: new Date().toISOString(),
-        descriptionText: source === 'jobs.cz' ? readFullDescription(item) : null,
+        descriptionText: readFullDescription(item),
     };
 }
-/** Fetch the public detail at most once plus the first HTTP redirect. No browser scripts or cookies. */
-export async function enrichJobsCzForNotion(offers: JobOffer[]): Promise<JobOffer[]> {
-    const { load } = await import('cheerio');
+/** Fetch every public offer detail and follow at most one redirect. No scripts, cookies, or credentials. */
+export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffer[]> {
     const { Resolver } = await import('node:dns/promises');
     const { request } = await import('node:https');
     const { BlockList, isIP } = await import('node:net');
@@ -175,7 +177,6 @@ export async function enrichJobsCzForNotion(offers: JobOffer[]): Promise<JobOffe
     const dns = new Map<string, Promise<string | undefined>>();
     const results = new Array<JobOffer>(offers.length);
     const counts = { complete: 0, missing: 0, redirects: 0, secondRedirect: 0, refused: 0 };
-    const redirects = new Set([301, 302, 303, 307, 308]);
     const maxBytes = 2_000_000;
     const validUrl = (u: URL): boolean => u.protocol === 'https:' && !u.port &&
         !u.username && !u.password && u.hostname.includes('.') && !u.hostname.endsWith('.') &&
@@ -232,114 +233,31 @@ export async function enrichJobsCzForNotion(offers: JobOffer[]): Promise<JobOffe
         });
     }
 
-    const titleKey = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-    function sameTitle(a: string, b: string) {
-        const first = titleKey(a), second = titleKey(b);
-        return first.length > 0 && first === second;
-    }
-    function parseDescription(html: string, url: URL, title: string): string | null {
-        const $ = load(html);
-        function asText(body: ReturnType<typeof $>) {
-            body.find('script, style, noscript, nav, [hidden], [aria-hidden="true"], form').remove();
-            body.find('br').replaceWith('\n');
-            body.find('li').prepend('• ');
-            body.find('p, li, ul, ol, div, h2, h3, h4').append('\n');
-            return readFullDescription({ description_text: body.text().replace(/[\t\r ]*\n[\t\r ]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim() });
-        }
-        // Support any employer publishing a JobPosting with a matching title, not a hard-coded list of domains.
-        const structured = new Set<string>();
-        for (const script of $('script[type="application/ld+json"]').toArray()) {
-            try {
-                const todo: unknown[] = [JSON.parse($(script).text())];
-                for (let count = 0; todo.length && count < 2000; count++) {
-                    const value = todo.pop();
-                    if (Array.isArray(value)) { for (const entry of value.slice(0, 2000)) todo.push(entry); continue; }
-                    if (!value || typeof value !== 'object') continue;
-                    const entry = value as Record<string, unknown>;
-                    const types = Array.isArray(entry['@type']) ? entry['@type'] : [entry['@type']];
-                    if (types.some(t => typeof t === 'string' && /(?:^|\/)JobPosting$/.test(t)) &&
-                        typeof entry.title === 'string' && sameTitle(entry.title, title) &&
-                        typeof entry.description === 'string') {
-                        const fragment = load(entry.description);
-                        const text = asText(fragment('body'));
-                        if (text) structured.add(text);
-                    }
-                    for (const key of ['@graph', 'mainEntity', 'itemListElement', 'item']) if (entry[key]) todo.push(entry[key]);
-                }
-            } catch { /* Some pages have unrelated or malformed structured data. */ }
-        }
-        if (structured.size === 1) return [...structured][0];
-        if (structured.size > 1) return null;
-        const matchingHeading = $('h1, [itemprop="title"]').toArray().some(el => sameTitle($(el).text(), title));
-        if (matchingHeading) {
-            const marked = $('[itemtype$="/JobPosting"] [itemprop="description"], #job-description, [data-automation-id="jobPostingDescription"], #jobDescriptionText');
-            if (marked.length === 1) return asText(marked);
-        }
-        // These public templates carry the posting in the body, without JobPosting metadata.
-        if (['www.cocuma.cz', 'cocuma.cz'].includes(url.hostname) && /^\/job\/[^/]+\/\d+\/?$/.test(url.pathname)) {
-            const scope = $('#jobDetail .col-lg-8').filter((_, el) => {
-                const heading = $(el).children('h1.job-title');
-                return heading.length === 1 && sameTitle(heading.text(), title);
-            });
-            if (scope.length === 1) {
-                const lead = scope.children('p.lead');
-                const rows = scope.children('.company-profile-row');
-                if (lead.length <= 1 && rows.length) {
-                    const content = $('<div></div>').append(lead.clone(), rows.clone());
-                    content.find('button, a[href^="mailto:"], a[href^="tel:"], [role="button"], .btn').remove();
-                    return asText(content);
-                }
-            }
-        }
-        if (['www.jobstack.it', 'jobstack.it'].includes(url.hostname) && /^\/it-job\/[^/]+\/[a-z0-9]+\/?$/i.test(url.pathname)) {
-            const scope = $('#jobpost.jobpost-2023');
-            const heading = scope.find('h1.jobpost-h1-2023');
-            const detailTitle = titleKey(heading.text());
-            const listingTitle = titleKey(title);
-            // The listing label can append salary/company metadata to the actual heading.
-            if (scope.length === 1 && heading.length === 1 && detailTitle.length >= 12 &&
-                (listingTitle === detailTitle || listingTitle.startsWith(detailTitle + ' '))) {
-                const intro = scope.find('.jobpost-description-2023 > .wysiwyg-content');
-                const requirements = scope.find('.jobpost-2023-requirements');
-                const benefits = scope.find('.jobpost-2023-benefits');
-                if (intro.length === 1 && requirements.length <= 1 && benefits.length <= 1) {
-                    const content = $('<div></div>').append(intro.clone(), requirements.clone(), benefits.clone());
-                    content.find('button, a[href^="mailto:"], a[href^="tel:"], [role="button"], .btn').remove();
-                    return asText(content);
-                }
-            }
-        }
-        // Preserve the existing single-body Jobs.cz path after the numeric detail URL was checked.
-        if (['www.jobs.cz', 'jobs.cz'].includes(url.hostname) && /^\/rpd\/\d+\/$/.test(url.pathname)) {
-            const rich = $('.RichContent').filter((_, el) => $(el).prev().find('.JobDescriptionHeading').addBack('.JobDescriptionHeading').length > 0);
-            const body = rich.length === 0 && $('.JobDescriptionHeading').length > 0 ? $('.RichContent') : rich;
-            if (body.length === 1 && body.is('div')) return asText(body);
-        }
-        return null;
-    }
-
     let next = 0;
     await Promise.all(Array.from({ length: Math.min(3, offers.length) }, async () => {
         while (next < offers.length) {
             const index = next++;
             const offer = offers[index];
-            const copy = { ...offer, descriptionText: null as string | null };
+            const copy = {
+                ...offer,
+                descriptionText: readFullDescription({ description_text: offer.descriptionText }),
+            };
             results[index] = copy;
             try {
                 let url = new URL(offer.url);
                 if (offer.source === 'jobs.cz' && ['www.jobs.cz', 'jobs.cz'].includes(url.hostname) &&
                     validUrl(url) && /^\/rpd\/\d+$/.test(url.pathname)) url.pathname += '/';
-                let page = await readPage(url);
-                if (redirects.has(page.status) && page.location) {
-                    const destination = new URL(page.location, url);
-                    counts.redirects++;
-                    page = await readPage(destination);
-                    if (redirects.has(page.status)) counts.secondRedirect++;
-                    url = destination;
-                }
+                const fetched = await readPageFollowingOneRedirect(url, readPage);
+                url = fetched.url;
+                const { page } = fetched;
+                if (fetched.redirected) counts.redirects++;
+                if (fetched.secondRedirect) counts.secondRedirect++;
                 if (!page.status || [401, 403, 429].includes(page.status)) counts.refused++;
-                if (page.html) copy.descriptionText = parseDescription(page.html, url, offer.title);
-            } catch { /* Keep metadata if the public detail is unavailable or unrecognized. */ }
+                if (page.html) copy.descriptionText ??= extractPageDescription(page.html, url, offer.title);
+            } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                log.warning(`NOTION_DESCRIPTION ${offer.source} "${offer.title}": ${message}`);
+            }
             if (copy.descriptionText) counts.complete++; else counts.missing++;
         }
     }));
