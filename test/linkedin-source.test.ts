@@ -22,7 +22,7 @@ describe('LinkedIn Store Actor source', () => {
         mocks.dataset.mockReturnValue({ listItems: mocks.listItems });
     });
 
-    it('runs one title search at a time, caps and deduplicates results, and normalizes postings', async () => {
+    it('searches each title in each city, caps and deduplicates results, and normalizes postings', async () => {
         mocks.call.mockResolvedValue({ defaultDatasetId: 'dataset' });
         mocks.listItems
             .mockResolvedValueOnce({
@@ -38,20 +38,29 @@ describe('LinkedIn Store Actor source', () => {
                     { title: 'Data Engineer', url: 'https://www.linkedin.com/jobs/view/123' },
                     { title: 'Data Analyst', companyName: 'Another Co', jobUrl: 'https://www.linkedin.com/jobs/view/456' },
                 ],
+            })
+            .mockResolvedValueOnce({
+                items: [{ title: 'Python Engineer', url: 'https://www.linkedin.com/jobs/view/789' }],
             });
 
-        const offers = await runLinkedInJobs(['data engineer', 'python'], 2, ['Praha']);
+        const offers = await runLinkedInJobs(['data engineer', 'python'], 3, ['Praha', 'Brno']);
 
         expect(mocks.call).toHaveBeenNthCalledWith(1, 'BHzefUZlZRKWxkTck', {
             title: 'data engineer',
             location: 'Praha',
-            rows: 2,
+            rows: 3,
         });
         expect(mocks.call).toHaveBeenNthCalledWith(2, 'BHzefUZlZRKWxkTck', {
+            title: 'data engineer',
+            location: 'Brno',
+            rows: 2,
+        });
+        expect(mocks.call).toHaveBeenNthCalledWith(3, 'BHzefUZlZRKWxkTck', {
             title: 'python',
             location: 'Praha',
             rows: 1,
         });
+        expect(mocks.call).toHaveBeenCalledTimes(3);
         expect(offers).toMatchObject([
             {
                 id: 'https://www.linkedin.com/jobs/view/123',
@@ -66,6 +75,11 @@ describe('LinkedIn Store Actor source', () => {
                 source: 'linkedin.com',
                 title: 'Data Analyst',
                 company: 'Another Co',
+                query: 'data engineer',
+            },
+            {
+                id: 'https://www.linkedin.com/jobs/view/789',
+                title: 'Python Engineer',
                 query: 'python',
             },
         ]);

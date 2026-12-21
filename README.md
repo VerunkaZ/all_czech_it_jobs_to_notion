@@ -19,7 +19,7 @@ For the full history, design decisions and test results, see [DOCUMENTATION.md](
 | join.titans.eu | Custom parser, `src/sources/titans.ts` (freelance projects) |
 | cocuma.cz | Custom parser, `src/sources/cocuma.ts` (searched by phrase; first listing page by default; city filtered by the global `cities` input; salary not shown) |
 | startupjobs.cz | Store Actor `tsutseisoftware/startupjobs-scraper` (child run, salary often empty) |
-| linkedin.com | Store Actor `BHzefUZlZRKWxkTck` (child run; one title/location search per query) |
+| linkedin.com | Store Actor `BHzefUZlZRKWxkTck` (child run; one title/location search per query and city; Czech Republic when no cities are set) |
 | cooljobs.eu | Custom parser, `src/sources/cooljobs.ts` (front page only, about 7 positions; company, location and salary not shown) |
 | jobsik.cz | Custom parser, `src/sources/jobsik.ts` (IT category, all pages; company, city and salary parsed when shown). Included in the input defaults |
 | jobstack.it | Custom parser, `src/sources/jobstack.ts` (IT category pages chosen by query term; company from the logo when it follows the title, location and salary parsed; not yet verified live) |
