@@ -88,7 +88,9 @@ export async function runLinkedInJobs(queries: string[], maxItems: number, citie
         titles: queries,
         locations,
         rows: maxItems,
-    });
+    },
+    { timeout: 1200 },
+);
     const items = await readDataset(run.defaultDatasetId);
     log.info(`linkedin.com: ${items.length} items across ${queries.length} titles and ${locations.length} locations from ${LINKEDIN_JOBS_ACTOR}`);
 
