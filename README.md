@@ -45,7 +45,7 @@ Inwork and Profesia.sk stay listed in the [source inventory](sources-list.md) fo
 | `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Keyword groups to match in the title. Only Data and BI is on by default |
 | `customKeywords` | Extra words to match in the title |
 | `excludeKeywords` | Words that drop an offer when they appear in the title |
-| `maxItemsPerSource` | Upper limit per source, 1 to 500, default 30. For LinkedIn, each title/location Actor call requests up to the remaining source limit |
+| `maxItemsPerSource` | Upper limit per source, 1 to 500, default 30. LinkedIn receives all titles and locations in one call and uses this value as its results-per-search cap; the integration then caps combined unique offers to this number |
 | `cities` | Keep only offers whose location contains one of these cities (accent and case ignored). Default: Praha, which also matches Prague. Empty means all cities. Offers with no location and remote or home-office offers always pass |
 | `notionDatabaseId` | 32-character ID from the Notion database URL |
 
@@ -76,7 +76,7 @@ If `NOTION_TOKEN` or the database ID is missing, the Notion step is skipped and 
 2. Check the dataset in Apify Console, then the Notion database.
 3. When the output looks right, add a twice-daily schedule.
 
-To collect more than one LinkedIn offer, make sure `linkedin.com` is enabled in `sources` and set `maxItemsPerSource` to at least 2 (the default is 30). The current saved run input takes precedence over the code defaults, so change it in the Apify input form if it is still set to 1. Search terms, selected cities, the keyword/city filters, and LinkedIn's available results can still reduce the final count.
+LinkedIn receives the full `searchQueries` list and configured `cities` list in one Actor run, with `rows` set to `maxItemsPerSource`. The scraper can return up to that many results for each title/location search; the integration deduplicates and caps the combined offers at `maxItemsPerSource`, matching the overall per-source cap. To collect more than one LinkedIn offer, make sure `linkedin.com` is enabled and set `maxItemsPerSource` to at least 2 (default 30). Saved Apify run input overrides code defaults. Search terms, selected cities, filters, and LinkedIn's available results can still reduce the final count.
 
 Local tests: `npm install`, then `npm test`. The tests use saved HTML and do not depend on live sites.
 
