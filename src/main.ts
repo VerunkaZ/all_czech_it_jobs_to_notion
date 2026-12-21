@@ -71,8 +71,7 @@ const {
     excludeKeywords = [],
     notionDatabaseId: notionDatabaseIdInput,
     cities = [],
-    cocumaMaxPages = 1,
-} = input as Input & { cocumaMaxPages?: number };
+} = input as Input;
 
 // The database ID is read from the environment variable notion_database_id, falling back to the input.
 const notionDatabaseId = process.env.notion_database_id ?? notionDatabaseIdInput;
