@@ -37,7 +37,6 @@ function normalizeCity(text: string): string {
 /** Alternative names for a city, so "Prague" matches an offer that says "Praha" and the reverse. */
 const CITY_ALIASES: Record<string, string[]> = {
     praha: ['prague', 'praga'],
-    prague: ['praha', 'praga'],
     brno: ['brunn'],
     plzen: ['pilsen'],
     pilsen: ['plzen'],
