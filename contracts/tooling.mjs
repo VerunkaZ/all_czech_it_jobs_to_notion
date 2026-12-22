@@ -19,3 +19,24 @@ test('quality gates run in CI', () => {
     for (const command of ['npm ci', 'npm run build', 'npm test', 'npm run lint', 'npm run format:check'])
         assert.ok(workflow.includes(command), command);
 });
+
+test('test failures stay blocking while subsequent checks report', () => {
+    const workflow = read('.github/workflows/ci.yml');
+    const steps = workflow.split(/^ +(?=- )/m);
+    const suite = steps.find((step) => step.includes('run: npm test'));
+    assert.ok(suite);
+    assert.doesNotMatch(suite, /continue-on-error|\|\|/);
+    for (const command of [
+        'npm run lint',
+        'npm run format:stage',
+        'npm run format:check',
+        'npm audit --omit=dev',
+        'npm audit',
+    ]) {
+        const step = steps.find((item) =>
+            item.split('\n').some((line) => line.trim().replace(/^- /, '') === 'run: ' + command),
+        );
+        assert.ok(step?.includes("if: always() && steps.install.outcome == 'success'"), command);
+    }
+    assert.match(workflow, /- id: install\s+run: npm ci/);
+});
