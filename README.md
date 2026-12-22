@@ -42,7 +42,7 @@ flowchart TD
     G -->|No| K[Dataset only]
 ```
 
-Source adapters may apply additional filters before the shared pipeline. Missing fields are left empty. Deduplication uses offer IDs (including canonical URLs where supported), exact URLs already in Notion, and a key-value store of up to 20,000 successfully written IDs. Different URLs for the same vacancy can still produce duplicates; this is not semantic matching by employer and title.
+Source adapters may apply additional filters before the shared pipeline. Missing fields are left empty. Deduplication uses offer IDs (including canonical URLs where supported), exact URLs already in Notion, and a key-value store of up to 20,000 successfully written IDs. Verified employer-detail aliases persist in destination-specific named storage and are reused only while the matching original Notion page still exists. Unverified different URLs can still produce duplicates; this is not semantic matching by employer and title.
 
 ## Input and defaults
 

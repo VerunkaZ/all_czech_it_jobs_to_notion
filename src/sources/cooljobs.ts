@@ -121,13 +121,22 @@ async function getDetail(url: string): Promise<string> {
     }
 }
 
-export async function runCooljobs(maxItems: number): Promise<JobOffer[]> {
-    const candidates = readCooljobsFeed(await fetchText(COOLJOBS_URL), 'cooljobs.eu/cz').slice(0, maxItems);
+export async function runCooljobs(
+    maxItems: number,
+    accepts: (offer: JobOffer) => boolean = () => true,
+): Promise<JobOffer[]> {
+    // Bound detail requests independently from the accepted result limit: the first vacancy may be in another city.
+    const unique = new Map<string, CooljobsCandidate>();
+    for (const candidate of readCooljobsFeed(await fetchText(COOLJOBS_URL), 'cooljobs.eu/cz')) {
+        const previous = unique.get(candidate.offer.id);
+        if (!previous || (!previous.detail && candidate.detail)) unique.set(candidate.offer.id, candidate);
+    }
+    const candidates = [...unique.values()].slice(0, 12);
     const results: JobOffer[] = [];
-    for (let i = 0; i < candidates.length; i += 3) {
+    for (let i = 0; i < candidates.length && results.length < maxItems; i += 3) {
         const offers = await Promise.all(
-            candidates.slice(i, i + 3).map(async ({ offer, detail, number }, index) => {
-                if (!detail || i + index >= 12) return offer;
+            candidates.slice(i, i + 3).map(async ({ offer, detail, number }) => {
+                if (!detail) return offer;
                 try {
                     const body = await getDetail(detail);
                     const descriptionText = extractPageDescription(body, new URL(detail), offer.title);
@@ -142,7 +151,7 @@ export async function runCooljobs(maxItems: number): Promise<JobOffer[]> {
                 }
             }),
         );
-        results.push(...offers);
+        results.push(...offers.filter(accepts).slice(0, maxItems - results.length));
     }
     return results;
 }

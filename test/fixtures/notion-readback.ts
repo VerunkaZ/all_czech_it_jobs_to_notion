@@ -4,10 +4,13 @@ export const notionFixtureSchema = Object.fromEntries(
         Company: 'rich_text',
         Location: 'rich_text',
         Salary: 'rich_text',
-        Source: 'rich_text',
+        Source: 'select',
         URL: 'url',
         Query: 'rich_text',
         Scraped: 'date',
+        'Application Status': 'select',
+        'Listing Status': 'select',
+        'Job Description': 'url',
     }).map(([name, type]) => [name, { type }]),
 );
 /** Synthetic Notion endpoint that reads back created toggle content instead of returning an unverified ID. */

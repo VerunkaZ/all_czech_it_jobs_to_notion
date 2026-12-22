@@ -94,7 +94,7 @@ test('legacy alias reports under the canonical ID', async () => {
 });
 test('legacy pair shares a single budget', async () => {
     await run({ sources: ['titans.cz', 'join.titans.eu'], maxItemsPerSource: 1 });
-    expect(mocks.titans).toHaveBeenCalledExactlyOnceWith(1, expect.any(Set));
+    expect(mocks.titans).toHaveBeenCalledExactlyOnceWith(1, expect.any(Set), expect.any(Function));
 });
 test('employer sources need only their ID and inherit city and title defaults', async () => {
     await run({ sources: ['lever.co', 'greenhouse.io'] });

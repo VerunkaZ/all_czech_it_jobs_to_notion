@@ -1,5 +1,12 @@
-import { describe, it, expect } from 'vitest';
-import { parseTitansDetail, parseTitansListing } from '../src/sources/titans.js';
+import { describe, it, expect, vi } from 'vitest';
+import {
+    parseTitansDetail,
+    parseTitansListing,
+    runTitans,
+    TITANS_LISTING_URL,
+} from '../src/sources/titans.js';
+import { fetchText } from '../src/sources/fetch.js';
+vi.mock('../src/sources/fetch.js', () => ({ fetchText: vi.fn() }));
 
 const DETAIL_URL = 'https://www.titans.cz/cs/nabidky-prace/it-business-analyst-261014DCZ';
 
@@ -58,4 +65,19 @@ describe('titans.cz listing parser', () => {
             'https://www.titans.cz/cs/nabidky-prace/devops-engineer-251107FCZ',
         ]);
     });
+});
+
+it('filters irrelevant details before the accepted-offer cap', async () => {
+    const second = 'https://www.titans.cz/cs/nabidky-prace/devops-engineer-251107FCZ';
+    const secondHtml = DETAIL_HTML.replace('261014DCZ', '251107FCZ').replace('Prague', 'Brno');
+    vi.mocked(fetchText).mockImplementation(async (url) => {
+        if (url === TITANS_LISTING_URL) return LISTING_HTML;
+        if (url === DETAIL_URL) return DETAIL_HTML;
+        if (url === second) return secondHtml;
+        return '';
+    });
+    const result = await runTitans(1, new Set(), (offer) => offer.location === 'Brno');
+    expect(result).toHaveLength(1);
+    expect(result[0].url).toBe(second);
+    expect(result[0].location).toBe('Brno');
 });

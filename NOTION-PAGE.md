@@ -37,7 +37,7 @@ Description text is split into segments of at most 2,000 UTF-16 code units, with
 - A missing token/database ID skips Notion writes. An Indeed export previews by default unless Notion writes are explicitly enabled.
 - New page creation is attempted independently for each matching offer within the global processing budget. Requests time out; only explicit rate-limit rejection permits retrying a write. Read-only operations can retry transient errors. A rejected page does not prevent later pages from being attempted.
 - Failed or uncertain description writes remain pending. Multiple conflicting description blocks and manually changed content require review rather than blind replacement.
-- Existing comments, manual notes and user-managed statuses remain untouched.
+- Existing comments, manual notes and user-managed statuses remain untouched. Verified employer-detail URL aliases are reused across runs only while the original matching page still exists; deleting that page does not permanently blacklist the vacancy.
 
 The parent dataset receives metadata only. External child Actor storage is separate and is not purged by this integration.
 

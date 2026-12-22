@@ -1,4 +1,4 @@
-import { mockNotionReadback } from './fixtures/notion-readback.js';
+import { mockNotionReadback, notionFixtureSchema } from './fixtures/notion-readback.js';
 import { expect, test, vi } from 'vitest';
 const state = vi.hoisted(() => ({ dataset: [] as any[], requests: [] as any[], seen: [] as string[] }));
 vi.mock('apify', () => ({
@@ -46,7 +46,10 @@ const row = (n: number, title: string, city: string, office?: string) => ({
 });
 const FULL = 'Complete introduction.\nRequirements\n• SQL and Python\n\nClosing details.';
 test('actual Actor entry point: multi-location Brno accepted, foreign-only and Prague-only dropped, full text in Notion only', async () => {
-    const notion = mockNotionReadback(state.requests);
+    const notion = mockNotionReadback(state.requests, {
+        ...notionFixtureSchema,
+        Source: { type: 'rich_text' },
+    });
     vi.stubEnv('NOTION_TOKEN', 'fixture-token');
     vi.stubEnv('notion_database_id', 'fixture-db');
     vi.stubGlobal(

@@ -148,12 +148,13 @@ const jobs: ReadonlyArray<{
     { sources: ['datatalk.cz'], run: () => runDatatalk(fetchText, searchQueries) },
     {
         sources: ['titans.cz', 'join.titans.eu'],
-        run: () => runTitans(sourceLimit, shouldBackfill ? new Set() : existingNotionUrls),
+        run: () =>
+            runTitans(sourceLimit, shouldBackfill ? new Set() : existingNotionUrls, acceptsLegacyOffer),
     },
     { sources: ['startupjobs.cz'], run: () => runStartupJobs(searchQueries, sourceLimit) },
     { sources: ['linkedin.com'], run: () => runLinkedInJobs(searchQueries, sourceLimit, cities) },
     { sources: ['glassdoor.com'], run: () => runGlassdoorJobs(searchQueries, sourceLimit, cities) },
-    { sources: ['cooljobs.eu'], run: () => runCooljobs(sourceLimit) },
+    { sources: ['cooljobs.eu'], run: () => runCooljobs(sourceLimit, acceptsLegacyOffer) },
     { sources: ['jobsik.cz'], run: () => runJobsik(sourceLimit, acceptsLegacyOffer) },
     { sources: ['jobstack.it'], run: () => runJobstack(searchQueries) },
     { sources: ['inwork.cz'], run: () => runInwork() },
@@ -204,11 +205,12 @@ const existingNotionPages =
     notionAuthToken && notionDatabaseId
         ? await loadExistingPages(notionAuthToken, notionDatabaseId)
         : new Map<string, string[]>();
-const existingNotionUrls = new Set(existingNotionPages.keys());
 const pending =
     notionAuthToken && notionDatabaseId && !indeedPreview
         ? await openPendingDescriptions(notionDatabaseId)
         : undefined;
+pending?.applyVerifiedAliases(existingNotionPages);
+const existingNotionUrls = new Set(existingNotionPages.keys());
 function pendingFor(offer: JobOffer): PendingDescription | undefined {
     if (!pending) return undefined;
     const keys = new Set([
@@ -239,7 +241,8 @@ function rememberPending(offer: JobOffer, generated?: PendingDescription['genera
         ),
     );
 }
-function markComplete(offer: JobOffer) {
+function markComplete(offer: JobOffer, pageId: string | undefined) {
+    pending?.rememberVerifiedAlias(offer, pageId);
     const previous = pendingFor(offer);
     if (previous) pending?.entries.delete(previous.id);
     pending?.entries.delete(offer.id);
@@ -256,7 +259,7 @@ const existingIds = (offer: JobOffer) => [
     ]),
 ];
 if (existingNotionUrls.size > 0) {
-    log.info(`Notion already holds ${existingNotionUrls.size} offer URLs; these are skipped.`);
+    log.info(`Known Notion vacancy URLs, including verified aliases: ${existingNotionUrls.size}.`);
 }
 
 type SourceQuality = {
@@ -480,7 +483,7 @@ if (pending && notionAuthToken && notionDatabaseId && notionSourceType) {
         );
         outcomes[status] = (outcomes[status] ?? 0) + 1;
         if (status === 'written') {
-            markComplete(offer);
+            markComplete(offer, ids[0]);
             reportFor(offer.source).backfilled++;
             reportFor(offer.source).completeVerified++;
         } else {
@@ -498,7 +501,7 @@ if (pending && notionAuthToken && notionDatabaseId && notionSourceType) {
     for (const outcome of result.outcomes) {
         const report = reportFor(outcome.offer.source);
         if (outcome.verified && descriptionState(outcome.offer) === 'complete') {
-            markComplete(outcome.offer);
+            markComplete(outcome.offer, outcome.pageId);
             report.completeVerified++;
         } else {
             rememberPending(outcome.offer, outcome.generated, outcome.pageId);

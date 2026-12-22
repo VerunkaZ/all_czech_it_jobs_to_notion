@@ -6,6 +6,7 @@ const m = vi.hoisted(() => ({
     seen: [] as string[],
     dataset: [] as unknown[],
     offers: [] as JobOffer[],
+    sources: ['startupjobs.cz'] as JobOffer['source'][],
     upgraded: false,
     open: vi.fn(),
     persisted: vi.fn(),
@@ -16,7 +17,7 @@ vi.mock('apify', () => ({
         init: vi.fn(),
         exit: vi.fn(),
         getInput: vi.fn(async () => ({
-            sources: ['startupjobs.cz'],
+            sources: m.sources,
             cities: ['Brno'],
             groupDataBi: true,
             maxItemsPerSource: 5,
@@ -38,7 +39,8 @@ vi.mock('../src/sources.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../src/sources.js')>();
     return {
         ...actual,
-        runStartupJobs: vi.fn(async () => m.offers),
+        runStartupJobs: vi.fn(async () => m.offers.filter((offer) => offer.source === 'startupjobs.cz')),
+        runJobsCz: vi.fn(async () => m.offers.filter((offer) => offer.source === 'jobs.cz')),
         enrichOffersForNotion: vi.fn(async (offers: JobOffer[]) =>
             offers.map((offer) =>
                 m.upgraded
@@ -94,7 +96,15 @@ function notion() {
             body = init.body ? JSON.parse(String(init.body)) : undefined;
         const respond = (x: unknown) => new Response(JSON.stringify(x));
         if (u.pathname.endsWith('/databases/fixture-db') && method === 'GET')
-            return respond({ properties: notionFixtureSchema });
+            return respond({
+                properties: {
+                    ...notionFixtureSchema,
+                    Source: { type: 'select' },
+                    'Application Status': { type: 'select' },
+                    'Listing Status': { type: 'select' },
+                    'Job Description': { type: 'url' },
+                },
+            });
         if (u.pathname.endsWith('/query'))
             return respond({
                 results: [...pages].map(([page, item]) => ({
@@ -104,6 +114,13 @@ function notion() {
                 has_more: false,
             });
         if (u.pathname === '/v1/pages' && method === 'POST') {
+            if (
+                !['startupjobs.cz', 'jobs.cz'].includes(body.properties.Source?.select?.name) ||
+                body.properties['Application Status'] ||
+                body.properties['Listing Status'] ||
+                body.properties['Job Description']
+            )
+                return new Response('{}', { status: 400 });
             const page = id();
             creates++;
             pages.set(page, { url: body.properties.URL.url, children: (body.children ?? []).map(add) });
@@ -136,11 +153,15 @@ function notion() {
 test('partial pages are visible immediately, missing text stays pending, and next run backfills same card without rediscovery', async () => {
     vi.stubEnv('NOTION_TOKEN', 'fixture-token');
     vi.stubEnv('notion_database_id', 'fixture-db');
+    const stored = new Map<string, unknown>();
     m.open.mockResolvedValue({
-        getValue: async () => m.pending,
-        setValue: async (_key: string, value: unknown[]) => {
-            m.persisted(value);
-            m.pending = structuredClone(value);
+        getValue: async (key: string) => stored.get(key),
+        setValue: async (key: string, value: unknown[]) => {
+            stored.set(key, structuredClone(value));
+            if (key === 'ENTRIES') {
+                m.persisted(value);
+                m.pending = structuredClone(value);
+            }
         },
     });
     m.offers = [offer('partial', 'Real fragment...', 'partial'), offer('missing', null, 'missing')];
@@ -180,4 +201,42 @@ test('partial pages are visible immediately, missing text stays pending, and nex
     expect(m.pending).toHaveLength(0);
     expect(m.seen).toContain('partial');
     expect(m.seen).toContain('missing');
+}, 30000);
+
+test('a verified redirected vacancy is not duplicated across distinct run stores, but a deleted Notion page is not treated as present', async () => {
+    vi.resetModules();
+    vi.stubEnv('NOTION_TOKEN', 'fixture-token');
+    vi.stubEnv('notion_database_id', 'fixture-db');
+    m.upgraded = false;
+    m.sources = ['startupjobs.cz', 'jobs.cz'];
+    m.seen = [];
+    m.pending = [];
+    m.dataset = [];
+    const stored = new Map<string, unknown>();
+    m.open.mockResolvedValue({
+        getValue: async (key: string) => stored.get(key),
+        setValue: async (key: string, value: unknown) => stored.set(key, structuredClone(value)),
+    });
+    const resolvedUrl = 'https://careers.example.com/unique-vacancy';
+    m.offers = [{ ...offer('portal-one', 'Full role text.', 'complete'), resolvedUrl }];
+    const n = notion();
+    await import('../src/main.js');
+    expect(n.creates()).toBe(1);
+    const first = [...n.pages.keys()][0];
+    // A hosted Actor run has a new default key-value store, while named storage persists.
+    vi.resetModules();
+    m.seen = [];
+    m.offers = [{ ...offer('portal-two', 'Full role text.', 'complete'), source: 'jobs.cz', resolvedUrl }];
+    await import('../src/main.js');
+    expect(n.creates()).toBe(1);
+    expect([...n.pages.keys()]).toEqual([first]);
+    expect(JSON.stringify([...stored.values()])).not.toContain('Full role text.');
+    // Do not suppress a vacancy forever after the operator removes its page.
+    n.pages.delete(first);
+    vi.resetModules();
+    m.seen = [];
+    m.offers = [{ ...offer('portal-three', 'Full role text.', 'complete'), source: 'jobs.cz', resolvedUrl }];
+    await import('../src/main.js');
+    expect(n.creates()).toBe(2);
+    expect(n.pages.size).toBe(1);
 }, 30000);
