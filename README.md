@@ -4,12 +4,12 @@ A TypeScript Apify Actor that collects and normalizes Czech IT and Data job list
 
 ## Sources
 
-The repository input schema defaults to 23 source selections (22 runner groups, because both Titans selections share one runner and budget).
+The repository input schema defaults to 24 source selections (23 runner groups, because both Titans selections share one runner and budget).
 
 | Collection method | Selections |
 |---|---|
 | Apify Store Actors | Jobs.cz, Profesia.cz, StartupJobs.cz, LinkedIn |
-| Official API / open data | Jooble, MPSV, Lever (five configured employer boards) |
+| Official API / open data | Jooble, MPSV, Lever and Greenhouse (five configured employer boards each) |
 | Direct native listings | GetJob.cz |
 | Custom parsers | junior.guru, DataTalk, Titans, join.titans.eu, Jobsik, Cocuma, CoolJobs, Jobstack, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace, Hitprace |
 
@@ -18,6 +18,8 @@ The [source inventory](sources-list.md) also tracks integrations outside the reg
 An unactivated Atmoskop candidate is proposed for explicit selection only; its observed browser markup is supported, but direct Actor-style HTTP retrieval remains unverified before adding it to the default list. See [the proposal checkpoint](PROGRESS.md). Contractors is another review-only candidate for explicit JSON selection; no default activation.
 
 Lever reads published vacancies through the official [Postings API](https://github.com/lever/postings-api). The configurable employer-board list starts with Oddin.gg, Quantlane, Ataccama, Keboola and Integrators services; each board specifies the site slug, company name and global/EU instance. There is no separate location restriction, query keyword or Prague-only input on the API. Existing shared city and title filters apply, and a single source limit covers all five boards. The full description combines the opening/body, structured lists and closing sections; the parent dataset remains metadata-only. The implementation is not yet deployed to Apify.
+
+Greenhouse reads public employer Job Board API descriptions (`content=true`) from Similarweb, Everpure, Second Foundation, Bloomreach and Capco, with an extensible board-token input. Both the public global and EU job link formats are recognized. The same city/title filters and total source cap apply, including jobs with more than one explicit office location. No login, application endpoint or private jobs are used. The repository implementation is not yet deployed to Apify.
 
 ## How it works
 
@@ -41,8 +43,9 @@ Source adapters may apply additional filters before the shared pipeline. Missing
 
 | Field | Purpose |
 |---|---|
-| `sources` | Select sources; the Console schema lists the 23 defaults above. |
+| `sources` | Select sources; the Console schema lists the 24 defaults above. |
 | `leverBoards` | JSON array of employer boards (`site`, `company`, `region`: `global` or `eu`); defaults to the five verified public boards. |
+| `greenhouseBoards` | JSON array of employer boards (`token`, `company`); defaults to the five verified public boards. |
 | `searchQueries` | Upstream searches used by relevant adapters. Code defaults: data engineer, data analyst, python, machine learning, bi developer. Supported by the Input type/runtime, but not exposed as a field in the current Console input schema. |
 | `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Title keyword groups; only Data and BI is selected by default in the Console schema. |
 | `customKeywords`, `excludeKeywords` | Additional title include/exclude phrases. A title must match at least one enabled include phrase. |

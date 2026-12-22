@@ -25,6 +25,7 @@ import { runMpsv } from './sources/mpsv.js';
 import { runAtmoskop } from './sources/atmoskop.js';
 import { runContractors } from './sources/contractors.js';
 import { runLever, DEFAULT_LEVER_BOARDS } from './sources/lever.js';
+import { runGreenhouse, DEFAULT_GREENHOUSE_BOARDS } from './sources/greenhouse.js';
 import { runHitPrace } from './sources/hitprace.js';
 import { fetchText } from './sources/fetch.js';
 import { withDescriptionField } from './offer-fields.js';
@@ -67,7 +68,7 @@ const {
         'jobs.cz', 'profesia.cz', 'getjob.cz', 'junior.guru', 'datatalk.cz', 'titans.cz', 'join.titans.eu',
         'startupjobs.cz', 'linkedin.com', 'jobsik.cz', 'cocuma.cz', 'cooljobs.eu', 'jobstack.it',
         'prace-brigady.cz', 'jenfirmy.cz', 'prace.katalog.cz', 'cz.jooble.org', 'asociace.ai', 'jenprace.cz',
-        'dobraprace.cz', 'mpsv.cz', 'hitprace.cz', 'lever.co',
+        'dobraprace.cz', 'mpsv.cz', 'hitprace.cz', 'lever.co', 'greenhouse.io',
     ],
     maxItemsPerSource = 30,
     customKeywords = [],
@@ -128,6 +129,7 @@ const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () 
     { sources: ['atmoskop.cz'], run: () => runAtmoskop(sourceLimit, acceptsLegacyOffer) },
     { sources: ['contractors.cz'], run: () => runContractors(sourceLimit, acceptsLegacyOffer) },
     { sources: ['lever.co'], run: () => runLever(sourceLimit, acceptsLegacyOffer, input.leverBoards ?? DEFAULT_LEVER_BOARDS) },
+    { sources: ['greenhouse.io'], run: () => runGreenhouse(sourceLimit, acceptsLegacyOffer, input.greenhouseBoards ?? DEFAULT_GREENHOUSE_BOARDS) },
     { sources: ['hitprace.cz'], run: () => runHitPrace(fetchText, cities, sourceLimit, acceptsLegacyOffer) },
 ];
 const unknownSources = effectiveSources.filter((source) => !jobs.some((job) => job.sources.includes(source)));

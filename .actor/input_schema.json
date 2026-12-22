@@ -35,7 +35,8 @@
         "dobraprace.cz",
         "mpsv.cz",
         "hitprace.cz",
-        "lever.co"
+        "lever.co",
+        "greenhouse.io"
       ],
       "prefill": [
         "jobs.cz",
@@ -60,7 +61,8 @@
         "dobraprace.cz",
         "mpsv.cz",
         "hitprace.cz",
-        "lever.co"
+        "lever.co",
+        "greenhouse.io"
       ]
     },
     "leverBoards": {
@@ -75,6 +77,20 @@
         {"site": "ataccama", "company": "Ataccama", "region": "global"},
         {"site": "keboola", "company": "Keboola", "region": "global"},
         {"site": "integrators.cz", "company": "Integrators services a.s.", "region": "global"}
+      ]
+    },
+    "greenhouseBoards": {
+      "title": "Greenhouse employer boards",
+      "type": "array",
+      "description": "Public Greenhouse employer boards. Each row has token and company. Shared Cities and keyword filters apply to all jobs from the selected boards.",
+      "editor": "json",
+      "items": {"type": "object"},
+      "default": [
+        {"token": "similarweb", "company": "Similarweb"},
+        {"token": "purestorage", "company": "Everpure"},
+        {"token": "secondfoundation", "company": "Second Foundation Tech a.s."},
+        {"token": "bloomreach", "company": "Bloomreach"},
+        {"token": "capco", "company": "Capco"}
       ]
     },
     "groupDataBi": {
