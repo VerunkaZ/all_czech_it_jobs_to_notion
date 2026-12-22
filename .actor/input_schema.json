@@ -34,7 +34,8 @@
         "jenprace.cz",
         "dobraprace.cz",
         "mpsv.cz",
-        "hitprace.cz"
+        "hitprace.cz",
+        "lever.co"
       ],
       "prefill": [
         "jobs.cz",
@@ -58,7 +59,22 @@
         "jenprace.cz",
         "dobraprace.cz",
         "mpsv.cz",
-        "hitprace.cz"
+        "hitprace.cz",
+        "lever.co"
+      ]
+    },
+    "leverBoards": {
+      "title": "Lever employer boards",
+      "type": "array",
+      "description": "Public Lever employer boards. Each row has site, company and region (global or eu). Shared Cities and keyword filters apply to all jobs from the selected boards.",
+      "editor": "json",
+      "items": {"type": "object"},
+      "default": [
+        {"site": "oddin", "company": "Oddin.gg", "region": "global"},
+        {"site": "quantlane", "company": "Quantlane", "region": "global"},
+        {"site": "ataccama", "company": "Ataccama", "region": "global"},
+        {"site": "keboola", "company": "Keboola", "region": "global"},
+        {"site": "integrators.cz", "company": "Integrators services a.s.", "region": "global"}
       ]
     },
     "groupDataBi": {

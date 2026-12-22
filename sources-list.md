@@ -2,7 +2,7 @@
 
 This public source snapshot is based on Apify build 0.1.92. Inwork is tracked in the source inventory for future access changes, but is not part of this snapshot's default run. The existing Profesia.cz integration and the legacy Inwork files are unchanged.
 
-This list distinguishes configured sources, inactive code, manual import and candidates from their access-policy status. The saved regular input has 22 source selections, including the two Titans aliases handled by one adapter. A listing or working adapter is not proof of permission to collect or reuse third-party data. This inventory-only policy review (22 December 2026) does not modify the runtime configuration.
+This list distinguishes configured sources, inactive code, manual import and candidates from their access-policy status. The repository schema proposes 23 default source selections, including the two Titans aliases handled by one adapter. A listing or working adapter is not proof of permission to collect or reuse third-party data. Repository source selection is proposed; the deployed Actor and its saved runtime input remain unchanged.
 
 ## Working source changes
 
@@ -33,6 +33,9 @@ This list distinguishes configured sources, inactive code, manual import and can
 | prace.katalog.cz | Own src/sources/prace-katalog.ts |
 | jenfirmy.cz | Own src/sources/jenfirmy.ts |
 | mpsv.cz | Own src/sources/mpsv.ts; previously missing in this inventory |
+| lever.co | Own src/sources/lever.ts; official [public Postings API](https://github.com/lever/postings-api), five configurable employer boards, one shared source cap. |
+
+Lever is a public published-job feed from selected employer boards, not a global job search engine. The configured initial boards were verified by direct JSON GET: [Oddin.gg](https://jobs.lever.co/oddin), [Quantlane](https://jobs.lever.co/quantlane), [Ataccama](https://jobs.lever.co/ataccama), [Keboola](https://jobs.lever.co/keboola) and [Integrators](https://jobs.lever.co/integrators.cz). Lever's documentation allows third-party collection of published postings; review employer-specific reuse rights and do not access nonpublic jobs. The source proposal has no separate city restriction, and uses the existing common filter and Notion writer.
 
 LinkedIn uses the Store Actor with one title search, a location, and a per-run row limit. The adapter is wired into the standard source list; confirm that your intended collection and use are authorized before running it live.
 

@@ -1,7 +1,7 @@
 export interface JobOffer {
     /** Stable key used for deduplication across runs, e.g. "jobs.cz:https://...". */
     id: string;
-    source: 'jobs.cz' | 'profesia.cz' | 'junior.guru' | 'datatalk.cz' | 'titans.cz' | 'join.titans.eu' | 'cocuma.cz' | 'startupjobs.cz' | 'cooljobs.eu' | 'jobsik.cz' | 'jobstack.it' | 'inwork.cz' | 'prace-brigady.cz' | 'jenfirmy.cz' | 'prace.katalog.cz' | 'tip-prace.cz' | 'cz.jooble.org' | 'asociace.ai' | 'jenprace.cz' | 'dobraprace.cz' | 'mpsv.cz' | 'hitprace.cz' | 'indeed.com' | 'getjob.cz' | 'linkedin.com' | 'atmoskop.cz' | 'contractors.cz';
+    source: 'jobs.cz' | 'profesia.cz' | 'junior.guru' | 'datatalk.cz' | 'titans.cz' | 'join.titans.eu' | 'cocuma.cz' | 'startupjobs.cz' | 'cooljobs.eu' | 'jobsik.cz' | 'jobstack.it' | 'inwork.cz' | 'prace-brigady.cz' | 'jenfirmy.cz' | 'prace.katalog.cz' | 'tip-prace.cz' | 'cz.jooble.org' | 'asociace.ai' | 'jenprace.cz' | 'dobraprace.cz' | 'mpsv.cz' | 'hitprace.cz' | 'indeed.com' | 'getjob.cz' | 'linkedin.com' | 'atmoskop.cz' | 'contractors.cz' | 'lever.co';
     title: string;
     company: string | null;
     location: string | null;
@@ -13,7 +13,15 @@ export interface JobOffer {
     descriptionText?: string | null;
 }
 
+export interface LeverBoard {
+    site: string;
+    company: string;
+    region: 'global' | 'eu';
+}
+
 export interface Input {
+    /** Public employer boards read through the official Lever postings API. */
+    leverBoards?: LeverBoard[];
     /** Authorized Indeed export; method does not fetch from Indeed. */
     indeedExport?: unknown[];
     indeedExportWriteToNotion?: boolean;

@@ -1,5 +1,11 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Lever public Postings API integration proposal — 22 December 2026
+
+Five real employer boards responded directly to public JSON GET requests: Oddin 24 jobs (8 Czech), Quantlane 2 (2 Czech), Ataccama 23 (8 Czech, including Brno), Keboola 3 (3 Czech), Integrators 4 (4 Czech). The adapter also parsed all 56 published rows in a separate read-only sample; 25 had Czech locations. This is a point-in-time sample, not the result of a scheduled Actor run or a guarantee of future coverage. Examples of parsed full description lengths: Oddin Junior BI Analyst 3,728 characters; Quantlane Data Engineer 2,510; Ataccama AI Engineer 5,766; Keboola AI Transformation Consultant 6,696; Integrators Data Engineer 2,431. Keboola and Integrators examples had empty descriptionPlain fields but populated structured lists; joining all documented parts avoids losing those postings. The default source proposal applies common city/title filters without a fixed Prague query and includes the public board list in the input schema.
+
+TypeScript check passed. All 20 tests across the Lever (9) and existing Contractors/Atmoskop (11) focused test files passed. The Lever main entry-point test simulates Notion create/description-link requests and Apify storage, verifies the Brno selection rejects a Prague-only row and keeps the full list-only text out of the parent dataset. Unit tests cover the global/EU host, bounded pagination, list-only content, malformed/truncated records, URL matching, mixed/remote locations, duplicate removal and the source cap. No live Actor, real Notion writes or deployment occurred.
+
 ## Remaining source inventory review — 22 December 2026
 
 Prace.centrum.cz was removed from the current source inventory at the owner's request: a direct request to the root returned HTTP 302 to the general Centrum.cz homepage, the current Prague regional endpoint timed out, and the cached regional listing showed 20 of 20 job links leading to Prace.cz (no native detail). This is a duplicate/unavailable source finding, not a scraping prohibition. Prace.cz had already been retired. No source adapter or selection was affected.

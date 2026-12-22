@@ -6,7 +6,7 @@ This document separates the current repository implementation from historical en
 
 All normal source runners produce `JobOffer` objects: `id`, `source`, `title`, `company`, `location`, `salary`, `url`, `query`, `scrapedAt` and optional `descriptionText`. Absent metadata remains empty. The orchestrator dispatches configured runners independently and performs shared validation, deduplication, filtering and optional Notion synchronization.
 
-The current Console input schema has 22 default source selections and a 30-offer cap (range 1–500). Titans and join.titans.eu share one runner, giving 21 standard runner groups. Data and BI and Praha are Console defaults; a direct empty JSON input has no enabled keyword groups and no city restriction. The code accepts `searchQueries` and supplies five default terms: data engineer, data analyst, python, machine learning and bi developer. That field is absent from the current input schema, so it is not a dedicated Console form control. Source search queries and final title-matching keywords are distinct.
+The repository input schema has 23 default source selections and a 30-offer cap (range 1–500). Titans and join.titans.eu share one runner, giving 22 standard runner groups. Data and BI and Praha are Console defaults; a direct empty JSON input has no enabled keyword groups and no city restriction. The code accepts `searchQueries` and supplies five default terms: data engineer, data analyst, python, machine learning and bi developer. That field is absent from the current input schema, so it is not a dedicated Console form control. Source search queries and final title-matching keywords are distinct.
 
 The Notion token is read from the secret `NOTION_TOKEN`. Database ID resolution uses `notion_database_id`, then `notionDatabaseId`. `JOOBLE_API_KEY` supplies the Jooble API credential. The standard Apify SDK credential is `APIFY_TOKEN`; the runtime copies the legacy environment variable `Apify` to it only if the standard variable is absent. Never place tokens in input JSON, docs or source code.
 
@@ -23,11 +23,18 @@ The Notion token is read from the secret `NOTION_TOKEN`. Database ID resolution 
 | Titans and join.titans.eu | Shared custom runner; two listing families, up to eight listing pages per family, one accepted-offer budget. Both use the `titans.cz` source label. Selecting either can read both. |
 | Jooble | Official API adapter; up to five distinct search terms and one request page per term. |
 | MPSV | Open-data adapter using recent vacancy data and municipality mapping. |
+| Lever | Official public employer Postings API, one source budget across configurable boards; global and EU instances supported. |
 | Other standard custom adapters | junior.guru, DataTalk, Jobsik, CoolJobs, Jobstack, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace and Hitprace. |
 
 The full tracked catalogue is [sources-list.md](sources-list.md). Inwork and Tip-prace are legacy code excluded from default selection; they require an appropriate access path and should not be treated as verified live integrations. Glassdoor and Contractors.cz remain candidates. Inclusion in the catalogue does not establish permission to collect data.
 
 A nonempty authorized Indeed export activates a distinct manual import path (no Indeed or other source crawler). It requires Czech country code, title and an eligible Indeed job URL; optional company, location and salary are mapped. It previews filtered results in the parent dataset unless `indeedExportWriteToNotion` is explicitly enabled. No public job-feed API is claimed.
+
+### Lever API source
+
+The [official Lever Postings API](https://github.com/lever/postings-api) explicitly permits third-party collection of published postings; nonpublic jobs are not exposed. The read-only adapter uses the fixed global or EU API host, a validated employer slug and bounded JSON pagination (50 rows, at most five pages per board, maximum 20 boards). The default list contains Oddin.gg, Quantlane, Ataccama, Keboola and Integrators services. Every public job from those feeds is eligible for the existing shared city and keyword filters: no Prague-only upstream query, country hardcode or parallel city system. Multiple locations are retained, and remote-only offers with no fixed location use Remote. An empty shared city selection keeps the existing unrestricted location behavior.
+
+Lever's combined description does not include its structured requirement and benefit lists or optional closing content. The adapter joins these parts into one plain-text body with line breaks and bullet points, and supports list-only postings. Malformed or incomplete descriptions are rejected, and URLs must match the configured Lever instance, board and posting UUID. Notion receives the full body and original URL via the shared writer; only metadata reaches the parent Apify dataset. A failed board stops without switching host or circumventing the response; a warning identifies that board, while healthy boards can still yield results. If every board fails, the source reports failure. The default source registration is added to the repository, not a deployed Actor or saved live input.
 
 ### Candidate source (not default)
 
