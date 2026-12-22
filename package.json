@@ -4,11 +4,11 @@
     "type": "module",
     "description": "Collects new Czech IT and Data job offers from job boards and writes them to Notion.",
     "engines": {
-        "node": ">=22"
+        "node": "24.x"
     },
     "dependencies": {
-        "apify": "^3.7.0",
         "@crawlee/cheerio": "^3.15.3",
+        "apify": "^3.7.0",
         "cheerio": "^1.0.0",
         "undici": "^7.0.0"
     },
@@ -34,7 +34,10 @@
         "lint:fix": "eslint --fix",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
-        "test": "vitest run"
+        "test": "vitest run",
+        "test:future": "vitest run --config contracts/vitest.future.ts",
+        "test:tooling": "node --test contracts/tooling.mjs",
+        "format:stage": "prettier --check contracts .github/workflows/ci.yml eslint.config.mjs vitest.config.ts .prettierrc.json package.json STAGE-0.md STAGE-0-AUDIT.md"
     },
     "author": "",
     "license": "ISC"
