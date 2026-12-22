@@ -55,11 +55,12 @@ Source adapters may apply additional filters before the shared pipeline. Missing
 | `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Title keyword groups; only Data and BI is selected by default in the Console schema. |
 | `customKeywords`, `excludeKeywords` | Additional title include/exclude phrases. A title must match at least one enabled include phrase. |
 | `maxItemsPerSource` | Range 1–500, default 5. A maximum on retained source offers, not a guarantee of matching or written offers, nor a request-count limit. |
+| `maxItemsPerRun` | Range 1–1,000, default 500. Total retained candidates processed across all sources, including pending recovery. |
 | `cities` | Console default Praha. Empty means no city restriction. Prague and recognized district aliases match; unknown locations and remote-only locations can pass. A known nonmatching city is not accepted solely because home office is mentioned. |
 | `notionDatabaseId` | Fallback database ID for Notion. |
 | `indeedExport`, `indeedExportWriteToNotion` | Authorized Czech JSON export, preview by default. A nonempty export runs independently of normal sources. |
 
-Console and local runs read the same defaults from `.actor/input_schema.json`. Explicit saved values take precedence, including false and empty lists. A build does not rewrite saved task inputs. Review them before a run. See [Apify input defaults and prefill](https://docs.apify.com/actors/development/actor-definition/input-schema/specification/v1). The shared retained-offer cap is applied after validation, location and title filtering, and identity checks. Adapters still have their own bounded request and discovery limits. A source may return fewer matching offers than the configured cap; the discovery status distinguishes bounded or incomplete results from confirmed empty results where the adapter reports it.
+Console and local runs read the same defaults from `.actor/input_schema.json`. Explicit saved values take precedence, including false and empty lists. A build does not rewrite saved task inputs. Review them before a run. See [Apify input defaults and prefill](https://docs.apify.com/actors/development/actor-definition/input-schema/specification/v1). The shared retained-offer cap is applied after validation, location and title filtering, and identity checks. Adapters still have their own bounded request and discovery limits. A global cap interleaves relevant candidates across sources and gives pending recovery a turn alongside fresh offers. The discovery request budgets remain separate. A source may return fewer matching offers than the configured cap; the discovery status distinguishes bounded or incomplete results from confirmed empty results where the adapter reports it.
 
 LinkedIn and Glassdoor issue one child search per query/location pair, in sequence, with the remaining source budget. With no cities, they use Czech Republic. These are not single combined searches; the integrations have not been verified by a live run in this review. Glassdoor is intended only for the internally authorized use described by the operator.
 
@@ -71,7 +72,7 @@ LinkedIn and Glassdoor issue one child search per query/location pair, in sequen
 
 Use [the Notion setup guide](NOTION-PAGE.md) for exact property types and page layout. The parent dataset contains metadata, not description text. When Notion is configured, the Actor attempts to enrich matching new offers with a description, using a recognized source-provided text or a supported public detail page. It can follow at most one HTTP redirect. No browser rendering is implemented. A genuine excerpt creates a clearly labelled incomplete description; an offer with no text is deferred and retried. Full-text coverage is not guaranteed. Child Actor datasets are independent and may retain their own outputs.
 
-The original URL is kept. Open the Name cell's page to view the description toggle. An existing-URL read failure aborts the run; individual source and page-write failures are logged and later work can continue.
+The original URL is kept. Open the Name cell's page to view the description toggle. The Actor validates the readable Notion database schema and existing URL index before collection. Individual source and page-write failures are reported using sanitized diagnostics. Do not overlap runs targeting the same database; this is an operational assumption, not an atomic lock.
 
 ## Run locally or on Apify
 

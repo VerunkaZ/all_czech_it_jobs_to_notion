@@ -99,4 +99,4 @@ test('Actor pipeline: shared Brno/keyword selection, IDs, 2 genuine query jobs, 
         vi.unstubAllEnvs();
         vi.unstubAllGlobals();
     }
-});
+}, 10000); // Allow the real 350 ms spacing for preflight and three verified mock writes.

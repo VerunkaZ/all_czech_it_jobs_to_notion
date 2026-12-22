@@ -6,6 +6,7 @@ const p = JSON.parse(readFileSync('.actor/input_schema.json', 'utf8')).propertie
 const mocks = vi.hoisted(() => ({
     input: vi.fn(),
     notion: vi.fn(async () => new Map()),
+    preflight: vi.fn(async () => undefined),
     jobs: vi.fn(async () => []),
     titans: vi.fn(async () => []),
     lever: vi.fn<typeof import('../src/sources/lever.js').runLever>(async () => []),
@@ -16,7 +17,7 @@ vi.mock('apify', () => ({
     Actor: { openKeyValueStore: vi.fn(async () => ({getValue:async()=>[],setValue:async()=>undefined})), init: vi.fn(), getInput: mocks.input, getValue: vi.fn(), setValue: vi.fn(), exit: vi.fn() },
     log: { info: mocks.info, warning: vi.fn() },
 }));
-vi.mock('../src/notion.js', () => ({ loadExistingPages: mocks.notion }));
+vi.mock('../src/notion.js', () => ({ loadExistingPages: mocks.notion, preflightNotionDatabase: mocks.preflight }));
 vi.mock('../src/sources.js', () => ({ runJobsCz: mocks.jobs }));
 vi.mock('../src/sources/titans.js', () => ({ runTitans: mocks.titans }));
 vi.mock('../src/sources/lever.js', { spy: true });
@@ -155,4 +156,11 @@ test('all omitted source defaults resolve before the first external lookup', asy
     mocks.notion.mockRejectedValueOnce(boundary);
     await expect(run({})).rejects.toBe(boundary);
     expect(mocks.jobs).not.toHaveBeenCalled();
+});
+
+test('invalid Notion schema prevents all source network work',async()=>{
+    mocks.preflight.mockRejectedValueOnce(new Error('Notion database property mismatch: URL'));
+    await expect(run({sources:['jobs.cz']})).rejects.toThrow('property mismatch');
+    expect(mocks.jobs).not.toHaveBeenCalled();
+    expect(mocks.notion).not.toHaveBeenCalled();
 });

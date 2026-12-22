@@ -43,6 +43,8 @@ export interface Input {
     sources?: JobOffer['source'][];
     /** Upper limit of offers collected from each source. */
     maxItemsPerSource?: number;
+    /** Global cap on retained offers and pending recovery attempts. */
+    maxItemsPerRun?: number;
     /** Keyword groups switched on by the user (see filters.ts KEYWORD_GROUPS). */
     groupDataBi?: boolean;
     groupBackendFrontend?: boolean;

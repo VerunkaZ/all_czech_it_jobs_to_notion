@@ -1,3 +1,15 @@
+export const notionFixtureSchema = Object.fromEntries(
+    Object.entries({
+        Name: 'title',
+        Company: 'rich_text',
+        Location: 'rich_text',
+        Salary: 'rich_text',
+        Source: 'rich_text',
+        URL: 'url',
+        Query: 'rich_text',
+        Scraped: 'date',
+    }).map(([name, type]) => [name, { type }]),
+);
 /** Synthetic Notion endpoint that reads back created toggle content instead of returning an unverified ID. */
 export function mockNotionReadback(requests: { u: string; body: unknown }[]) {
     const pages = new Map<string, { id: string; type: string; toggle: { children: unknown[] } }[]>();
@@ -7,6 +19,8 @@ export function mockNotionReadback(requests: { u: string; body: unknown }[]) {
     return (u: string, init: RequestInit) => {
         const body = init.body ? JSON.parse(String(init.body)) : undefined;
         requests.push({ u, body });
+        if (u.endsWith('/databases/fixture-db') && init.method === 'GET')
+            return new Response(JSON.stringify({ properties: notionFixtureSchema }));
         if (u.endsWith('/query')) return new Response(JSON.stringify({ results: [], has_more: false }));
         if (u.endsWith('/pages') && init.method === 'POST') {
             const page = id();

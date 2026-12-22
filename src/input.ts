@@ -32,6 +32,7 @@ type Options = Input &
             | 'customKeywords'
             | 'excludeKeywords'
             | 'maxItemsPerSource'
+            | 'maxItemsPerRun'
         >
     >;
 

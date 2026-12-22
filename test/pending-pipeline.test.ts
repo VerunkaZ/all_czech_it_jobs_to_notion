@@ -1,3 +1,4 @@
+import { notionFixtureSchema } from './fixtures/notion-readback.js';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { JobOffer } from '../src/types.js';
 const m = vi.hoisted(() => ({
@@ -92,6 +93,8 @@ function notion() {
             method = init.method ?? 'GET',
             body = init.body ? JSON.parse(String(init.body)) : undefined;
         const respond = (x: unknown) => new Response(JSON.stringify(x));
+        if (u.pathname.endsWith('/databases/fixture-db') && method === 'GET')
+            return respond({ properties: notionFixtureSchema });
         if (u.pathname.endsWith('/query'))
             return respond({
                 results: [...pages].map(([page, item]) => ({
@@ -144,6 +147,15 @@ test('partial pages are visible immediately, missing text stays pending, and nex
     const n = notion();
     await import('../src/main.js');
     expect(n.creates()).toBe(1);
+    const quality = m.logs.mock.calls
+        .map(([line]) => line as string)
+        .find((line) => line.startsWith('SOURCE_QUALITY startupjobs.cz: '))!;
+    expect(JSON.parse(quality.split(': ').slice(1).join(': '))).toMatchObject({
+        written: 1,
+        partialVerified: 1,
+        completeVerified: 0,
+        missing: 1,
+    });
     const firstPage = [...n.pages.keys()][0];
     expect(JSON.stringify([...n.pages.values()])).toContain('Incomplete job description');
     expect(m.pending).toHaveLength(2);

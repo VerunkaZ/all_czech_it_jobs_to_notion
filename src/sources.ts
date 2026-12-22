@@ -1,4 +1,4 @@
-import type { Discovery } from './discovery.js';
+import { safeSourceError, type Discovery } from './discovery.js';
 import { Actor, log } from 'apify';
 import type { JobOffer } from './types.js';
 import { canonicalId } from './canonical.js';
@@ -65,7 +65,8 @@ async function searchSeparately(source: 'jobs.cz' | 'profesia.cz', queries: stri
             );
             remaining -= limited ? share : result.offers.length - before;
             if (limited) capped = true;
-        } catch {
+        } catch (error) {
+            result.diagnostic = safeSourceError(error);
             remaining -= share;
             failed = true;
         }
@@ -108,7 +109,8 @@ export async function runStartupJobs(queries: string[], maxItems: number): Promi
         for (const offer of result.offers) counts.set(offer.query,(counts.get(offer.query) ?? 0)+1);
         result.discovery = capped || [...counts.values()].some(n => n >= maxItems)
             ? 'budget_exhausted' : result.offers.length ? 'complete' : 'empty';
-    } catch {
+    } catch (error) {
+        result.diagnostic = safeSourceError(error);
         result.discovery = result.offers.length ? 'partial_error' : 'failed';
     }
     return result;

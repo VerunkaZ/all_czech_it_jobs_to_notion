@@ -1,9 +1,9 @@
-import { fairTake, type Discovery } from './discovery.js';
+import { fairTake, safeSourceError, type Discovery } from './discovery.js';
 import process from 'node:process';
 import { Actor, log } from 'apify';
 
 import { loadSeenIds, saveSeenIds, filterNew, deduplicateOffers } from './dedup.js';
-import { pushToNotion, loadExistingPages, backfillDescription } from './notion.js';
+import { pushToNotion, loadExistingPages, backfillDescription, preflightNotionDatabase } from './notion.js';
 import { matchesFilters, matchesCity, activeKeywords, KEYWORD_GROUPS } from './filters.js';
 import { runJobsCz, runProfesiaCz, runStartupJobs, runLinkedInJobs, runGlassdoorJobs } from './sources.js';
 import { runDatatalk } from './sources/datatalk.js';
@@ -37,6 +37,7 @@ import { openPendingDescriptions, pendingMetadata, retryCandidates, type Pending
 import { withDescriptionField } from './offer-fields.js';
 import type { JobOffer } from './types.js';
 import { resolveInput } from './input.js';
+import { selectWithinRunBudget } from './run-budget.js';
 
 if (!process.env.APIFY_TOKEN && process.env.Apify) {
     process.env.APIFY_TOKEN = process.env.Apify;
@@ -70,7 +71,7 @@ await Actor.init();
 
 const input = resolveInput((await Actor.getInput()) ?? {});
 const {
-    searchQueries, sources, maxItemsPerSource: sourceLimit, customKeywords,
+    searchQueries, sources, maxItemsPerSource: sourceLimit, maxItemsPerRun: runLimit, customKeywords,
     excludeKeywords, notionDatabaseId: notionDatabaseIdInput, cities,
 } = input;
 
@@ -136,6 +137,7 @@ for (const id of sources) {
 }
 const effectiveSources: JobOffer['source'][] = manualIndeed ? ['indeed.com'] : [...selected];
 
+if (notionAuthToken && notionDatabaseId && !indeedPreview) await preflightNotionDatabase(notionAuthToken, notionDatabaseId);
 const seen = await loadSeenIds();
 const existingNotionPages = notionAuthToken && notionDatabaseId
     ? await loadExistingPages(notionAuthToken, notionDatabaseId)
@@ -172,6 +174,8 @@ if (existingNotionUrls.size > 0) {
 type SourceQuality = {
     returned: number; valid: number; duplicates: number; kept: number;
     outsideCity: number; filteredOut: number; matched: number; written: number;
+    processed: number; deferredByRunLimit: number; completeVerified: number; partialVerified: number; missing: number; writeUnverified: number; backfilled: number;
+    diagnostic?: string;
     status: 'ok' | 'failed' | 'partial';
     discovery?: Discovery['discovery'] | 'unknown';
     requests?: number;
@@ -183,6 +187,7 @@ const reportFor = (source: JobOffer['source']): SourceQuality => {
     const current = quality.get(source) ?? {
         returned: 0, valid: 0, duplicates: 0, kept: 0, outsideCity: 0,
         filteredOut: 0, matched: 0, written: 0, status: 'ok',
+        processed:0, deferredByRunLimit:0, completeVerified:0, partialVerified:0, missing:0, writeUnverified:0, backfilled:0,
     };
     quality.set(source, current);
     return current;
@@ -209,6 +214,7 @@ for (const job of jobs) {
         if (!Array.isArray(result)) {
             report.requests = result.requests;
             report.datasetReads = result.datasetReads;
+            report.diagnostic = result.diagnostic;
             if (result.discovery === 'failed') throw new Error('Discovery failed');
             if (['partial_error','unrecognized','budget_exhausted'].includes(result.discovery)) report.status = 'partial';
         }
@@ -231,9 +237,8 @@ for (const job of jobs) {
     } catch (error) {
         report.status = 'failed';
         report.discovery = 'failed';
-        const message = error instanceof Error ? error.message : String(error);
-        const status = message.match(/HTTP (\d{3})/)?.[1];
-        log.warning('SOURCE_RESULT ' + source + ': failed' + (status ? ' HTTP ' + status : ''));
+        report.diagnostic = report.diagnostic ?? safeSourceError(error);
+        log.warning('SOURCE_RESULT ' + source + ': failed; ' + report.diagnostic);
     }
 }
 
@@ -252,7 +257,15 @@ const retries = pending ? retryCandidates([...pending.entries.values()].filter(e
     return isValidOffer(o) && matchesCity(o,cities) && matchesFilters(o,keywords,excludeKeywords) && eligibleIdentity(o);
 }), effectiveSources, sourceLimit) : [];
 const existingCandidates = pending ? collected.filter(o => existingIds(o).length === 1 && (shouldBackfill || pendingFor(o))) : [];
-const candidates = deduplicateOffers([...matching, ...existingCandidates, ...retries]);
+const allCandidates = deduplicateOffers([...matching, ...existingCandidates, ...retries]);
+const candidates = selectWithinRunBudget(allCandidates, runLimit, new Set(allCandidates.filter(o=>pendingFor(o)!==undefined).map(o=>o.id)));
+const chosen = new Set(candidates);
+for (const offer of allCandidates) {
+    const report = reportFor(offer.source);
+    if (chosen.has(offer)) report.processed++;
+    else report.deferredByRunLimit++;
+}
+log.info('RUN_BUDGET '+JSON.stringify({limit:runLimit,eligible:allCandidates.length,processed:candidates.length,deferred:allCandidates.length-candidates.length}));
 const enriched = candidates.length && notionAuthToken && notionDatabaseId && !indeedPreview
     ? await (await import('./sources.js')).enrichOffersForNotion(candidates) : candidates;
 const ready = filterNew(enriched, seen).filter(offer => !existingIds(offer).length && !pendingFor(offer)?.pageId);
@@ -260,6 +273,7 @@ const coverage = new Map<string,{complete:number; partial:number; missing:number
 for(const offer of deduplicateOffers(enriched)) {
     const counts=coverage.get(offer.source) ?? {complete:0,partial:0,missing:0};
     counts[descriptionState(offer)]++;
+    if (descriptionState(offer)==='missing') reportFor(offer.source).missing++;
     coverage.set(offer.source,counts);
 }
 for(const [source,counts] of coverage) log.info('DESCRIPTION_COVERAGE '+source+': '+JSON.stringify(counts));
@@ -277,20 +291,28 @@ if (pending && notionAuthToken && notionDatabaseId) {
         if(entry?.pageId && entry.pageId!==ids[0]) { outcomes.conflict=(outcomes.conflict ?? 0)+1; continue; }
         const status=await backfillDescription(offer,ids[0],notionAuthToken,entry?.generated,generated=>rememberPending(offer,generated,ids[0]));
         outcomes[status]=(outcomes[status] ?? 0)+1;
-        if(status==='written') markComplete(offer);
-        else if(entry || status==='partial' || status==='failed' || status==='missing') rememberPending(offer,undefined,ids[0]);
+        if(status==='written') { markComplete(offer); reportFor(offer.source).backfilled++; reportFor(offer.source).completeVerified++; }
+        else {
+            if(status==='failed') reportFor(offer.source).writeUnverified++;
+            if(entry || status==='partial' || status==='failed' || status==='missing') rememberPending(offer,undefined,ids[0]);
+        }
         await pending.persist();
     }
     log.info('NOTION_BACKFILL '+JSON.stringify(outcomes));
     const writable=ready.filter(offer=>descriptionState(offer)!=='missing');
     const result=writable.length ? await pushToNotion(writable,notionAuthToken,notionDatabaseId) : {created:0,failed:0,written:[],verified:[],outcomes:[]};
     for(const outcome of result.outcomes) {
-        if(outcome.verified && descriptionState(outcome.offer)==='complete') markComplete(outcome.offer);
-        else rememberPending(outcome.offer,outcome.generated,outcome.pageId);
+        const report = reportFor(outcome.offer.source);
+        if(outcome.verified && descriptionState(outcome.offer)==='complete') { markComplete(outcome.offer); report.completeVerified++; }
+        else {
+            rememberPending(outcome.offer,outcome.generated,outcome.pageId);
+            if(outcome.verified) report.partialVerified++;
+            else report.writeUnverified++;
+        }
     }
     for(const offer of result.written) reportFor(offer.source).written++;
     await pending.persist();
-    log.info('NOTION_SYNC '+(result.failed ? 'partial' : 'written')+': '+result.created+'/'+writable.length+' created, '+result.verified.length+' complete verified, '+(ready.length-writable.length)+' deferred, '+result.failed+' failed.');
+    log.info('NOTION_SYNC '+(result.failed || result.outcomes.some(o=>!o.verified || descriptionState(o.offer)!=='complete') || ready.length>writable.length ? 'partial' : 'written')+': '+result.created+'/'+writable.length+' created, '+result.verified.length+' complete verified, '+(ready.length-writable.length)+' deferred, '+result.failed+' failed.');
 } else if (indeedPreview) log.info('NOTION_SYNC preview_only: no pages written.');
 else if (!ready.length) log.info('NOTION_SYNC skipped_no_matches: no new offers passed the filters.');
 else log.warning('NOTION_SYNC skipped_missing_config: NOTION_TOKEN or notion_database_id is missing.');

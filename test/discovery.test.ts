@@ -306,3 +306,18 @@ test('Cocuma mixed success never reports a skipped query as fully covered', asyn
     expect(r.report).toMatchObject({ status: 'partial', discovery: 'unrecognized', requests: 2 });
     expect(r.ids).toEqual(['a']);
 });
+
+test('global run limit applies to deduplicated and relevant candidates from all selected sources', async () => {
+    m.input.mockReturnValue({sources:['jobs.cz','profesia.cz'],cities:['Brno'],searchQueries:['python'],maxItemsPerSource:5,maxItemsPerRun:2,groupDataBi:true});
+    m.list.mockResolvedValueOnce({items:[row('a'),row('b'),row('foreign','python','Berlin')],total:3})
+        .mockResolvedValueOnce({items:[row('c'),row('d')],total:2});
+    await import('../src/main.js');
+    expect((m.push.mock.calls[0][0] as JobOffer[]).map(o=>o.url.split('/').at(-1))).toEqual(['a','c']);
+    expect(m.call).toHaveBeenCalledTimes(2);
+});
+test('shared child failure reports the actual sanitized HTTP status', async ()=>{
+    m.call.mockRejectedValue(new Error('HTTP 503 for https://example.invalid/?token=fixture-secret'));
+    const r=await run('jobs.cz');
+    expect(r.report).toMatchObject({status:'failed',diagnostic:'HTTP 503'});
+    expect(JSON.stringify(m.warn.mock.calls)).not.toContain('fixture-secret');
+});

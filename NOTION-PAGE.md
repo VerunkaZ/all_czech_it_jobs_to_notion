@@ -31,9 +31,9 @@ Description text is split into segments of at most 2,000 UTF-16 code units, with
 
 ## What happens on failure
 
-- The Actor first reads existing URL properties with pagination. If that read fails, it stops rather than risk writing duplicates.
+- Before collection, the Actor verifies the required readable property types and reads existing URL properties with pagination. A failed or incomplete read stops the run rather than risk writing duplicates. Schema readability does not prove write rights.
 - A missing token/database ID skips Notion writes. An Indeed export previews by default unless Notion writes are explicitly enabled.
-- New page creation is attempted independently for each matching offer. A rejected page does not prevent later pages from being attempted.
+- New page creation is attempted independently for each matching offer within the global processing budget. Requests time out; only explicit rate-limit rejection permits retrying a write. Read-only operations can retry transient errors. A rejected page does not prevent later pages from being attempted.
 - Failed or uncertain description writes remain pending. Multiple conflicting description blocks and manually changed content require review rather than blind replacement.
 - Existing comments, manual notes and user-managed statuses remain untouched.
 
