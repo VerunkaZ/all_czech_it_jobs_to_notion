@@ -1,6 +1,6 @@
 import { Actor } from 'apify';
 import { canonicalId } from './canonical.js';
-import { isCompleteText } from './description.js';
+import { descriptionState } from './description.js';
 import type { JobOffer } from './types.js';
 
 // Persisted between runs in the default key-value store so each scheduled run
@@ -22,21 +22,35 @@ export async function saveSeenIds(ids: Set<string>): Promise<void> {
 export function deduplicateOffers(offers: JobOffer[]): JobOffer[] {
     const groups: JobOffer[] = [];
     const aliases = new Map<string, number>();
-    const keys = (o: JobOffer) => [canonicalId(o.id), canonicalId(o.url), ...(o.resolvedUrl ? [canonicalId(o.resolvedUrl)] : [])];
-    const full = (o: JobOffer) => !!o.descriptionText && isCompleteText(o.descriptionText);
+    const keys = (o: JobOffer) => [
+        canonicalId(o.id),
+        canonicalId(o.url),
+        ...(o.resolvedUrl ? [canonicalId(o.resolvedUrl)] : []),
+    ];
+    const rank = (o: JobOffer) => ({ missing: 0, partial: 1, complete: 2 })[descriptionState(o)];
     for (const offer of offers) {
         const keysForOffer = keys(offer);
-        const indexes = [...new Set(keysForOffer.map(k => aliases.get(k)).filter((v): v is number => v !== undefined))];
+        const indexes = [
+            ...new Set(keysForOffer.map((k) => aliases.get(k)).filter((v): v is number => v !== undefined)),
+        ];
         // Conflicting links/IDs need human review rather than merging unrelated vacancies.
-        if (indexes.length > 1) { groups.push(offer); continue; }
+        if (indexes.length > 1) {
+            groups.push(offer);
+            continue;
+        }
         const index = indexes[0] ?? groups.length;
         if (index === groups.length) groups.push(offer);
-        else if (full(offer) && !full(groups[index])) groups[index] = offer;
+        else if (rank(offer) > rank(groups[index])) groups[index] = offer;
         for (const key of keysForOffer) aliases.set(key, index);
     }
     return groups;
 }
 
 export function filterNew(offers: JobOffer[], seen: Set<string>): JobOffer[] {
-    return deduplicateOffers(offers).filter(o => !seen.has(o.id) && !seen.has(canonicalId(o.url)) && !(o.resolvedUrl && seen.has(canonicalId(o.resolvedUrl))));
+    return deduplicateOffers(offers).filter(
+        (o) =>
+            !seen.has(o.id) &&
+            !seen.has(canonicalId(o.url)) &&
+            !(o.resolvedUrl && seen.has(canonicalId(o.resolvedUrl))),
+    );
 }

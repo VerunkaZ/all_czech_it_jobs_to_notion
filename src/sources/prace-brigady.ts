@@ -22,9 +22,15 @@ export function parsePraceBrigadyListing(html: string): JobOffer[] {
         } catch {
             return;
         }
-        if (destination.protocol !== 'https:' || !HOSTS.has(destination.hostname) ||
-            destination.username || destination.password || destination.port ||
-            destination.pathname !== '/inzerat.php') return;
+        if (
+            destination.protocol !== 'https:' ||
+            !HOSTS.has(destination.hostname) ||
+            destination.username ||
+            destination.password ||
+            destination.port ||
+            destination.pathname !== '/inzerat.php'
+        )
+            return;
         const ids = destination.searchParams.getAll('id');
         if (ids.length !== 1 || !/^[1-9]\d*$/u.test(ids[0]!)) return;
         const postingId = ids[0]!;
@@ -48,9 +54,7 @@ export function parsePraceBrigadyListing(html: string): JobOffer[] {
 }
 
 export async function runPraceBrigady(
-    maxItems: number,
     fetchHtml: (url: string) => Promise<string> = fetchText,
 ): Promise<JobOffer[]> {
-    if (!Number.isFinite(maxItems) || maxItems < 1) return [];
-    return parsePraceBrigadyListing(await fetchHtml(PRACE_BRIGADY_IT_URL)).slice(0, maxItems);
+    return parsePraceBrigadyListing(await fetchHtml(PRACE_BRIGADY_IT_URL));
 }

@@ -1,7 +1,9 @@
+import type { Discovery } from '../discovery.js';
 import type { JobOffer } from '../types.js';
 
 const ENDPOINT = 'https://cz.jooble.org/api/';
-const clean = (value: unknown): string => typeof value === 'string' ? value.replace(/\s+/gu, ' ').trim() : '';
+const clean = (value: unknown): string =>
+    typeof value === 'string' ? value.replace(/\s+/gu, ' ').trim() : '';
 
 export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
     const jobs = (value as { jobs?: unknown } | null)?.jobs;
@@ -11,7 +13,8 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
     for (const raw of jobs) {
         if (!raw || typeof raw !== 'object') continue;
         const row = raw as Record<string, unknown>;
-        const code = typeof row.id === 'number' && Number.isSafeInteger(row.id) ? String(row.id) : clean(row.id);
+        const code =
+            typeof row.id === 'number' && Number.isSafeInteger(row.id) ? String(row.id) : clean(row.id);
         const title = clean(row.title);
         const link = clean(row.link);
         if (!/^[1-9]\d*$/u.test(code) || !title || !link) continue;
@@ -21,8 +24,14 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
         } catch {
             continue;
         }
-        if (url.protocol !== 'https:' || !['cz.jooble.org', 'jooble.org', 'www.jooble.org'].includes(url.hostname) ||
-            url.username || url.password || url.port) continue;
+        if (
+            url.protocol !== 'https:' ||
+            !['cz.jooble.org', 'jooble.org', 'www.jooble.org'].includes(url.hostname) ||
+            url.username ||
+            url.password ||
+            url.port
+        )
+            continue;
         const id = `cz.jooble.org:${code}`;
         if (offers.has(id)) continue;
         offers.set(id, {
@@ -42,15 +51,13 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
 
 export async function runJooble(
     searchQueries: string[],
-    maxItems: number,
     apiKey = process.env.JOOBLE_API_KEY,
     request: typeof fetch = fetch,
-): Promise<JobOffer[]> {
-    if (!Number.isFinite(maxItems) || maxItems < 1) return [];
+): Promise<Discovery> {
     const key = apiKey?.trim();
     if (!key) throw new Error('Jooble: configure the Czech JOOBLE_API_KEY secret first.');
     const queries = [...new Set(searchQueries.map(clean).filter(Boolean))].slice(0, 5);
-    if (!queries.length) return [];
+    if (!queries.length) return { offers: [], requests: 0, discovery: 'no_queries' };
     // One API request and only page one. Never log the request URL, which contains the key.
     const query = queries.join(', ');
     let response: Response;
@@ -69,5 +76,11 @@ export async function runJooble(
     const value: unknown = await response.json().catch(() => {
         throw new Error('Jooble: invalid JSON response.');
     });
-    return parseJoobleResults(value, query).slice(0, maxItems);
+    const offers = parseJoobleResults(value, query);
+    const { jobs, totalCount } = value as { jobs: unknown[]; totalCount?: number };
+    const more =
+        new Set(searchQueries.map(clean).filter(Boolean)).size > queries.length ||
+        totalCount === undefined ||
+        totalCount > jobs.length;
+    return { offers, requests: 1, discovery: more ? 'budget_exhausted' : jobs.length ? 'complete' : 'empty' };
 }

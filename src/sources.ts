@@ -1,7 +1,8 @@
+import { safeSourceError, type Discovery } from './discovery.js';
 import { Actor, log } from 'apify';
 import type { JobOffer } from './types.js';
 import { canonicalId } from './canonical.js';
-import { readFullDescription } from './description.js';
+import { readDescription, descriptionState } from './description.js';
 import { extractPageDescription, extractEmployerDetailLink } from './page-description.js';
 import { readPageFollowingOneRedirect } from './page-redirect.js';
 
@@ -13,68 +14,144 @@ const STARTUPJOBS_CZ_ACTOR = 'tsutseisoftware/startupjobs-scraper';
 const LINKEDIN_JOBS_ACTOR = 'BHzefUZlZRKWxkTck';
 const GLASSDOOR_JOBS_ACTOR = 't2FNNV3J6mvckgV2g';
 
-/**
- * Jobs.cz takes one keyword per run, so run it once per query.
- * Results are mapped into our common JobOffer shape.
- */
-export async function runJobsCz(queries: string[], maxItems: number): Promise<JobOffer[]> {
-    const offers: JobOffer[] = [];
-
-    for (const query of queries) {
-        const remaining = maxItems - offers.length;
-        if (remaining <= 0) break;
-        const run = await Actor.call(JOBS_CZ_ACTOR, { keyword: query, results_wanted: remaining, collectDetails: false });
-        const items = await readDataset(run.defaultDatasetId);
-        log.info(`jobs.cz "${query}": ${items.length} items from ${JOBS_CZ_ACTOR}`);
-        for (const item of items) {
-            const offer = toOffer('jobs.cz', item, item.url ?? '', query);
-            if (offer.url && !offers.some((existing) => existing.id === offer.id)) offers.push(offer);
-            if (offers.length >= maxItems) break;
+/** Each child result is read with an explicit row and dataset-page budget. */
+async function readSearch(
+    actor: string,
+    input: Record<string, unknown>,
+    rows: number,
+    pages: number,
+    result: Discovery,
+    map: (row: Record<string, unknown>) => JobOffer,
+) {
+    result.requests++;
+    const run = await Actor.call(actor, input);
+    if (run.status !== 'SUCCEEDED' || !run.defaultDatasetId) throw new Error('Child failed');
+    const dataset = Actor.apifyClient.dataset(run.defaultDatasetId);
+    let offset = 0;
+    for (let page = 0; page < pages && offset < rows; page++) {
+        const limit = rows - offset;
+        result.datasetReads = (result.datasetReads ?? 0) + 1;
+        const { items, total } = await dataset.listItems({ offset, limit });
+        if (!Array.isArray(items) || (!items.length && total > offset))
+            throw new Error('Invalid dataset page');
+        for (const item of items.slice(0, limit)) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) {
+                result.discovery = 'unrecognized';
+                continue;
+            }
+            try {
+                result.offers.push(map(item));
+            } catch {
+                result.discovery = 'unrecognized';
+            }
         }
+        offset += Math.min(limit, items.length);
+        if (items.length > limit || offset === rows) return true;
+        if (total === undefined || offset >= total) return false;
     }
-
-    return offers;
+    return true;
 }
 
-/**
- * Profesia.cz takes one keyword per run, so run it once per query.
- */
-export async function runProfesiaCz(queries: string[], maxItems: number): Promise<JobOffer[]> {
-    const offers: JobOffer[] = [];
-
-    for (const query of queries) {
-        const remaining = maxItems - offers.length;
-        if (remaining <= 0) break;
-        const run = await Actor.call(PROFESIA_CZ_ACTOR, { searchQuery: query, maxItems: remaining });
-        const items = await readDataset(run.defaultDatasetId);
-        log.info(`profesia.cz "${query}": ${items.length} items`);
-        for (const item of items) {
-            const offer = toOffer('profesia.cz', item, '', query);
-            if (offer.url && !offers.some((existing) => existing.id === offer.id)) offers.push(offer);
-            if (offers.length >= maxItems) break;
+async function searchSeparately(
+    source: 'jobs.cz' | 'profesia.cz',
+    queries: string[],
+    maxItems: number,
+): Promise<Discovery> {
+    const terms = [...new Set(queries)];
+    const result: Discovery = { offers: [], requests: 0, datasetReads: 0, discovery: 'no_queries' };
+    // Reserve one row per query when there are more searches than retained slots.
+    let remaining = Math.max(maxItems, terms.length);
+    let failed = false,
+        capped = false;
+    for (const [index, query] of terms.entries()) {
+        const share = Math.ceil(remaining / (terms.length - index));
+        const before = result.offers.length;
+        const jobs = source === 'jobs.cz';
+        try {
+            const limited = await readSearch(
+                jobs ? JOBS_CZ_ACTOR : PROFESIA_CZ_ACTOR,
+                jobs
+                    ? { keyword: query, results_wanted: share, collectDetails: false }
+                    : { searchQuery: query, maxItems: share },
+                share,
+                1,
+                result,
+                (item) => ({ ...toOffer(source, item, '', query), query }),
+            );
+            remaining -= limited ? share : result.offers.length - before;
+            if (limited) capped = true;
+        } catch (error) {
+            result.diagnostic = safeSourceError(error);
+            remaining -= share;
+            failed = true;
         }
     }
-
-    return offers;
+    if (terms.length && result.discovery !== 'unrecognized')
+        result.discovery = failed
+            ? result.offers.length
+                ? 'partial_error'
+                : 'failed'
+            : capped
+              ? 'budget_exhausted'
+              : result.offers.length
+                ? 'complete'
+                : 'empty';
+    return result;
 }
 
-/**
- * StartupJobs.cz takes all keywords in one run; maxItemsPerSearch caps each keyword.
- * Details are off to keep the run cheap; the listing fields are enough for Notion.
- */
-export async function runStartupJobs(queries: string[], maxItems: number): Promise<JobOffer[]> {
-    const run = await Actor.call(STARTUPJOBS_CZ_ACTOR, {
-        searchQueries: queries,
-        maxItemsPerSearch: maxItems,
-        includeDetails: false,
-        includeCompanyInfo: false,
-        includeEmployerRating: false,
-        marketOverview: false,
-        sendErrorReports: false,
-    });
-    const items = await readDataset(run.defaultDatasetId);
-    log.info(`startupjobs.cz: ${items.length} items from ${STARTUPJOBS_CZ_ACTOR}`);
-    return items.map((item: any) => toStartupOffer(item, queries.join(', ')));
+export function runJobsCz(queries: string[], maxItems: number) {
+    return searchSeparately('jobs.cz', queries, maxItems);
+}
+
+export function runProfesiaCz(queries: string[], maxItems: number) {
+    return searchSeparately('profesia.cz', queries, maxItems);
+}
+
+export async function runStartupJobs(queries: string[], maxItems: number): Promise<Discovery> {
+    const terms = [...new Set(queries)];
+    const result: Discovery = { offers: [], requests: 0, datasetReads: 0, discovery: 'no_queries' };
+    if (!terms.length) return result;
+    try {
+        const capped = await readSearch(
+            STARTUPJOBS_CZ_ACTOR,
+            {
+                searchQueries: terms,
+                maxItemsPerSearch: maxItems,
+                includeDetails: false,
+                includeCompanyInfo: false,
+                includeEmployerRating: false,
+                marketOverview: false,
+                sendErrorReports: false,
+            },
+            terms.length * maxItems,
+            terms.length,
+            result,
+            (item) => {
+                const url = item.url ?? item.jobUrl ?? item.link;
+                const title = item.title ?? item.position ?? item.name;
+                if (typeof url !== 'string' || !url.trim() || typeof title !== 'string' || !title.trim()) {
+                    throw new Error('Unrecognized StartupJobs row');
+                }
+                const offer = toStartupOffer(item, terms.join(', '));
+                // Without a recognized term, per-query completeness cannot be proved.
+                if (!terms.includes(offer.query)) result.discovery = 'unrecognized';
+                return offer;
+            },
+        );
+        if (result.discovery === 'unrecognized') return result;
+        const counts = new Map<string, number>();
+        for (const offer of result.offers) counts.set(offer.query, (counts.get(offer.query) ?? 0) + 1);
+        result.discovery =
+            capped || [...counts.values()].some((n) => n >= maxItems)
+                ? 'budget_exhausted'
+                : result.offers.length
+                  ? 'complete'
+                  : 'empty';
+    } catch (error) {
+        result.diagnostic = safeSourceError(error);
+        result.discovery = result.offers.length ? 'partial_error' : 'failed';
+    }
+    return result;
 }
 
 /**
@@ -109,7 +186,11 @@ export async function runLinkedInJobs(queries: string[], maxItems: number, citie
 /**
  * Glassdoor's Store Actor accepts one keyword and location per run.
  */
-export async function runGlassdoorJobs(queries: string[], maxItems: number, cities: string[]): Promise<JobOffer[]> {
+export async function runGlassdoorJobs(
+    queries: string[],
+    maxItems: number,
+    cities: string[],
+): Promise<JobOffer[]> {
     const offers: JobOffer[] = [];
     const locations = cities.length > 0 ? cities : ['Czech Republic'];
 
@@ -124,7 +205,9 @@ export async function runGlassdoorJobs(queries: string[], maxItems: number, citi
                 location,
             });
             const items = await readDataset(run.defaultDatasetId);
-            log.info(`glassdoor.com "${query}" in "${location}": ${items.length} items from ${GLASSDOOR_JOBS_ACTOR}`);
+            log.info(
+                `glassdoor.com "${query}" in "${location}": ${items.length} items from ${GLASSDOOR_JOBS_ACTOR}`,
+            );
             for (const item of items) {
                 const offer = toGlassdoorOffer(item, query);
                 if (offer.url && !offers.some((existing) => existing.id === offer.id)) offers.push(offer);
@@ -137,13 +220,18 @@ export async function runGlassdoorJobs(queries: string[], maxItems: number, citi
 }
 
 function toGlassdoorOffer(item: any, query: string): JobOffer {
-    return toOffer('glassdoor.com', {
-        ...item,
-        title: item.title ?? item.jobTitle ?? item.position ?? item.name,
-        company: item.company ?? item.companyName ?? item.employer ?? item.employerName,
-        location: item.location ?? item.city ?? item.locationName,
-        salary: item.salary ?? item.salaryText,
-    }, item.url ?? item.jobUrl ?? item.link ?? '', query);
+    return toOffer(
+        'glassdoor.com',
+        {
+            ...item,
+            title: item.title ?? item.jobTitle ?? item.position ?? item.name,
+            company: item.company ?? item.companyName ?? item.employer ?? item.employerName,
+            location: item.location ?? item.city ?? item.locationName,
+            salary: item.salary ?? item.salaryText,
+        },
+        item.url ?? item.jobUrl ?? item.link ?? '',
+        query,
+    );
 }
 
 function toStartupOffer(item: any, fallbackQuery: string): JobOffer {
@@ -163,7 +251,7 @@ function toStartupOffer(item: any, fallbackQuery: string): JobOffer {
         url,
         query: text(item.query ?? item.keyword) ?? fallbackQuery,
         scrapedAt: new Date().toISOString(),
-        descriptionText: readFullDescription(item),
+        ...readDescription(item),
     };
 }
 
@@ -194,7 +282,7 @@ function toOffer(source: JobOffer['source'], item: any, fallbackUrl: string, que
         url,
         query: item.query ?? query,
         scrapedAt: new Date().toISOString(),
-        descriptionText: readFullDescription(item),
+        ...readDescription(item),
     };
 }
 /** Fetch every public offer detail and follow at most one redirect. No scripts, cookies, or credentials. */
@@ -204,39 +292,71 @@ export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffe
     const { BlockList, isIP } = await import('node:net');
     const blockedV4 = new BlockList();
     for (const [address, bits] of [
-        ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8],
-        ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24],
-        ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15],
-        ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3],
-    ] as const) blockedV4.addSubnet(address, bits, 'ipv4');
+        ['0.0.0.0', 8],
+        ['10.0.0.0', 8],
+        ['100.64.0.0', 10],
+        ['127.0.0.0', 8],
+        ['169.254.0.0', 16],
+        ['172.16.0.0', 12],
+        ['192.0.0.0', 24],
+        ['192.0.2.0', 24],
+        ['192.88.99.0', 24],
+        ['192.168.0.0', 16],
+        ['198.18.0.0', 15],
+        ['198.51.100.0', 24],
+        ['203.0.113.0', 24],
+        ['224.0.0.0', 3],
+    ] as const)
+        blockedV4.addSubnet(address, bits, 'ipv4');
     const globalV6 = new BlockList();
     globalV6.addSubnet('2000::', 3, 'ipv6');
     const blockedV6 = new BlockList();
     for (const [address, bits] of [
-        ['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['3fff::', 20],
-    ] as const) blockedV6.addSubnet(address, bits, 'ipv6');
+        ['2001::', 23],
+        ['2001:db8::', 32],
+        ['2002::', 16],
+        ['3fff::', 20],
+    ] as const)
+        blockedV6.addSubnet(address, bits, 'ipv6');
 
     const resolver = new Resolver({ timeout: 1800, tries: 1 });
     const blockedOrigins = new Set<string>();
     const dns = new Map<string, Promise<string | undefined>>();
     const results = new Array<JobOffer>(offers.length);
-    const counts = { complete: 0, missing: 0, redirects: 0, secondRedirect: 0, refused: 0 };
+    const counts = { complete: 0, partial: 0, missing: 0, redirects: 0, secondRedirect: 0, refused: 0 };
     const maxBytes = 2_000_000;
-    const validUrl = (u: URL): boolean => u.protocol === 'https:' && !u.port &&
-        !u.username && !u.password && u.hostname.includes('.') && !u.hostname.endsWith('.') &&
-        !isIP(u.hostname) && !u.hostname.startsWith('[') &&
-        !/(?:^|\.)(?:indeed\.com|linkedin\.com|glassdoor\.com|inwork\.cz|tip-prace\.cz|hitprace\.cz)$/i.test(u.hostname) &&
+    const validUrl = (u: URL): boolean =>
+        u.protocol === 'https:' &&
+        !u.port &&
+        !u.username &&
+        !u.password &&
+        u.hostname.includes('.') &&
+        !u.hostname.endsWith('.') &&
+        !isIP(u.hostname) &&
+        !u.hostname.startsWith('[') &&
+        !/(?:^|\.)(?:indeed\.com|linkedin\.com|glassdoor\.com|inwork\.cz|tip-prace\.cz|hitprace\.cz)$/i.test(
+            u.hostname,
+        ) &&
         !/\.(?:localhost|local|internal|onion|test|invalid)$/.test(u.hostname);
 
     function resolvePublic(host: string) {
         let pending = dns.get(host);
         if (!pending) {
-            pending = Promise.allSettled([resolver.resolve4(host), resolver.resolve6(host)]).then((answers) => {
-                const addresses = answers.flatMap(a => a.status === 'fulfilled' ? a.value : []);
-                if (!addresses.length || addresses.some(a => isIP(a) === 4 ? blockedV4.check(a, 'ipv4') :
-                    isIP(a) !== 6 || !globalV6.check(a, 'ipv6') || blockedV6.check(a, 'ipv6'))) return undefined;
-                return addresses[0];
-            });
+            pending = Promise.allSettled([resolver.resolve4(host), resolver.resolve6(host)]).then(
+                (answers) => {
+                    const addresses = answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []));
+                    if (
+                        !addresses.length ||
+                        addresses.some((a) =>
+                            isIP(a) === 4
+                                ? blockedV4.check(a, 'ipv4')
+                                : isIP(a) !== 6 || !globalV6.check(a, 'ipv6') || blockedV6.check(a, 'ipv6'),
+                        )
+                    )
+                        return undefined;
+                    return addresses[0];
+                },
+            );
             dns.set(host, pending);
         }
         return pending;
@@ -248,81 +368,147 @@ export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffe
         if (!pinned || blockedOrigins.has(url.origin)) return { status: 0 };
         const family = isIP(pinned) as 4 | 6;
         return new Promise((resolve, reject) => {
-            const req = request(url, {
-                agent: false, family, signal: AbortSignal.timeout(7000),
-                // Use the validated address without a second DNS lookup, while retaining TLS hostname verification.
-                lookup: (_host, _options, callback) => callback(null, pinned, family),
-                headers: { Accept: 'text/html', 'Accept-Encoding': 'identity', 'User-Agent': 'all-czech-it-jobs-to-notion' },
-            }, (res) => {
-                const status = res.statusCode ?? 0;
-                if ([401, 403, 429].includes(status)) blockedOrigins.add(url.origin);
-                if (status !== 200 || !res.headers['content-type']?.toLowerCase().includes('text/html') ||
-                    (res.headers['content-encoding'] && res.headers['content-encoding'] !== 'identity')) {
-                    res.destroy();
-                    resolve({ status, location: res.headers.location });
-                    return;
-                }
-                const chunks: Buffer[] = [];
-                let size = 0;
-                res.on('data', (chunk: Buffer) => {
-                    size += chunk.length;
-                    if (size > maxBytes) { res.destroy(); resolve({ status }); }
-                    else chunks.push(chunk);
-                });
-                res.once('end', () => resolve({ status, html: Buffer.concat(chunks).toString('utf8') }));
-                res.once('error', reject);
-                res.once('aborted', () => reject(new Error('Incomplete response')));
-            });
+            const req = request(
+                url,
+                {
+                    agent: false,
+                    family,
+                    signal: AbortSignal.timeout(7000),
+                    // Use the validated address without a second DNS lookup, while retaining TLS hostname verification.
+                    lookup: (_host, _options, callback) => callback(null, pinned, family),
+                    headers: {
+                        Accept: 'text/html',
+                        'Accept-Encoding': 'identity',
+                        'User-Agent': 'all-czech-it-jobs-to-notion',
+                    },
+                },
+                (res) => {
+                    const status = res.statusCode ?? 0;
+                    if ([401, 403, 429].includes(status)) blockedOrigins.add(url.origin);
+                    if (
+                        status !== 200 ||
+                        !res.headers['content-type']?.toLowerCase().includes('text/html') ||
+                        (res.headers['content-encoding'] && res.headers['content-encoding'] !== 'identity')
+                    ) {
+                        res.destroy();
+                        resolve({ status, location: res.headers.location });
+                        return;
+                    }
+                    const chunks: Buffer[] = [];
+                    let size = 0;
+                    res.on('data', (chunk: Buffer) => {
+                        size += chunk.length;
+                        if (size > maxBytes) {
+                            res.destroy();
+                            resolve({ status });
+                        } else chunks.push(chunk);
+                    });
+                    res.once('end', () => resolve({ status, html: Buffer.concat(chunks).toString('utf8') }));
+                    res.once('error', reject);
+                    res.once('aborted', () => reject(new Error('Incomplete response')));
+                },
+            );
             req.once('error', reject);
             req.end();
         });
     }
 
     let next = 0;
-    await Promise.all(Array.from({ length: Math.min(3, offers.length) }, async () => {
-        while (next < offers.length) {
-            const index = next++;
-            const offer = offers[index];
-            const copy = {
-                ...offer,
-                descriptionText: readFullDescription({ description_text: offer.descriptionText }),
-            };
-            results[index] = copy;
-            // A source-native description needs no second source-page request. Manual imports and restricted origins are never probed here.
-            if (copy.descriptionText) { counts.complete++; continue; }
-            if (['indeed.com', 'linkedin.com', 'glassdoor.com', 'inwork.cz', 'tip-prace.cz', 'hitprace.cz'].includes(offer.source)) { counts.missing++; continue; }
-            try {
-                let url = new URL(offer.url);
-                if (offer.source === 'jobs.cz' && ['www.jobs.cz', 'jobs.cz'].includes(url.hostname) &&
-                    validUrl(url) && /^\/rpd\/\d+$/.test(url.pathname)) url.pathname += '/';
-                const fetched = await readPageFollowingOneRedirect(url, readPage);
-                url = fetched.url;
-                const { page } = fetched;
-                if (fetched.redirected) counts.redirects++;
-                if (fetched.secondRedirect) counts.secondRedirect++;
-                if (!page.status || [401, 403, 429].includes(page.status)) counts.refused++;
-                if (page.html) {
-                    copy.descriptionText = extractPageDescription(page.html, url, offer.title);
-                    if (copy.descriptionText && fetched.redirected) copy.resolvedUrl = url.href;
-                    if (!copy.descriptionText && !fetched.redirected) {
-                        const linked = extractEmployerDetailLink(page.html, url, offer.title);
-                        // This explicit destination consumes the same one-hop budget; no further redirect.
-                        if (linked) {
-                            const detail = await readPage(linked);
-                            if (detail.html) {
-                                copy.descriptionText = extractPageDescription(detail.html, linked, offer.title);
-                                if (copy.descriptionText) copy.resolvedUrl = linked.href;
+    await Promise.all(
+        Array.from({ length: Math.min(3, offers.length) }, async () => {
+            while (next < offers.length) {
+                const index = next++;
+                const offer = offers[index];
+                const copy = {
+                    ...offer,
+                    descriptionText: offer.descriptionText ?? null,
+                    descriptionState: descriptionState(offer),
+                };
+                results[index] = copy;
+                // A source-native description needs no second source-page request. Manual imports and restricted origins are never probed here.
+                if (copy.descriptionState === 'complete') {
+                    counts.complete++;
+                    continue;
+                }
+                if (
+                    [
+                        'indeed.com',
+                        'linkedin.com',
+                        'glassdoor.com',
+                        'inwork.cz',
+                        'tip-prace.cz',
+                        'hitprace.cz',
+                    ].includes(offer.source)
+                ) {
+                    counts[copy.descriptionState === 'partial' ? 'partial' : 'missing']++;
+                    continue;
+                }
+                try {
+                    let url = new URL(offer.url);
+                    if (
+                        offer.source === 'jobs.cz' &&
+                        ['www.jobs.cz', 'jobs.cz'].includes(url.hostname) &&
+                        validUrl(url) &&
+                        /^\/rpd\/\d+$/.test(url.pathname)
+                    )
+                        url.pathname += '/';
+                    const fetched = await readPageFollowingOneRedirect(url, readPage);
+                    url = fetched.url;
+                    const { page } = fetched;
+                    if (fetched.redirected) counts.redirects++;
+                    if (fetched.secondRedirect) counts.secondRedirect++;
+                    if (!page.status || [401, 403, 429].includes(page.status)) counts.refused++;
+                    if (page.html) {
+                        const extracted = extractPageDescription(page.html, url, offer.title);
+                        if (extracted) {
+                            copy.descriptionText = extracted;
+                            copy.descriptionState = 'complete';
+                            if (fetched.redirected) copy.resolvedUrl = url.href;
+                        } else {
+                            const fragment = extractPageDescription(page.html, url, offer.title, true);
+                            if (fragment && fragment.length > (copy.descriptionText?.length ?? 0)) {
+                                copy.descriptionText = fragment;
+                                copy.descriptionState = 'partial';
+                            }
+                        }
+                        if (!extracted && !fetched.redirected) {
+                            const linked = extractEmployerDetailLink(page.html, url, offer.title);
+                            // This explicit destination consumes the same one-hop budget; no further redirect.
+                            if (linked) {
+                                const detail = await readPage(linked);
+                                if (detail.html) {
+                                    const text = extractPageDescription(detail.html, linked, offer.title);
+                                    if (text) {
+                                        copy.descriptionText = text;
+                                        copy.descriptionState = 'complete';
+                                        copy.resolvedUrl = linked.href;
+                                    } else {
+                                        const fragment = extractPageDescription(
+                                            detail.html,
+                                            linked,
+                                            offer.title,
+                                            true,
+                                        );
+                                        if (
+                                            fragment &&
+                                            fragment.length > (copy.descriptionText?.length ?? 0)
+                                        ) {
+                                            copy.descriptionText = fragment;
+                                            copy.descriptionState = 'partial';
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
+                } catch (error) {
+                    const message = error instanceof Error ? error.message : String(error);
+                    log.warning(`NOTION_DESCRIPTION ${offer.source} "${offer.title}": ${message}`);
                 }
-            } catch (error) {
-                const message = error instanceof Error ? error.message : String(error);
-                log.warning(`NOTION_DESCRIPTION ${offer.source} "${offer.title}": ${message}`);
+                counts[descriptionState(copy)]++;
             }
-            if (copy.descriptionText) counts.complete++; else counts.missing++;
-        }
-    }));
+        }),
+    );
     log.info('NOTION_DESCRIPTION ' + JSON.stringify(counts));
     return results;
 }

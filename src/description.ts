@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { JobOffer } from './types.js';
 
 // Notion limits: 2000 characters per rich text item, 100 child blocks per request.
@@ -5,6 +6,66 @@ export const NOTION_TEXT_LIMIT = 2000;
 export const NOTION_CHILD_LIMIT = 100;
 
 export const DESCRIPTION_TOGGLE_LABEL = 'Job Description';
+export const PARTIAL_DESCRIPTION_LABEL = 'Incomplete job description';
+export type DescriptionState = NonNullable<JobOffer['descriptionState']>;
+
+export function readDescription(
+    item: Record<string, unknown>,
+    knownComplete = false,
+): Pick<JobOffer, 'descriptionText' | 'descriptionState'> {
+    const raw = item[PLAIN_TEXT_FIELD];
+    const text =
+        typeof raw === 'string'
+            ? raw.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+            : '';
+    if (!text.trim()) return { descriptionText: null, descriptionState: 'missing' };
+    const partial = TRUNCATION_FLAGS.some((flag) => item[flag] === true) || !isCompleteText(text);
+    const explicitFull = TRUNCATION_FLAGS.some((flag) => item[flag] === false);
+    return {
+        descriptionText: text,
+        descriptionState: !partial && (knownComplete || explicitFull) ? 'complete' : 'partial',
+    };
+}
+
+export function descriptionState(offer: JobOffer): DescriptionState {
+    if (!offer.descriptionText?.trim()) return 'missing';
+    if (
+        offer.descriptionState === 'partial' ||
+        offer.descriptionState === 'missing' ||
+        !isCompleteText(offer.descriptionText)
+    )
+        return 'partial';
+    return 'complete';
+}
+
+/** Hash only canonical paragraph text and link URLs, not provider-generated metadata or raw storage content. */
+export function descriptionFingerprint(blocks: readonly unknown[]): string {
+    const normalized = blocks.map((block) => {
+        const b = block as {
+            type?: string;
+            has_children?: boolean;
+            paragraph?: {
+                rich_text?: {
+                    type?: string;
+                    text?: { content?: string; link?: { url?: string } };
+                    annotations?: Record<string, unknown>;
+                }[];
+            };
+        };
+        if (b?.type !== 'paragraph' || b.has_children || !Array.isArray(b.paragraph?.rich_text))
+            return { invalid: true };
+        return b.paragraph.rich_text.map((t) => [
+            t.type ?? 'text',
+            t.text?.content ?? null,
+            t.text?.link?.url ?? null,
+            ...['bold', 'italic', 'strikethrough', 'underline', 'code'].map(
+                (k) => t.annotations?.[k] === true,
+            ),
+            t.annotations?.color ?? 'default',
+        ]);
+    });
+    return createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
+}
 
 // The plain-text field provided by a source. Formatted HTML is never read.
 const PLAIN_TEXT_FIELD = 'description_text';
@@ -61,25 +122,30 @@ function paragraphBlock(richText: unknown[]) {
 
 /**
  * Builds the collapsed toggle "Job Description" for an offer page body.
- * Returns null when the text is missing or not verified as complete, or when it would not fit
- * in one create request. Then only the normal card is saved and no link is set.
- * The toggle goes into the same create-page request as the card; no extra request is made.
+ * Returns null only when no text was obtained. Partial text is explicitly labelled.
+ * The writer batches this representation when it exceeds one Notion request.
  */
 export function buildDescriptionToggle(offer: JobOffer): Record<string, unknown> | null {
     const text = offer.descriptionText;
-    if (!text || !isCompleteText(text)) return null;
+    const state = descriptionState(offer);
+    if (!text || state === 'missing') return null;
     const pieces = segmentText(text);
-    // Leave room for the original URL block.
-    if (pieces.length + 1 > NOTION_CHILD_LIMIT) return null;
 
     const children: Record<string, unknown>[] = pieces.map((piece) => paragraphBlock([plainRichText(piece)]));
-    children.push(paragraphBlock([plainRichText('Original URL: '), plainRichText(offer.url.slice(0, NOTION_TEXT_LIMIT), offer.url)]));
+    children.push(
+        paragraphBlock([
+            plainRichText('Original URL: '),
+            plainRichText(offer.url.slice(0, NOTION_TEXT_LIMIT), offer.url),
+        ]),
+    );
 
     return {
         object: 'block',
         type: 'toggle',
         toggle: {
-            rich_text: [plainRichText(DESCRIPTION_TOGGLE_LABEL)],
+            rich_text: [
+                plainRichText(state === 'complete' ? DESCRIPTION_TOGGLE_LABEL : PARTIAL_DESCRIPTION_LABEL),
+            ],
             children,
         },
     };

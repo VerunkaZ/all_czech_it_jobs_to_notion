@@ -1,0 +1,4 @@
+dist/
+.checks/
+storage/
+package-lock.json

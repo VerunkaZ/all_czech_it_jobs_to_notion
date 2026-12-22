@@ -23,8 +23,14 @@ export function parsePraceKatalogListing(html: string): JobOffer[] {
         } catch {
             return;
         }
-        if (destination.protocol !== 'https:' || !HOSTS.has(destination.hostname) ||
-            destination.username || destination.password || destination.port) return;
+        if (
+            destination.protocol !== 'https:' ||
+            !HOSTS.has(destination.hostname) ||
+            destination.username ||
+            destination.password ||
+            destination.port
+        )
+            return;
         const code = DETAIL.exec(destination.pathname)?.[1]?.toLowerCase();
         if (!code) return;
         const id = `prace.katalog.cz:${code}`;
@@ -47,9 +53,7 @@ export function parsePraceKatalogListing(html: string): JobOffer[] {
 }
 
 export async function runPraceKatalog(
-    maxItems: number,
     fetchHtml: (url: string) => Promise<string> = fetchText,
 ): Promise<JobOffer[]> {
-    if (!Number.isFinite(maxItems) || maxItems < 1) return [];
-    return parsePraceKatalogListing(await fetchHtml(PRACE_KATALOG_URL)).slice(0, maxItems);
+    return parsePraceKatalogListing(await fetchHtml(PRACE_KATALOG_URL));
 }

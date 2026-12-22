@@ -11,28 +11,37 @@ const PROJECTS_LISTING_URL = 'https://join.titans.eu/cs?text=';
 const BASE = 'https://www.titans.cz';
 const PROJECTS_BASE = 'https://join.titans.eu';
 
-/**
- * Fetches listing pages, then every detail page, and returns the open offers.
- * Filled offers are dropped. `maxItems` caps the detail pages read per run.
- */
-export async function runTitans(maxItems: number, knownUrls: Set<string> = new Set()): Promise<JobOffer[]> {
-    const detailUrls: string[] = [];
-    // Titans lists 8 or more pages of job offers; read up to 8 so later offers are not missed.
-    for (let page = 1; page <= 8 && detailUrls.length < maxItems * 2; page++) {
-        const jobsUrl = page === 1 ? TITANS_LISTING_URL : `${TITANS_LISTING_URL}?onlyOpen=0&type=2&pagenum=${page}`;
-        const projectsUrl = page === 1 ? PROJECTS_LISTING_URL : `https://join.titans.eu/cs?text=&onlyOpen=0&pagenum=${page}&type=1`;
-        for (const url of [...parseTitansListing(await fetchText(jobsUrl)), ...parseProjectsListing(await fetchText(projectsUrl))]) {
-            if (!detailUrls.includes(url)) detailUrls.push(url);
-        }
-    }
-
+/** Reads bounded listing/detail pages and caps only matching unique offers. */
+export async function runTitans(
+    maxItems: number,
+    knownUrls: Set<string> = new Set(),
+    accepts: (offer: JobOffer) => boolean = () => true,
+): Promise<JobOffer[]> {
+    const detailUrls = new Set<string>();
+    const acceptedIds = new Set<string>();
     const offers: JobOffer[] = [];
-    for (const url of detailUrls) {
-        if (offers.length >= maxItems) break;
-        // Skip offers already in Notion before spending a request on their detail page.
-        if (knownUrls.has(url)) continue;
-        const offer = parseTitansDetail(await fetchText(url), url);
-        if (offer) offers.push(offer);
+    const detailBudget = Math.min(500, Math.max(60, maxItems * 2));
+    let detailReads = 0;
+    for (let page = 1; page <= 8 && offers.length < maxItems && detailReads < detailBudget; page++) {
+        const jobsUrl =
+            page === 1 ? TITANS_LISTING_URL : `${TITANS_LISTING_URL}?onlyOpen=0&type=2&pagenum=${page}`;
+        const projectsUrl =
+            page === 1
+                ? PROJECTS_LISTING_URL
+                : `https://join.titans.eu/cs?text=&onlyOpen=0&pagenum=${page}&type=1`;
+        for (const url of [
+            ...parseTitansListing(await fetchText(jobsUrl)),
+            ...parseProjectsListing(await fetchText(projectsUrl)),
+        ]) {
+            if (offers.length >= maxItems || detailReads >= detailBudget) break;
+            if (detailUrls.has(url) || knownUrls.has(url)) continue;
+            detailUrls.add(url);
+            detailReads++;
+            const offer = parseTitansDetail(await fetchText(url), url);
+            if (!offer || !accepts(offer) || acceptedIds.has(offer.id)) continue;
+            offers.push(offer);
+            acceptedIds.add(offer.id);
+        }
     }
     return offers;
 }
@@ -96,7 +105,9 @@ export function parseTitansDetail(html: string, url: string): JobOffer | null {
             const data = JSON.parse($(el).contents().text());
             const top = Array.isArray(data) ? data : [data];
             // The JobPosting sits inside @graph on the live pages, so look one level deeper.
-            const list = top.flatMap((entry: any) => (Array.isArray(entry?.['@graph']) ? entry['@graph'] : [entry]));
+            const list = top.flatMap((entry: any) =>
+                Array.isArray(entry?.['@graph']) ? entry['@graph'] : [entry],
+            );
             posting = list.find((entry: any) => entry?.['@type'] === 'JobPosting') ?? null;
         } catch {
             // Ignore blocks that are not valid JSON.
@@ -104,15 +115,17 @@ export function parseTitansDetail(html: string, url: string): JobOffer | null {
     });
     if (!posting || !posting.title) return null;
 
-    const location = posting.jobLocation?.address?.addressLocality ?? posting.jobLocation?.addressLocality ?? null;
+    const location =
+        posting.jobLocation?.address?.addressLocality ?? posting.jobLocation?.addressLocality ?? null;
     // The displayed "Odměna" range is already monthly. The JSON-LD value is a day rate on Join pages.
     const salary = displayedSalary($) ?? formatSalary(posting.baseSalary);
     const company = posting.hiringOrganization?.name ?? null;
     // Titans offers have a reference code (e.g. 261014DCZ) that is stable across runs.
     const reference = posting.identifier?.value;
-    const id = typeof reference === 'string' && /^\d{6}[A-Z]{3}$/.test(reference)
-        ? `titans.cz:${reference}`
-        : canonicalId(url);
+    const id =
+        typeof reference === 'string' && /^\d{6}[A-Z]{3}$/.test(reference)
+            ? `titans.cz:${reference}`
+            : canonicalId(url);
 
     return {
         id,

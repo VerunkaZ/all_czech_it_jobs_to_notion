@@ -14,5 +14,7 @@ export function canonicalId(value: string): string {
         }
         url.searchParams.sort();
         return url.href;
-    } catch { return value; }
+    } catch {
+        return value;
+    }
 }

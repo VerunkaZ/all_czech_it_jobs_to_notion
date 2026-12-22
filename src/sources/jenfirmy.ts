@@ -23,8 +23,14 @@ export function parseJenFirmyListing(html: string): JobOffer[] {
         } catch {
             return;
         }
-        if (destination.protocol !== 'https:' || !HOSTS.has(destination.hostname) ||
-            destination.username || destination.password || destination.port) return;
+        if (
+            destination.protocol !== 'https:' ||
+            !HOSTS.has(destination.hostname) ||
+            destination.username ||
+            destination.password ||
+            destination.port
+        )
+            return;
         const code = DETAIL.exec(destination.pathname)?.[1]?.toLowerCase();
         if (!code) return;
         const id = `jenprace.cz:${code}`;
@@ -47,9 +53,7 @@ export function parseJenFirmyListing(html: string): JobOffer[] {
 }
 
 export async function runJenFirmy(
-    maxItems: number,
     fetchHtml: (url: string) => Promise<string> = fetchText,
 ): Promise<JobOffer[]> {
-    if (!Number.isFinite(maxItems) || maxItems < 1) return [];
-    return parseJenFirmyListing(await fetchHtml(JEN_FIRMY_URL)).slice(0, maxItems);
+    return parseJenFirmyListing(await fetchHtml(JEN_FIRMY_URL));
 }

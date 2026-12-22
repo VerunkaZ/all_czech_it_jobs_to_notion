@@ -1,7 +1,39 @@
 export interface JobOffer {
     /** Stable key used for deduplication across runs, e.g. "jobs.cz:https://...". */
     id: string;
-    source: 'jobs.cz' | 'profesia.cz' | 'junior.guru' | 'datatalk.cz' | 'titans.cz' | 'join.titans.eu' | 'cocuma.cz' | 'startupjobs.cz' | 'cooljobs.eu' | 'jobsik.cz' | 'jobstack.it' | 'inwork.cz' | 'prace-brigady.cz' | 'jenfirmy.cz' | 'prace.katalog.cz' | 'tip-prace.cz' | 'cz.jooble.org' | 'asociace.ai' | 'jenprace.cz' | 'dobraprace.cz' | 'mpsv.cz' | 'hitprace.cz' | 'indeed.com' | 'getjob.cz' | 'linkedin.com' | 'glassdoor.com' | 'atmoskop.cz' | 'contractors.cz' | 'lever.co' | 'greenhouse.io' | 'itjobs.cz' | 'manpowerit.cz';
+    source:
+        | 'jobs.cz'
+        | 'profesia.cz'
+        | 'junior.guru'
+        | 'datatalk.cz'
+        | 'titans.cz'
+        | 'join.titans.eu'
+        | 'cocuma.cz'
+        | 'startupjobs.cz'
+        | 'cooljobs.eu'
+        | 'jobsik.cz'
+        | 'jobstack.it'
+        | 'inwork.cz'
+        | 'prace-brigady.cz'
+        | 'jenfirmy.cz'
+        | 'prace.katalog.cz'
+        | 'tip-prace.cz'
+        | 'cz.jooble.org'
+        | 'asociace.ai'
+        | 'jenprace.cz'
+        | 'dobraprace.cz'
+        | 'mpsv.cz'
+        | 'hitprace.cz'
+        | 'indeed.com'
+        | 'getjob.cz'
+        | 'linkedin.com'
+        | 'glassdoor.com'
+        | 'atmoskop.cz'
+        | 'contractors.cz'
+        | 'lever.co'
+        | 'greenhouse.io'
+        | 'itjobs.cz'
+        | 'manpowerit.cz';
     title: string;
     company: string | null;
     location: string | null;
@@ -9,8 +41,9 @@ export interface JobOffer {
     url: string;
     query: string;
     scrapedAt: string;
-    /** Full plain text of the posting, only when verified complete. Null otherwise. */
+    /** Text from the posting, never fabricated. Completeness is recorded separately. */
     descriptionText?: string | null;
+    descriptionState?: 'complete' | 'partial' | 'missing';
     /** Verified matching vacancy detail URL, for cross-source identity only. */
     resolvedUrl?: string;
 }
@@ -42,6 +75,8 @@ export interface Input {
     sources?: JobOffer['source'][];
     /** Upper limit of offers collected from each source. */
     maxItemsPerSource?: number;
+    /** Global cap on retained offers and pending recovery attempts. */
+    maxItemsPerRun?: number;
     /** Keyword groups switched on by the user (see filters.ts KEYWORD_GROUPS). */
     groupDataBi?: boolean;
     groupBackendFrontend?: boolean;

@@ -2,7 +2,11 @@ import { load } from 'cheerio';
 import type { JobOffer } from '../types.js';
 
 const BASE = 'https://www.hitprace.cz';
-const CITY_SLUGS = new Map([['praha', 'praha'], ['prague', 'praha'], ['brno', 'brno']]);
+const CITY_SLUGS = new Map([
+    ['praha', 'praha'],
+    ['prague', 'praha'],
+    ['brno', 'brno'],
+]);
 const DEFAULT_CITIES = ['praha', 'brno'] as const;
 const QUERIES = ['data-engineer', 'datovy-analytik'] as const;
 const clean = (s: string) => s.replace(/\s+/gu, ' ').trim();
@@ -11,17 +15,25 @@ const fold = (s: string) => clean(s.normalize('NFD').replace(/\p{M}/gu, '').toLo
 export function hitPraceTargets(cities: string[]): Array<{ url: string; query: string }> {
     const requested = cities.map(fold).filter(Boolean);
     const slugs = requested.length
-        ? [...new Set(requested.flatMap((city) => {
-            const slug = CITY_SLUGS.get(city);
-            return slug ? [slug] : [];
-        }))]
+        ? [
+              ...new Set(
+                  requested.flatMap((city) => {
+                      const slug = CITY_SLUGS.get(city);
+                      return slug ? [slug] : [];
+                  }),
+              ),
+          ]
         : DEFAULT_CITIES;
-    return slugs.flatMap((city) => QUERIES.map((query) => ({ url: `${BASE}/prace/${city}/${query}/`, query })));
+    return slugs.flatMap((city) =>
+        QUERIES.map((query) => ({ url: `${BASE}/prace/${city}/${query}/`, query })),
+    );
 }
 
 export function isHitPraceDataTitle(title: string): boolean {
     const name = fold(title).replace(/[-/]+/g, ' ');
-    return /\b(?:data engineer(?:ing)?|data analytics|data analysis|data analyst|data scientist|bi (?:analyti(?:k|c)[a-z]*|analyst|developer)|power bi|dwh|datov[a-z]* (?:analyti(?:k|c)[a-z]*|inzenyr[a-z]*))\b/.test(name);
+    return /\b(?:data engineer(?:ing)?|data analytics|data analysis|data analyst|data scientist|bi (?:analyti(?:k|c)[a-z]*|analyst|developer)|power bi|dwh|datov[a-z]* (?:analyti(?:k|c)[a-z]*|inzenyr[a-z]*))\b/.test(
+        name,
+    );
 }
 
 export function parseHitPraceListing(html: string, query: string): JobOffer[] {
@@ -41,9 +53,14 @@ export function parseHitPraceListing(html: string, query: string): JobOffer[] {
         } catch {
             return;
         }
-        if (destination.origin !== BASE || destination.username || destination.password
-            || !destination.pathname.startsWith('/prace-detail/')
-            || !destination.pathname.endsWith(`-${rawId}/`)) return;
+        if (
+            destination.origin !== BASE ||
+            destination.username ||
+            destination.password ||
+            !destination.pathname.startsWith('/prace-detail/') ||
+            !destination.pathname.endsWith(`-${rawId}/`)
+        )
+            return;
         destination.search = '';
         destination.hash = '';
 
@@ -77,7 +94,8 @@ export async function runHitPrace(
     const offers = new Map<string, JobOffer>();
     for (const { url, query } of hitPraceTargets(cities)) {
         for (const offer of parseHitPraceListing(await fetchHtml(url), query)) {
-            if (isHitPraceDataTitle(offer.title) && accepts(offer) && !offers.has(offer.id)) offers.set(offer.id, offer);
+            if (isHitPraceDataTitle(offer.title) && accepts(offer) && !offers.has(offer.id))
+                offers.set(offer.id, offer);
         }
     }
     return [...offers.values()].slice(0, maxItems);

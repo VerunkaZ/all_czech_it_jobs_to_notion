@@ -23,8 +23,14 @@ export function parseTipPraceListing(html: string): JobOffer[] {
         } catch {
             return;
         }
-        if (destination.protocol !== 'https:' || !HOSTS.has(destination.hostname) ||
-            destination.username || destination.password || destination.port) return;
+        if (
+            destination.protocol !== 'https:' ||
+            !HOSTS.has(destination.hostname) ||
+            destination.username ||
+            destination.password ||
+            destination.port
+        )
+            return;
         const code = DETAIL.exec(destination.pathname)?.[1]?.toLowerCase();
         if (!code) return;
         const id = `tip-prace.cz:${code}`;
@@ -37,7 +43,14 @@ export function parseTipPraceListing(html: string): JobOffer[] {
             title,
             company: clean(row.find('p.text-blue-700').first().text()) || null,
             location: clean(row.find('span.bg-blue-800').first().text()) || null,
-            salary: clean(row.find('span.bg-tree-poppy-100').first().text().replace(/^\s*💰\s*/u, '')) || null,
+            salary:
+                clean(
+                    row
+                        .find('span.bg-tree-poppy-100')
+                        .first()
+                        .text()
+                        .replace(/^\s*💰\s*/u, ''),
+                ) || null,
             url: destination.href,
             query: 'data analyst',
             scrapedAt,

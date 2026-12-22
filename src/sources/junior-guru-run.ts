@@ -8,7 +8,6 @@ import type { JobOffer } from '../types.js';
  */
 export async function runJuniorGuru(
     queries: string[],
-    maxItems: number,
     fetchPage: (url: string) => Promise<string>,
 ): Promise<JobOffer[]> {
     const html = await fetchPage(JUNIOR_GURU_URL);
@@ -19,7 +18,6 @@ export async function runJuniorGuru(
         const matched = queries.find((q) => offer.title.toLowerCase().includes(q.toLowerCase()));
         if (queries.length > 0 && !matched) continue;
         result.push({ ...offer, query: matched ?? '' });
-        if (result.length >= maxItems) break;
     }
     return result;
 }

@@ -1,0 +1,37 @@
+name: Offline tests
+on: [push, pull_request]
+permissions:
+    contents: read
+jobs:
+    verify:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v4
+              with:
+                  node-version-file: .nvmrc
+            - id: install
+              run: npm ci --no-audit
+            - run: npm run test:tooling
+            - run: npm run build
+            - run: node --import ./contracts/mock-actor.mjs dist/main.js
+            - run: npm test
+            - if: always() && steps.install.outcome == 'success'
+              run: npm run lint
+            - if: always() && steps.install.outcome == 'success'
+              run: npm run format:stage
+            - name: Repository formatting debt
+              if: always() && steps.install.outcome == 'success'
+              continue-on-error: true
+              run: npm run format:check
+            - name: Production audit
+              if: always() && steps.install.outcome == 'success'
+              continue-on-error: true
+              run: npm audit --omit=dev
+            - name: Full audit
+              if: always() && steps.install.outcome == 'success'
+              continue-on-error: true
+              run: npm audit

@@ -22,8 +22,14 @@ export function parseDobraPraceListing(html: string): JobOffer[] {
         } catch {
             return;
         }
-        if (destination.protocol !== 'https:' || !['dobraprace.cz', 'www.dobraprace.cz'].includes(destination.hostname)
-            || destination.username || destination.password || destination.port) return;
+        if (
+            destination.protocol !== 'https:' ||
+            !['dobraprace.cz', 'www.dobraprace.cz'].includes(destination.hostname) ||
+            destination.username ||
+            destination.password ||
+            destination.port
+        )
+            return;
         const code = /^\/(\d+)-[^/]+\.html$/.exec(destination.pathname)?.[1];
         if (!code) return;
         destination.search = '';

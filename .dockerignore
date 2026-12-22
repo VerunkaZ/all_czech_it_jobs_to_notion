@@ -1,0 +1,9 @@
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/
+!src/**
+!.actor/
+.actor/*
+!.actor/input_schema.json
