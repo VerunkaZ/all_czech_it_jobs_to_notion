@@ -20,6 +20,8 @@ The Actor creates one database page per matching new offer. This guide describes
 | Scraped | Date | Capture timestamp |
 | Job Description | URL (optional) | Existing shortcut, left untouched |
 
+The current code writes `Source` as a Select, whereas earlier revisions used rich text. Before deploying this branch to an existing database, change that property to Select and ensure it has an option for every source ID you use. The Actor does not migrate the database schema.
+
 4. Copy the database ID from its URL. Set the secret environment variable `NOTION_TOKEN` in Apify; set `notion_database_id` in the environment or supply the fallback `notionDatabaseId` input. Do not copy the token into code, input JSON, screenshots or chat.
 
 ## Review offers without expanding table rows
@@ -36,6 +38,7 @@ Descriptions use segments of at most 2,000 UTF-16 units. A short description is 
 - A missing token/database ID skips Notion writes. An Indeed export previews by default unless Notion writes are explicitly enabled.
 - New page creation is attempted independently for each matching offer. A rejected page does not prevent later pages from being attempted.
 - A failed or unverified batch produces a review warning. Inspect that page before any manual repair. The Actor does not replay an ambiguous write or save an extra recovery record.
+- A page can be created with metadata but no description. There is no explicit pending marker, and normal runs skip its existing URL; use opt-in backfill to retry a uniquely matched empty page.
 - Existing cards, comments and user-managed statuses are not updated by this path.
 
 The parent dataset receives metadata only. External child Actor storage is separate and is not purged by this integration.

@@ -4,7 +4,7 @@ A TypeScript Apify Actor that collects and normalizes Czech IT and Data job list
 
 ## Sources
 
-The repository input schema defaults to 27 source selections (26 runner groups, because both Titans selections share one runner and budget).
+The repository input schema defaults to 27 source selections (26 runner groups, because both Titans selections share one runner and budget). The default cap is five retained offers per source.
 
 | Collection method | Selections |
 |---|---|
@@ -18,9 +18,9 @@ The [source inventory](sources-list.md) also tracks integrations outside the reg
 
 An unactivated Atmoskop candidate is proposed for explicit selection only; its observed browser markup is supported, but direct Actor-style HTTP retrieval remains unverified before adding it to the default list. See [the proposal checkpoint](PROGRESS.md). Contractors is another review-only candidate for explicit JSON selection; no default activation.
 
-Lever reads published vacancies through the official [Postings API](https://github.com/lever/postings-api). The configurable employer-board list starts with Oddin.gg, Quantlane, Ataccama, Keboola and Integrators services; each board specifies the site slug, company name and global/EU instance. There is no separate location restriction, query keyword or Prague-only input on the API. Existing shared city and title filters apply, and a single source limit covers all five boards. The full description combines the opening/body, structured lists and closing sections; the parent dataset remains metadata-only. The implementation is not yet deployed to Apify.
+Lever reads published vacancies through the official [Postings API](https://github.com/lever/postings-api). The configurable employer-board list starts with Oddin.gg, Quantlane, Ataccama, Keboola and Integrators services; each board specifies the site slug, company name and global/EU instance. There is no separate location restriction, query keyword or Prague-only input on the API. Existing shared city and title filters apply, and a single source limit covers all five boards. The full description combines the opening/body, structured lists and closing sections; the parent dataset remains metadata-only. Deployment of the current repository revision has not been verified.
 
-Greenhouse reads public employer Job Board API descriptions (`content=true`) from Similarweb, Everpure, Second Foundation, Bloomreach and Capco, with an extensible board-token input. Both the public global and EU job link formats are recognized. The same city/title filters and total source cap apply, including jobs with more than one explicit office location. No login, application endpoint or private jobs are used. The repository implementation is not yet deployed to Apify.
+Greenhouse reads public employer Job Board API descriptions (`content=true`) from Similarweb, Everpure, Second Foundation, Bloomreach and Capco, with an extensible board-token input. Both the public global and EU job link formats are recognized. The same city/title filters and total source cap apply, including jobs with more than one explicit office location. No login, application endpoint or private jobs are used. Deployment of the current repository revision has not been verified.
 
 ITjobs uses the operator's [public RSS feed](https://www.itjobs.cz/cz/rss/) for discovery, then the native detail for the complete duties, requirements and benefits; the RSS text alone is incomplete. Manpower IT reads only observed public native listing and detail URLs. Both use the shared filters and one source cap, preserve the source-specific vacancy ID and exclude recruiter contact details. End employers are not guessed when the recruiting agency does not identify them. Browser markup and synthetic pipeline tests were verified; Actor-style public HTTP transport and deployment are not yet verified. Consult the source inventory for scope and reuse conditions.
 
@@ -28,36 +28,36 @@ ITjobs uses the operator's [public RSS feed](https://www.itjobs.cz/cz/rss/) for 
 
 ```mermaid
 flowchart TD
-    A[Source runners] --> B[Normalize, validate and cap unique IDs]
-    B --> C[Shared city filter]
-    C --> D[Seen IDs and existing Notion URLs]
-    D --> E[Title include and exclude filters]
-    E --> F[Parent dataset: metadata]
+    A[Run selected sources sequentially] --> B[Validate and apply shared city/title filters]
+    B --> C[Cross-source identity dedupe]
+    C --> D[Skip seen and existing Notion URLs]
+    D --> E[Apply per-source retained-offer cap]
+    E --> F[Parent dataset: metadata only]
     F --> G{Notion configured and not preview?}
-    G -->|Yes| H[Attempt description enrichment]
-    H --> I[Create Notion page]
-    I --> J[Save successfully written IDs]
+    G -->|Yes| H[Enrich descriptions]
+    H --> I[Create Notion page; append and verify long descriptions]
+    I --> J[Save completed descriptions as seen]
     G -->|No| K[Dataset only]
 ```
 
-Source adapters may apply additional filters before the shared pipeline. Missing fields are left empty. Deduplication uses offer IDs (including canonical URLs where supported), exact URLs already in Notion, and a key-value store of up to 20,000 successfully written IDs. Different URLs for the same vacancy can still produce duplicates; this is not semantic matching by employer and title.
+Source adapters may apply their own filters, request limits, and result limits before the shared pipeline. The parent cap is applied after shared city/title filtering, identity deduplication, and checks for previously seen or existing Notion offers (except unique existing pages explicitly selected for backfill). It limits retained offers, not requests: source calls, query/location searches, pagination, and detail fetches can still make a run slow. Runners and their child-Actor searches are generally sequential. Missing fields are left empty. Deduplication uses offer IDs (including canonical URLs where supported), exact URLs already in Notion, and a key-value store of up to 20,000 IDs. Different URLs for the same vacancy can still produce duplicates; this is not semantic matching by employer and title.
 
 ## Input and defaults
 
 | Field | Purpose |
 |---|---|
-| `sources` | Select sources; the Console schema lists the 26 defaults above. |
+| `sources` | Select sources; the Console schema defaults to the 27 selections above (26 runner groups). |
 | `leverBoards` | JSON array of employer boards (`site`, `company`, `region`: `global` or `eu`); defaults to the five verified public boards. |
 | `greenhouseBoards` | JSON array of employer boards (`token`, `company`); defaults to the five verified public boards. |
 | `searchQueries` | Upstream searches used by relevant adapters. Code defaults: data engineer, data analyst, python, machine learning, bi developer. Supported by the Input type/runtime, but not exposed as a field in the current Console input schema. |
-| `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Title keyword groups; only Data and BI is selected by default in the Console schema. |
+| `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Title keyword groups; Data and BI is the Console default. When the Actor receives no group flags and no custom keywords, it applies the Console role defaults as a fallback. |
 | `customKeywords`, `excludeKeywords` | Additional title include/exclude phrases. A title must match at least one enabled include phrase. |
 | `maxItemsPerSource` | Console range 1–500; default 5. A maximum on retained source offers, not a guarantee of matching or written offers, nor a request-count limit. |
-| `cities` | Default Praha. Empty means no city restriction. Prague and recognized district aliases match; unknown locations and remote-only locations can pass. A known nonmatching city is not accepted solely because home office is mentioned. |
+| `cities` | Console and runtime default Praha. Empty means no city restriction. Prague and recognized district aliases match; unknown locations and remote-only labels pass. Hybrid or multi-city locations must include a selected city; a known nonmatching city is not accepted solely because home office is mentioned. |
 | `notionDatabaseId` | Fallback database ID for Notion. |
 | `indeedExport`, `indeedExportWriteToNotion` | Authorized Czech JSON export, preview by default. A nonempty export runs independently of normal sources. |
 
-Saved run input overrides defaults. If the Actor receives neither role groups nor custom keywords, it uses Data and BI, the Console custom keywords and the default senior exclusion. An explicit exclusion list, including an empty one, takes precedence. The parent applies the per-source cap after city, title and duplicate checks. Upstream searches and detail budgets can still limit the candidates returned.
+Saved run input overrides defaults. If the Actor receives neither role groups nor custom keywords, it uses Data and BI, the Console custom keywords and the default senior exclusion. An explicit exclusion list, including an empty one, takes precedence. The parent applies the per-source cap after city, title, deduplication, seen-ID and existing-Notion checks. Upstream search limits and source-specific candidate budgets can still prevent relevant offers from being discovered.
 
 LinkedIn and Glassdoor issue one child search per query/location pair, in sequence, with the remaining source budget. With no cities, they use Czech Republic. These are not single combined searches; the integrations have not been verified by a live run in this review. Glassdoor is intended only for the internally authorized use described by the operator.
 
@@ -69,7 +69,7 @@ LinkedIn and Glassdoor issue one child search per query/location pair, in sequen
 
 Use [the Notion setup guide](NOTION-PAGE.md) for exact property types and page layout. The parent dataset contains metadata, not description text. When Notion is configured, the Actor attempts to enrich matching new offers with a description, using a recognized source-provided text or a supported public detail page. It can follow at most one HTTP redirect. No browser rendering is implemented. Missing or unverifiable descriptions still allow the normal metadata card to be created; full-text coverage is not guaranteed. Child Actor datasets are independent and may retain their own outputs.
 
-The original URL is kept. Open the Name cell's page to view the description toggle. The optional Job Description URL property is left untouched. Large descriptions are appended in batches and checked by reading the text and original link back from the same toggle. Interrupted writes require manual review. An existing-URL read failure aborts the run; individual source and page-write failures are logged and later work can continue.
+The original URL is kept. Open the Name cell's page to view the description toggle. The optional Job Description URL property is left untouched. The database `Source` property must be a Select with an option matching each source ID. Short descriptions are included in page creation; descriptions exceeding the inline block or payload limit are appended in batches and checked by reading the text and original link back from the same toggle. Interrupted or unverified writes require manual review. A page may be created without a description, but the database has no explicit pending marker; existing-URL deduplication means normal runs will not retry it. Use opt-in `descriptionBackfill` for an existing empty page. An existing-URL read failure aborts the run; individual source and page-write failures are logged and later work can continue.
 
 ## Run locally or on Apify
 
@@ -106,10 +106,10 @@ For an authorized live smoke test, use a small cap (5–10), explicitly select s
 - [Progress and verification](PROGRESS.md): dated checkpoints and unresolved items.
 - [Source inventory](sources-list.md): tracked source catalogue.
 
-The 20 December 2026 Apify build 0.1.92 is a historical checkpoint, not a claim that the latest GitHub revision has been deployed or validated live.
+The 20 December 2026 Apify build 0.1.92 is a historical checkpoint, not a claim that the current GitHub revision has been deployed or validated live. See [PROGRESS.md](PROGRESS.md) for branch-specific verification.
 
 ### Description reliability and backfill
 
-The shared pipeline keeps meaningful URL query parameters and fragments and deduplicates known posting identities and verified redirected detail URLs. It preserves source-native description text and avoids unnecessary second requests when a complete text is already available. Text is stored in the offer page body followed only by the original URL; the main Apify dataset contains metadata, not the description. A missing description remains visible as pending rather than being marked as completed.
+The shared pipeline keeps meaningful URL query parameters and fragments and deduplicates known posting identities and verified redirected detail URLs. It preserves source-native description text and avoids unnecessary second requests when a complete text is already available. Text is stored in the offer page body followed by the original URL; the main Apify dataset contains metadata, not the description. If no description is available, a metadata-only page can still be created; it is not visibly labelled pending, and is not marked seen in the key-value store. The existing page URL nevertheless suppresses it from normal runs, so opt-in backfill is needed to retry an empty page.
 
 `descriptionBackfill` is off by default. When explicitly enabled, it fills only an empty existing Notion page matched by a unique verified URL, verifies the written blocks, and never modifies page properties or existing content. Nonempty pages, legacy generated placeholders and conflicting matches require separate review. These repository changes are locally tested, not a deployed Apify build or proof that every source produces a description.

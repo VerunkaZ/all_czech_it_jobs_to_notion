@@ -1,10 +1,10 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
-## Restart from 9e9f29e — offline verification
+## `refactor-reset` branch — offline verification and docs sync
 
-The Console and runtime default to Praha and five offers. The parent applies its cap after relevance and duplicate checks. Simulated listings cover Prague and non-Prague locations, exclusions and previously seen offers. Source selection is unchanged.
+Compared with `main` at `9e9f29e`, `refactor-reset` at `ee405c9` aligns runtime defaults with the Console (Praha, five offers, role defaults), filters and deduplicates before applying its retained-offer cap, applies the same hybrid city rule across locations, and writes the Notion Source property as a Select. Source selection is unchanged. The cap limits retained offers, not source requests or sequential child-Actor/query/detail work, so it does not guarantee a faster run.
 
-Read-only inspection confirmed Source is a select. The compiled Actor sent a synthetic Brno vacancy through the Lever adapter to a simulated Notion endpoint. A long description and link occupied 129 blocks on one page. Two successful appends, a simulated 429 and four readback pages preserved the text. Tests also cover a lost response and altered text or link. No live collection, database writes or deployment were performed. Other sources still need individual end-to-end verification.
+Read-only inspection confirmed the required Notion Source Select. The compiled Actor sent synthetic Brno offers through the Lever adapter to simulated Notion endpoints. Tests exercise long descriptions, bounded appends, payload byte limits, 429 retry, paginated readback, altered content/link, and ambiguous lost responses. `npm run build` passed; `npm test` passed 124/126 tests, with the same two LinkedIn assertions expecting the older bundled request. `npm run lint` fails because there is no ESLint flat config; `npm run format:check` reports 73 files needing formatting. No live collection, database writes or deployment were performed. Other sources still need individual end-to-end verification. Documentation was reconciled with the branch code; no implementation changes were made as part of this docs update.
 
 ## ITjobs RSS and Manpower IT candidate integration — 22 December 2026
 
@@ -53,29 +53,30 @@ Verification in this proposal: TypeScript compile passed; 6/6 focused tests pass
 
 Profesia.sk and Prace.cz were explicitly retired from the tracked source inventory. Neither was an active adapter, dispatch entry, or default input selection before this cleanup. Profesia.sk had previously been retained for future evaluation; Prace.cz had previously been excluded because of overlap with Jobs.cz. Their current catalogue references and the Prace.cz example in the canonical-ID comment were removed. The Czech Profesia.cz integration, Jobs.cz and all other source selections remain unchanged (22 standard selections). No parser behavior, Actor configuration, or tests were changed; no build or live run was performed.
 
-## Current source review — 22 December 2026
+## Previous main-branch review — 22 December 2026 (superseded)
 
-Reviewed GitHub main revision [`7f61f44`](https://github.com/VerunkaZ/all_czech_it_jobs_to_notion/commit/7f61f446ed36aa580fefd76e71d6ed616abba907). The LinkedIn runner changed from a bundled search to sequential query/location pairs with a remaining result budget and a Czech Republic fallback. The implementation, input schema, pipeline, Notion mapping and project structure have now been reconciled in the documentation.
+This earlier static review was based on main at `9e9f29e`, before the `refactor-reset` changes. Its implementation counts, Notion mapping and test observations below are superseded by the branch snapshot above.
 
-This was a static repository review, not a test execution or an Apify deployment. There are 11 test files with 48 declared test cases; two LinkedIn assertions still expect the earlier bundled call. No GitHub Actions workflow/run is present for the reviewed revision. The full suite and live behavior of this revision are therefore not verified.
+The main snapshot already used sequential LinkedIn query/location searches with a remaining raw-result budget and a Czech Republic fallback. It also wrote the Notion Source property as rich text and did not append oversized descriptions in batches. There is no GitHub Actions workflow; no live source run or Notion write is established by local tests.
 
-### Current implementation versus remaining verification
+### Main snapshot at `9e9f29e`
 
 | Area | Implementation | Remaining verification or limitation |
 |---|---|---|
-| Sources | 22 standard selections; Titans aliases share a runner. Manual authorized Indeed export is separate. | Source-by-source access, availability and coverage depend on the actual run. |
-| Filtering | Shared city/title filters and runner caps; some internal prefiltering. | Missing role settings now use Console defaults. The searchQueries field remains outside the Console schema. |
+| Sources | 27 default selections; Titans aliases share a runner. Manual authorized Indeed export is separate. | Source-by-source access, availability and coverage depend on the actual run. |
+| Filtering | Source adapters and the parent capped raw/unique results before the shared city/title filters. | Irrelevant results could consume capacity before relevant offers were found; upstream query and child-Actor limits also bounded discovery. |
 | Deduplication | IDs, prior successful writes and exact existing Notion URLs. | Different URLs can still duplicate; overlapping runs are not protected atomically. |
-| Descriptions | Shared enrichment, one redirect, metadata-only parent dataset, Notion page toggle. | Not every source/detail returns a verifiable description; child datasets are independent. |
-| Notion | Page creation and optional description URL shortcut. | Latest live target database schema, full descriptions and shortcut readback are unverified. |
-| Maintenance | TypeScript project, Vitest test suite, npm scripts. | Stale test assertions, no lockfile, CI workflow, standalone LICENSE file or lint configuration. |
+| Descriptions | Shared enrichment, one redirect, metadata-only parent dataset, page-body toggle. | Not every source/detail returns verifiable text; metadata-only pages have no explicit pending marker; child datasets are independent. |
+| Notion | Source property written as rich text; descriptions were included in the create-page request when they fit. | No append batching for oversized descriptions; live target schema and real writes were unverified. |
+| Maintenance | TypeScript project, Vitest suite, npm scripts. | No lockfile, CI workflow, standalone LICENSE file or ESLint config; LinkedIn tests are stale. |
 
 ### Next verification milestones
 
-1. Reconcile stale tests and run the complete local suite; record exact revision, commands and results.
-2. Test source-level failures, shared filtering and metadata projection, detail-resolver safeguards, existing-URL pagination and Notion rate limiting independently of live writes.
+1. Reconcile the two stale LinkedIn expectations and establish a clean full-suite result.
+2. Reduce run time by measuring per-source request/child-Actor counts and timings; the result cap alone does not bound this work.
 3. Run a small authorized sample, compare original postings with Notion descriptions, record per-source coverage and inspect both metadata and child-storage behavior.
-4. Enable regular scheduling only after the actual run configuration and output are validated.
+4. Confirm the target database's Source Select options and test long-description writes before deploying the branch.
+5. Enable regular scheduling only after the actual run configuration and output are validated.
 
 ## 21 December 2026 — recorded implementation update
 
