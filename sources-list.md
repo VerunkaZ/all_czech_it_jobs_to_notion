@@ -44,10 +44,12 @@ LinkedIn uses the Store Actor with one title search, a location, and a per-run r
 
 - **atmoskop.cz** — conservative candidate adapter for explicit selection in this proposal; not default; current native browser DOM observed, direct Actor-style HTTP transport unverified.
 
-## No parser or approved live adapter (8)
+## No parser or approved live adapter (9)
 
 - **miton.cz** — careers page is a talent scout; official [Miton AI page](https://www.miton.cz/en/ai/) links to the [curated Miton AI roles on Linktree](https://linktr.ee/mitonai), a manual discovery resource whose robots.txt disallows fallback-agent scraping. Individual roles must be verified before use. No approved automated feed or enabled scraper.
-- **volnamista.cz**, **pracezarohem.cz**, **gigaprace.cz**, **prace.centrum.cz**, **prace.kurzy.cz** — not implemented. Verify a permitted, useful source before reconsidering.
+- **Welcome to the Jungle** — [job listings](https://www.welcometothejungle.com/en/jobs), manual discovery only. Individual Czech vacancies are visible on the global platform. The [Terms of Use, version 27 April 2026](https://www.welcometothejungle.com/en/pages/terms) prohibit automated scraping and copying outside the stated public-search-engine exception. No authorized read feed, enabled crawler or verified parser.
+- **volnamista.cz** — [Czech job listings](https://www.volnamista.cz/), manual discovery only. Public search and detail pages are visible, but [robots.txt](https://www.volnamista.cz/robots.txt) disallows access for the wildcard user agent. [Terms, Article 4.24](https://napoveda.volnamista.cz/smluvni-podminky/smluvni-podminky-platne-od-17-2-2024/) distinguish personal backup copies from other reproduction requiring prior written consent. No authorized read feed, enabled crawler or verified parser.
+- **pracezarohem.cz**, **gigaprace.cz**, **prace.centrum.cz**, **prace.kurzy.cz** — not implemented. Verify a permitted, useful source before reconsidering.
 - **Contractors.cz** — [Czech IT listings](https://www.contractors.cz/cz/nabizene-pozice); no approved feed for this integration verified.
 - **Glassdoor** — requires an authorized route for automated collection and the destination. [Terms](https://www.glassdoor.com/about/terms-2025-11-19/) · [API terms](https://www.glassdoor.com/crs/api/glassdoor-public-api-terms.pdf).
 
