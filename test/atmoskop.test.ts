@@ -38,7 +38,7 @@ test('uses actual shared filter and Notion writer, source capped, body preserves
     expect(result.created).toBe(1);
     expect(requests[0].properties.Source.rich_text[0].text.content).toBe('atmoskop.cz');
     expect(requests[0].children[0].toggle.children[0].paragraph.rich_text[0].text.content).toBe(FULL);
-    expect(requests[1].properties['Job Description'].url).toContain('syntheticpage');
+    expect(requests).toHaveLength(1);
 });
 test('source rejects unrecognized listing and stops on denial', async () => {
     await expect(runAtmoskop(5,()=>true,async()=>'<h1>Unexpected</h1>')).rejects.toThrow('contract');

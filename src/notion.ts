@@ -1,5 +1,6 @@
 import { log } from 'apify';
 import type { JobOffer } from './types.js';
+import { canonicalId } from './canonical.js';
 import { buildDescriptionToggle } from './description.js';
 
 // Notion REST API. Pinned version header is required.
@@ -27,7 +28,7 @@ async function notionRequest(url: string, method: string, token: string, body: u
             'Notion-Version': NOTION_VERSION,
             'Content-Type': 'application/json',
         },
-        body: JSON.stringify(body),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     };
 
     for (let attempt = 1; ; attempt++) {
@@ -89,7 +90,7 @@ export async function pushToNotion(
                 continue;
             }
             written.push(offer);
-            if (description) await attachJobDescriptionLink(token, res, offer);
+
         } catch (error) {
             failed++;
             const message = error instanceof Error ? error.message : String(error);
@@ -100,41 +101,39 @@ export async function pushToNotion(
     return { created: written.length, failed, written };
 }
 
-/**
- * Sets the Job Description property of the page just created to an internal Notion link.
- * Uses the page ID returned by Notion, so no page is created again on retry.
- * Retries once on a server error. A failure leaves the card in place without the link.
- */
-async function attachJobDescriptionLink(token: string, created: Response, offer: JobOffer): Promise<void> {
-    let pageId: string | undefined;
+/** Backfill only an empty existing page, never change its properties or manual content. */
+export async function backfillDescription(offer: JobOffer, pageId: string, token: string): Promise<'written' | 'missing' | 'nonempty' | 'generated-only-review' | 'failed'> {
+    const description = buildDescriptionToggle(offer);
+    if (!description) return 'missing';
+    // Real Notion page IDs are UUIDs; do not allow arbitrary path construction.
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pageId)) return 'failed';
+    const endpoint = `${NOTION_API}/blocks/${pageId}/children`;
     try {
-        pageId = ((await created.json()) as { id?: string }).id;
-    } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        log.warning(`Job Description link not set for "${offer.title}": ${message}`);
-        return;
-    }
-    if (!pageId) {
-        log.warning(`Job Description link not set for "${offer.title}": page ID missing from create response.`);
-        return;
-    }
-    const link = `https://www.notion.so/${pageId.replace(/-/g, '')}`;
-    for (let attempt = 1; attempt <= 2; attempt++) {
-        try {
-            const res = await notionRequest(`${NOTION_API}/pages/${pageId}`, 'PATCH', token, {
-                properties: { 'Job Description': { url: link } },
-            });
-            if (res.ok) return;
-            if (res.status < 500 || attempt === 2) {
-                log.warning(`Job Description link not set for "${offer.title}": HTTP ${res.status}.`);
-                return;
-            }
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            log.warning(`Job Description link not set for "${offer.title}": ${message}`);
-            return;
+        const initial = await notionRequest(endpoint + '?page_size=100', 'GET', token, undefined);
+        if (!initial.ok) return 'failed';
+        const data = await initial.json() as { results?: unknown[]; has_more?: boolean };
+        if (!Array.isArray(data.results)) return 'failed';
+        if (data.results.length || data.has_more) {
+            // Legacy generated-only placeholders must be reviewed separately. Never archive or replace a block here.
+            const old = data.results as any[];
+            const strings = (b: any) => b.paragraph?.rich_text?.map((t:any) => t.text?.content ?? '').join('') ?? '';
+            if (!data.has_more && old.length > 0 && old.every(b => b.type === 'paragraph' &&
+                (strings(b) === 'Original URL: ' + offer.url || /^Captured: \d{4}-\d{2}-\d{2}T[0-9:.]+Z$/.test(strings(b))))) return 'generated-only-review';
+            return 'nonempty';
         }
-    }
+        const response = await notionRequest(endpoint, 'PATCH', token, { children: [description] });
+        if (!response.ok) return 'failed';
+        const appended = await response.json() as { results?: {id?: string; type?: string}[] };
+        const block = appended.results?.[0];
+        if (block?.type !== 'toggle' || !block.id || !/^[0-9a-f-]{36}$/i.test(block.id)) return 'failed';
+        const readback = await notionRequest(`${NOTION_API}/blocks/${block.id}/children?page_size=100`, 'GET', token, undefined);
+        if (!readback.ok) return 'failed';
+        const actual = await readback.json() as { results?: any[]; has_more?: boolean };
+        const expected = (description.toggle as {children: any[]}).children;
+        const text = (b: any) => b.paragraph?.rich_text?.map((t:any) => ({content:t.text?.content, link:t.text?.link?.url ?? null}));
+        if (actual.has_more || !Array.isArray(actual.results) || JSON.stringify(actual.results.map(text)) !== JSON.stringify(expected.map(text))) return 'failed';
+        return 'written';
+    } catch { return 'failed'; }
 }
 
 /**
@@ -142,8 +141,8 @@ async function attachJobDescriptionLink(token: string, created: Response, offer:
  * Used before scraping so offers already in Notion are skipped.
  * Throws on any API error, so the run stops instead of pushing duplicates.
  */
-export async function loadExistingUrls(token: string, databaseId: string): Promise<Set<string>> {
-    const urls = new Set<string>();
+export async function loadExistingPages(token: string, databaseId: string): Promise<Map<string, string[]>> {
+    const urls = new Map<string, string[]>();
     let cursor: string | undefined;
 
     do {
@@ -157,18 +156,26 @@ export async function loadExistingUrls(token: string, databaseId: string): Promi
             throw new Error(`Notion database query failed: ${res.status} ${await res.text()}`);
         }
         const data = (await res.json()) as {
-            results: Array<{ properties?: { URL?: { url?: string | null } } }>;
+            results: Array<{ id?: string; properties?: { URL?: { url?: string | null } } }>;
             has_more: boolean;
             next_cursor: string | null;
         };
         for (const page of data.results) {
             const url = page.properties?.URL?.url;
-            if (url) urls.add(url);
+            if (url && !page.id) throw new Error('Notion query returned an offer URL without its page ID.');
+            if (url && page.id) {
+                const key = canonicalId(url);
+                urls.set(key, [...new Set([...(urls.get(key) ?? []), page.id])]);
+            }
         }
         cursor = data.has_more && data.next_cursor ? data.next_cursor : undefined;
     } while (cursor);
 
     return urls;
+}
+
+export async function loadExistingUrls(token: string, databaseId: string): Promise<Set<string>> {
+    return new Set((await loadExistingPages(token, databaseId)).keys());
 }
 
 function richText(value: string | null) {

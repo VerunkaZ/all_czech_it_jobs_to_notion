@@ -1,4 +1,6 @@
 import { Actor } from 'apify';
+import { canonicalId } from './canonical.js';
+import { isCompleteText } from './description.js';
 import type { JobOffer } from './types.js';
 
 // Persisted between runs in the default key-value store so each scheduled run
@@ -16,10 +18,25 @@ export async function saveSeenIds(ids: Set<string>): Promise<void> {
     await Actor.setValue(STORE_KEY, arr);
 }
 
-export function filterNew(offers: JobOffer[], seen: Set<string>): JobOffer[] {
-    const unique = new Map<string, JobOffer>();
+/** Prefer a complete description for an exact, stable vacancy identity. */
+export function deduplicateOffers(offers: JobOffer[]): JobOffer[] {
+    const groups: JobOffer[] = [];
+    const aliases = new Map<string, number>();
+    const keys = (o: JobOffer) => [canonicalId(o.id), canonicalId(o.url), ...(o.resolvedUrl ? [canonicalId(o.resolvedUrl)] : [])];
+    const full = (o: JobOffer) => !!o.descriptionText && isCompleteText(o.descriptionText);
     for (const offer of offers) {
-        if (!seen.has(offer.id) && !unique.has(offer.id)) unique.set(offer.id, offer);
+        const keysForOffer = keys(offer);
+        const indexes = [...new Set(keysForOffer.map(k => aliases.get(k)).filter((v): v is number => v !== undefined))];
+        // Conflicting links/IDs need human review rather than merging unrelated vacancies.
+        if (indexes.length > 1) { groups.push(offer); continue; }
+        const index = indexes[0] ?? groups.length;
+        if (index === groups.length) groups.push(offer);
+        else if (full(offer) && !full(groups[index])) groups[index] = offer;
+        for (const key of keysForOffer) aliases.set(key, index);
     }
-    return [...unique.values()];
+    return groups;
+}
+
+export function filterNew(offers: JobOffer[], seen: Set<string>): JobOffer[] {
+    return deduplicateOffers(offers).filter(o => !seen.has(o.id) && !seen.has(canonicalId(o.url)) && !(o.resolvedUrl && seen.has(canonicalId(o.resolvedUrl))));
 }

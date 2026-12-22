@@ -1,3 +1,4 @@
+import { extractPageDescription } from '../page-description.js';
 import { load } from 'cheerio';
 import { canonicalId } from '../canonical.js';
 import type { JobOffer } from '../types.js';
@@ -158,8 +159,9 @@ export async function runAsociaceAi(
     for (let i = 0; i < shortlist.length && accepted.length < maxItems; i += 4) {
         const group = await Promise.all(shortlist.slice(i, i + 4).map(async (offer) => {
             try {
-                const metadata = readAssociationJobDetail(await fetchDetail(offer.url), offer.title, offer.url);
-                return { ...offer, company: offer.company ?? metadata.company, location: offer.location ?? metadata.location };
+                const body = await fetchDetail(offer.url);
+                const metadata = readAssociationJobDetail(body, offer.title, offer.url);
+                return { ...offer, company: offer.company ?? metadata.company, location: offer.location ?? metadata.location, descriptionText: extractPageDescription(body, new URL(offer.url), offer.title) };
             } catch { return offer; }
         }));
         accepted.push(...group.filter(accepts));

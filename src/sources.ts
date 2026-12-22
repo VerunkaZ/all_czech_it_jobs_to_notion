@@ -2,7 +2,7 @@ import { Actor, log } from 'apify';
 import type { JobOffer } from './types.js';
 import { canonicalId } from './canonical.js';
 import { readFullDescription } from './description.js';
-import { extractPageDescription } from './page-description.js';
+import { extractPageDescription, extractEmployerDetailLink } from './page-description.js';
 import { readPageFollowingOneRedirect } from './page-redirect.js';
 
 // Store Actors used for each source. Their input and output schemas were
@@ -184,6 +184,7 @@ export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffe
     const validUrl = (u: URL): boolean => u.protocol === 'https:' && !u.port &&
         !u.username && !u.password && u.hostname.includes('.') && !u.hostname.endsWith('.') &&
         !isIP(u.hostname) && !u.hostname.startsWith('[') &&
+        !/(?:^|\.)(?:indeed\.com|linkedin\.com|inwork\.cz|tip-prace\.cz|hitprace\.cz)$/i.test(u.hostname) &&
         !/\.(?:localhost|local|internal|onion|test|invalid)$/.test(u.hostname);
 
     function resolvePublic(host: string) {
@@ -246,6 +247,9 @@ export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffe
                 descriptionText: readFullDescription({ description_text: offer.descriptionText }),
             };
             results[index] = copy;
+            // A source-native description needs no second source-page request. Manual imports and restricted origins are never probed here.
+            if (copy.descriptionText) { counts.complete++; continue; }
+            if (['indeed.com', 'linkedin.com', 'inwork.cz', 'tip-prace.cz', 'hitprace.cz'].includes(offer.source)) { counts.missing++; continue; }
             try {
                 let url = new URL(offer.url);
                 if (offer.source === 'jobs.cz' && ['www.jobs.cz', 'jobs.cz'].includes(url.hostname) &&
@@ -256,7 +260,21 @@ export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffe
                 if (fetched.redirected) counts.redirects++;
                 if (fetched.secondRedirect) counts.secondRedirect++;
                 if (!page.status || [401, 403, 429].includes(page.status)) counts.refused++;
-                if (page.html) copy.descriptionText ??= extractPageDescription(page.html, url, offer.title);
+                if (page.html) {
+                    copy.descriptionText = extractPageDescription(page.html, url, offer.title);
+                    if (copy.descriptionText && fetched.redirected) copy.resolvedUrl = url.href;
+                    if (!copy.descriptionText && !fetched.redirected) {
+                        const linked = extractEmployerDetailLink(page.html, url, offer.title);
+                        // This explicit destination consumes the same one-hop budget; no further redirect.
+                        if (linked) {
+                            const detail = await readPage(linked);
+                            if (detail.html) {
+                                copy.descriptionText = extractPageDescription(detail.html, linked, offer.title);
+                                if (copy.descriptionText) copy.resolvedUrl = linked.href;
+                            }
+                        }
+                    }
+                }
             } catch (error) {
                 const message = error instanceof Error ? error.message : String(error);
                 log.warning(`NOTION_DESCRIPTION ${offer.source} "${offer.title}": ${message}`);

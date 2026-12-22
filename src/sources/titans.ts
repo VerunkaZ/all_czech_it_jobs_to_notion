@@ -1,3 +1,4 @@
+import { extractPageDescription } from '../page-description.js';
 import * as cheerio from 'cheerio';
 import type { JobOffer } from '../types.js';
 import { canonicalId } from '../canonical.js';
@@ -123,6 +124,7 @@ export function parseTitansDetail(html: string, url: string): JobOffer | null {
         url: `${url}`,
         query: String(reference),
         scrapedAt: new Date().toISOString(),
+        descriptionText: extractPageDescription(html, new URL(url), String(posting.title).trim()),
     };
 }
 

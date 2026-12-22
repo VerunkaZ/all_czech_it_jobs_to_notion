@@ -1,3 +1,4 @@
+import { extractPageDescription } from '../page-description.js';
 import * as cheerio from 'cheerio';
 import type { JobOffer } from '../types.js';
 import { canonicalId } from '../canonical.js';
@@ -99,7 +100,11 @@ export async function runCooljobs(maxItems: number): Promise<JobOffer[]> {
   for (let i = 0; i < candidates.length; i += 3) {
     const offers = await Promise.all(candidates.slice(i, i + 3).map(async ({ offer, detail, number }, index) => {
       if (!detail || i + index >= 12) return offer;
-      try { return { ...offer, location: readCooljobsLocation(await getDetail(detail), offer.title, number) }; }
+      try {
+        const body = await getDetail(detail);
+        const descriptionText = extractPageDescription(body, new URL(detail), offer.title);
+        return { ...offer, location: readCooljobsLocation(body, offer.title, number), descriptionText, ...(descriptionText ? { resolvedUrl:detail } : {}) };
+      }
       catch { return offer; }
     }));
     results.push(...offers);

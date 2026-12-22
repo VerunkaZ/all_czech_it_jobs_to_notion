@@ -1,8 +1,8 @@
 import process from 'node:process';
 import { Actor, log } from 'apify';
 
-import { loadSeenIds, saveSeenIds, filterNew } from './dedup.js';
-import { pushToNotion, loadExistingUrls } from './notion.js';
+import { loadSeenIds, saveSeenIds, filterNew, deduplicateOffers } from './dedup.js';
+import { pushToNotion, loadExistingPages, backfillDescription } from './notion.js';
 import { matchesFilters, matchesCity, activeKeywords, KEYWORD_GROUPS } from './filters.js';
 import { runJobsCz, runProfesiaCz, runStartupJobs, runLinkedInJobs } from './sources.js';
 import { runDatatalk } from './sources/datatalk.js';
@@ -26,8 +26,12 @@ import { runAtmoskop } from './sources/atmoskop.js';
 import { runContractors } from './sources/contractors.js';
 import { runLever, DEFAULT_LEVER_BOARDS } from './sources/lever.js';
 import { runGreenhouse, DEFAULT_GREENHOUSE_BOARDS } from './sources/greenhouse.js';
+import { runItjobs } from './sources/itjobs.js';
+import { runManpower } from './sources/manpowerit.js';
 import { runHitPrace } from './sources/hitprace.js';
 import { fetchText } from './sources/fetch.js';
+import { canonicalId } from './canonical.js';
+import { buildDescriptionToggle, readFullDescription } from './description.js';
 import { withDescriptionField } from './offer-fields.js';
 import type { JobOffer, Input } from './types.js';
 
@@ -50,7 +54,8 @@ function parseIndeedExport(rows: readonly unknown[], maxItems: number, accepts: 
         const offer: JobOffer = { id: 'indeed.com:' + jobKey, source: 'indeed.com', title,
             url: 'https://cz.indeed.com/viewjob?jk=' + jobKey,
             company: clean(row.company).slice(0, 200) || null, location: clean(row.location).slice(0, 200) || null,
-            salary: clean(row.salary).slice(0, 200) || null, query: '', scrapedAt };
+            salary: clean(row.salary).slice(0, 200) || null, query: '', scrapedAt,
+            descriptionText: readFullDescription({ description_text: row.description_text, descriptionTruncated: row.descriptionTruncated }) };
         if (!accepts(offer)) continue;
         offers.set(jobKey, offer);
         if (offers.size >= maxItems) break;
@@ -68,7 +73,7 @@ const {
         'jobs.cz', 'profesia.cz', 'getjob.cz', 'junior.guru', 'datatalk.cz', 'titans.cz', 'join.titans.eu',
         'startupjobs.cz', 'linkedin.com', 'jobsik.cz', 'cocuma.cz', 'cooljobs.eu', 'jobstack.it',
         'prace-brigady.cz', 'jenfirmy.cz', 'prace.katalog.cz', 'cz.jooble.org', 'asociace.ai', 'jenprace.cz',
-        'dobraprace.cz', 'mpsv.cz', 'hitprace.cz', 'lever.co', 'greenhouse.io',
+        'dobraprace.cz', 'mpsv.cz', 'hitprace.cz', 'lever.co', 'greenhouse.io', 'itjobs.cz', 'manpowerit.cz',
     ],
     maxItemsPerSource = 30,
     customKeywords = [],
@@ -87,9 +92,12 @@ const keywords = activeKeywords(enabledGroups, customKeywords);
 // Offers already in the Notion database are skipped before scraping.
 // Without a token and database ID, only the key-value store check applies.
 const notionAuthToken = process.env.NOTION_TOKEN;
-const existingNotionUrls = notionAuthToken && notionDatabaseId
-    ? await loadExistingUrls(notionAuthToken, notionDatabaseId)
-    : new Set<string>();
+const existingNotionPages = notionAuthToken && notionDatabaseId
+    ? await loadExistingPages(notionAuthToken, notionDatabaseId)
+    : new Map<string, string[]>();
+const existingNotionUrls = new Set(existingNotionPages.keys());
+const shouldBackfill = input.descriptionBackfill === true;
+const existingIds = (offer: JobOffer) => [...new Set([...(existingNotionPages.get(canonicalId(offer.url)) ?? []), ...(offer.resolvedUrl ? existingNotionPages.get(canonicalId(offer.resolvedUrl)) ?? [] : [])])];
 if (existingNotionUrls.size > 0) {
     log.info(`Notion already holds ${existingNotionUrls.size} offer URLs; these are skipped.`);
 }
@@ -101,7 +109,7 @@ const manualIndeed = Array.isArray(input.indeedExport) && input.indeedExport.len
 const effectiveSources: JobOffer['source'][] = manualIndeed ? ['indeed.com'] : [...new Set<JobOffer['source']>(sources)];
 const indeedPreview = manualIndeed && input.indeedExportWriteToNotion !== true;
 const acceptsLegacyOffer = (offer: JobOffer) =>
-    matchesCity(offer, cities) && matchesFilters(offer, keywords, excludeKeywords) && !existingNotionUrls.has(offer.url);
+    matchesCity(offer, cities) && matchesFilters(offer, keywords, excludeKeywords) && (shouldBackfill || !existingIds(offer).length);
 const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () => Promise<JobOffer[]> }> = [
     { sources: ['indeed.com'], run: async () => parseIndeedExport(input.indeedExport ?? [], sourceLimit, acceptsLegacyOffer) },
     { sources: ['jobs.cz'], run: () => runJobsCz(searchQueries, sourceLimit) },
@@ -109,7 +117,7 @@ const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () 
     { sources: ['getjob.cz'], run: () => runGetJob(searchQueries, sourceLimit, acceptsLegacyOffer) },
     { sources: ['junior.guru'], run: () => runJuniorGuru(searchQueries, sourceLimit, fetchText) },
     { sources: ['datatalk.cz'], run: () => runDatatalk(fetchText, searchQueries, sourceLimit) },
-    { sources: ['titans.cz', 'join.titans.eu'], run: () => runTitans(sourceLimit, existingNotionUrls) },
+    { sources: ['titans.cz', 'join.titans.eu'], run: () => runTitans(sourceLimit, shouldBackfill ? new Set() : existingNotionUrls) },
     { sources: ['startupjobs.cz'], run: () => runStartupJobs(searchQueries, sourceLimit) },
     { sources: ['linkedin.com'], run: () => runLinkedInJobs(searchQueries, sourceLimit, cities) },
     { sources: ['cooljobs.eu'], run: () => runCooljobs(sourceLimit) },
@@ -130,6 +138,8 @@ const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () 
     { sources: ['contractors.cz'], run: () => runContractors(sourceLimit, acceptsLegacyOffer) },
     { sources: ['lever.co'], run: () => runLever(sourceLimit, acceptsLegacyOffer, input.leverBoards ?? DEFAULT_LEVER_BOARDS) },
     { sources: ['greenhouse.io'], run: () => runGreenhouse(sourceLimit, acceptsLegacyOffer, input.greenhouseBoards ?? DEFAULT_GREENHOUSE_BOARDS) },
+    { sources: ['itjobs.cz'], run: () => runItjobs(sourceLimit, acceptsLegacyOffer) },
+    { sources: ['manpowerit.cz'], run: () => runManpower(sourceLimit, acceptsLegacyOffer) },
     { sources: ['hitprace.cz'], run: () => runHitPrace(fetchText, cities, sourceLimit, acceptsLegacyOffer) },
 ];
 const unknownSources = effectiveSources.filter((source) => !jobs.some((job) => job.sources.includes(source)));
@@ -168,7 +178,7 @@ for (const job of jobs) {
         const offers = await job.run();
         if (!Array.isArray(offers)) throw new TypeError('Expected an array of offers');
         const valid = offers.filter(isValidOffer);
-        const unique = [...new Map(valid.map((offer) => [offer.id, offer])).values()];
+        const unique = deduplicateOffers(valid);
         report.returned += offers.length;
         report.valid += valid.length;
         report.duplicates += valid.length - unique.length;
@@ -191,7 +201,7 @@ const collectedInCity = collected.filter((offer) => {
     return passes;
 });
 const seen = await loadSeenIds();
-const fresh = filterNew(collectedInCity, seen).filter((offer) => !existingNotionUrls.has(offer.url));
+const fresh = filterNew(collectedInCity, seen).filter((offer) => !existingIds(offer).length);
 const freshOffers = new Set(fresh);
 for (const offer of collectedInCity) {
     if (!freshOffers.has(offer)) reportFor(offer.source).duplicates++;
@@ -208,18 +218,48 @@ log.info('Collected ' + collected.length + ' offers, ' + fresh.length + ' new, '
 log.info('City filter: ' + (cities.length ? cities.join(', ') : 'none') + '; removed ' + (collected.length - collectedInCity.length) + ' offers outside the chosen cities.');
 
 let writtenToNotion: JobOffer[] = [];
+// Exact known posting URLs only. Opt-in, never create a new page in the backfill branch.
+if (shouldBackfill && notionAuthToken && notionDatabaseId && !indeedPreview) {
+    const candidates = deduplicateOffers(collectedInCity).filter(o => existingIds(o).length === 1 && matchesFilters(o, keywords, excludeKeywords));
+    const enriched = await (await import('./sources.js')).enrichOffersForNotion(candidates);
+    const outcomes: Record<string, number> = {};
+    for (const offer of enriched) {
+        const status = await backfillDescription(offer, existingIds(offer)[0], notionAuthToken);
+        outcomes[status] = (outcomes[status] ?? 0) + 1;
+        if (status === 'written') { seen.add(offer.id); seen.add(canonicalId(offer.url)); }
+    }
+    log.info('NOTION_BACKFILL ' + JSON.stringify(outcomes));
+}
+
 if (matching.length === 0) {
     log.info('NOTION_SYNC skipped_no_matches: no new offers passed the filters.');
 } else {
-    await Actor.pushData(matching.map(({ descriptionText: _descriptionText, ...metadata }) => metadata));
     const token = process.env.NOTION_TOKEN;
+    const enriched = token && notionDatabaseId && !indeedPreview
+        ? await (await import('./sources.js')).enrichOffersForNotion(matching)
+        : matching;
+    const ready = filterNew(enriched, seen).filter(offer => !existingIds(offer).length);
+    if (shouldBackfill && token && notionDatabaseId && !indeedPreview) {
+        for (const offer of deduplicateOffers(enriched).filter(o => existingIds(o).length === 1)) {
+            const result = await backfillDescription(offer, existingIds(offer)[0], token);
+            log.info('NOTION_ALIAS_BACKFILL ' + result);
+        }
+    }
+    const coverage = new Map<string, { complete: number; missing: number }>();
+    for (const offer of ready) {
+        const c = coverage.get(offer.source) ?? { complete: 0, missing: 0 };
+        if (buildDescriptionToggle(offer)) c.complete++; else c.missing++;
+        coverage.set(offer.source, c);
+    }
+    for (const [source, c] of coverage) log.info('DESCRIPTION_COVERAGE ' + source + ': ' + JSON.stringify(c));
+    if (ready.length) await Actor.pushData(ready.map(({ descriptionText: _descriptionText, ...metadata }) => metadata));
     if (indeedPreview) {
         log.info('NOTION_SYNC preview_only: no pages written.');
     } else if (token && notionDatabaseId) {
-        const result = await pushToNotion(await (await import('./sources.js')).enrichOffersForNotion(matching), token, notionDatabaseId);
+        const result = await pushToNotion(ready, token, notionDatabaseId);
         writtenToNotion = result.written;
         const status = result.failed === 0 ? 'written' : result.created === 0 ? 'failed' : 'partial';
-        const summary = 'NOTION_SYNC ' + status + ': ' + result.created + '/' + matching.length + ' written, ' + result.failed + ' failed.';
+        const summary = 'NOTION_SYNC ' + status + ': ' + result.created + '/' + ready.length + ' written, ' + result.failed + ' failed.';
         if (result.failed > 0) log.warning(summary);
         else log.info(summary);
     } else {
@@ -229,7 +269,8 @@ if (matching.length === 0) {
 
 // Mark as seen only the offers written to Notion.
 for (const job of writtenToNotion) {
-    seen.add(job.id);
+    // A card with missing text is pending, not a fully processed posting.
+    if (buildDescriptionToggle(job)) { seen.add(job.id); seen.add(canonicalId(job.url)); if (job.resolvedUrl) seen.add(canonicalId(job.resolvedUrl)); }
     reportFor(job.source).written++;
 }
 for (const [source, report] of quality) {

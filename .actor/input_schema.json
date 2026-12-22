@@ -36,7 +36,9 @@
         "mpsv.cz",
         "hitprace.cz",
         "lever.co",
-        "greenhouse.io"
+        "greenhouse.io",
+        "itjobs.cz",
+        "manpowerit.cz"
       ],
       "prefill": [
         "jobs.cz",
@@ -62,8 +64,17 @@
         "mpsv.cz",
         "hitprace.cz",
         "lever.co",
-        "greenhouse.io"
+        "greenhouse.io",
+        "itjobs.cz",
+        "manpowerit.cz"
       ]
+    },
+    "descriptionBackfill": {
+      "title": "Backfill empty descriptions",
+      "type": "boolean",
+      "description": "Opt in to filling an empty existing Notion page with a verified description, without changing properties or manual content. Existing nonempty pages are skipped.",
+      "default": false,
+      "editor": "checkbox"
     },
     "leverBoards": {
       "title": "Lever employer boards",

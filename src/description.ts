@@ -69,12 +69,11 @@ export function buildDescriptionToggle(offer: JobOffer): Record<string, unknown>
     const text = offer.descriptionText;
     if (!text || !isCompleteText(text)) return null;
     const pieces = segmentText(text);
-    // Leave room for the original URL and capture time blocks.
-    if (pieces.length + 2 > NOTION_CHILD_LIMIT) return null;
+    // Leave room for the original URL block.
+    if (pieces.length + 1 > NOTION_CHILD_LIMIT) return null;
 
     const children: Record<string, unknown>[] = pieces.map((piece) => paragraphBlock([plainRichText(piece)]));
     children.push(paragraphBlock([plainRichText('Original URL: '), plainRichText(offer.url.slice(0, NOTION_TEXT_LIMIT), offer.url)]));
-    children.push(paragraphBlock([plainRichText(`Captured: ${offer.scrapedAt}`)]));
 
     return {
         object: 'block',

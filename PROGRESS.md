@@ -1,5 +1,14 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## ITjobs RSS and Manpower IT candidate integration — 22 December 2026
+
+Two proposed main sources (26 repository defaults after the change); no other default settings altered. ITjobs public RSS, current listing (23 positions), same-ID numeric detail redirect, full three-section native detail and Brno location observed in browser. Manpower IT listing displayed 32 positions and the native query-based detail with full content, alternate work-location wording and application ID observed. Both use stable source IDs, exclude recruiter contact cards, retain the original detail URL and share title/city filtering, accepted cap and Notion writer.
+
+TypeScript check and 7/7 focused synthetic tests passed, including the actual mocked main entrypoint, non-Prague selection, distinct Manpower IDs, original URL and full description passed to Notion only, 403/cross-host redirect refusal, one same-ID redirect for ITjobs, and bounded pagination. Browser layout contract observed; direct standalone terminal HTTP timed out, so no successful live Actor-style HTTP run is claimed. No live Apify, no actual Notion writes and no GitHub commit in this proposal.
+
+The other four requested candidates were assessed: No Fluff Jobs (§2(8)–(9)) and Skilleto (Art.9.1) explicitly restrict systematic/automatic downloading; Expats.cz copyright clause requires express authority for copying job-ad content; CzechCrunch links out to the underlying ads, and the site's terms restrict reuse outside personal purposes (not a blanket scraping prohibition). These four remain source-inventory entries for manual or authorized feed review, without fake integrations. No provider credential or full real posting text is in tests or documentation.
+
+
 ## Greenhouse public Job Board API integration — 22 December 2026
 
 Verified five public board responses via direct JSON GET `content=true`: Similarweb 41 published jobs, Everpure 467, Second Foundation 25, Bloomreach 50 and Capco 660 (1,243 total; 96 identified as Czech-location candidates by primary/office metadata in this snapshot). Second Foundation returns native EU-hosted job URLs. The canonical board is secondfoundation, not the overlapping sfweb. No accounts, application forms or candidate records were accessed. Actual source HTML was parsed successfully for all 726 rows from Similarweb, Second Foundation and Capco in a separate read-only sample: Similarweb Data Analyst (Big Data) 6,226 characters; Data Engineer - Big Data 7,033; Second Foundation Data Engineer 2,976; Capco Databricks Data Engineer in Brno 4,583. The other two boards' direct content fields were also observed, but not replayed through the parser in that sample. Results are point-in-time, not a hosted Actor run. Explicit job-specific alternate offices are retained (unless the posting location states an exclusive restriction), so a role offered in Bratislava and Brno is eligible when Brno is selected; a foreign-only role is not converted into a Czech role.
@@ -103,3 +112,7 @@ The following notes retain the statuses as they were recorded at the time; terms
 - A credential exposure was recorded in the early project history. Rotate any exposed credential and keep replacement tokens in secret environment variables; never reuse an exposed value.
 
 The detailed incident causes, technical fixes, and build history are preserved in [DOCUMENTATION.md](DOCUMENTATION.md). See the [source inventory](sources-list.md) for tracked portals, and [Notion setup](NOTION-PAGE.md) for the current mapping.
+
+## 2026-12-22 – proposed shared description and identity reliability
+
+Read-only source audit at GitHub commit `60ddcf0` identified missing source-native descriptions, early seen/URL suppression, query-ID collisions, and old Notion link/placeholder behavior. The proposed isolated changes preserve MPSV published text, reuse already obtained detail text, deduplicate verified aliases and add opt-in empty-card backfill with mocked readback. Merged with the ITjobs and Manpower IT source changes after review. Local TypeScript check passed; 87 scoped synthetic tests passed across 22 test files, including all new integrations and the existing-card backfill regression. No new regression was observed in the scoped suite. No hosted Apify build/run or live Notion changes. All-source completeness awaits source-specific fixtures and permitted end-to-end verification.

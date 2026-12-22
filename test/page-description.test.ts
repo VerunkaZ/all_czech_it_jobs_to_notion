@@ -60,3 +60,13 @@ describe('extractPageDescription', () => {
         )).toContain('Python experience.');
     });
 });
+
+import { extractEmployerDetailLink } from '../src/page-description.js';
+it('follows only a unique explicit external employer detail link on matching vacancy',()=>{
+ const url=new URL('https://portal.example.org/jobs/42');
+ const html='<h1>Data Engineer</h1><a href="https://employer.example.org/careers/42">Detail nabídky na webu zaměstnavatele</a>';
+ expect(extractEmployerDetailLink(html,url,'Data Engineer')?.href).toBe('https://employer.example.org/careers/42');
+ expect(extractEmployerDetailLink(html,url,'Different title')).toBeNull();
+ expect(extractEmployerDetailLink(html+'<a href="https://other.example.org/job/9">Original job posting</a>',url,'Data Engineer')).toBeNull();
+ expect(extractEmployerDetailLink('<h1>Data Engineer</h1><a href="https://employer.example.org/">Original job posting</a>',url,'Data Engineer')).toBeNull();
+});

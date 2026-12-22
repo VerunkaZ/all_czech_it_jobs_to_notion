@@ -110,3 +110,22 @@ export function extractPageDescription(html: string, url: URL, title: string): s
 
     return null;
 }
+
+/** One explicit external vacancy detail link, in a heading-matched vacancy page.
+ * Do not follow generic career, home, application, or ambiguous links. */
+export function extractEmployerDetailLink(html: string, url: URL, title: string): URL | null {
+    const $ = load(html);
+    if (!$('h1, [itemprop="title"]').toArray().some(e => sameTitle($(e).text(), title))) return null;
+    const links = new Map<string, URL>();
+    $('a[href]').each((_, anchor) => {
+        const a = $(anchor);
+        const label = titleKey(a.text());
+        if (!/^(?:detail (?:nabidky|pozice) na webu zamestnavatele|job details on employer website|view job on company website|original job posting)$/.test(label)) return;
+        try {
+            const target = new URL(a.attr('href')!, url);
+            if (target.protocol !== 'https:' || target.origin === url.origin || target.username || target.password || target.port || target.pathname === '/') return;
+            links.set(target.href, target);
+        } catch { /* malformed link */ }
+    });
+    return links.size === 1 ? [...links.values()][0] : null;
+}

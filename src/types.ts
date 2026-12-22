@@ -1,7 +1,7 @@
 export interface JobOffer {
     /** Stable key used for deduplication across runs, e.g. "jobs.cz:https://...". */
     id: string;
-    source: 'jobs.cz' | 'profesia.cz' | 'junior.guru' | 'datatalk.cz' | 'titans.cz' | 'join.titans.eu' | 'cocuma.cz' | 'startupjobs.cz' | 'cooljobs.eu' | 'jobsik.cz' | 'jobstack.it' | 'inwork.cz' | 'prace-brigady.cz' | 'jenfirmy.cz' | 'prace.katalog.cz' | 'tip-prace.cz' | 'cz.jooble.org' | 'asociace.ai' | 'jenprace.cz' | 'dobraprace.cz' | 'mpsv.cz' | 'hitprace.cz' | 'indeed.com' | 'getjob.cz' | 'linkedin.com' | 'atmoskop.cz' | 'contractors.cz' | 'lever.co' | 'greenhouse.io';
+    source: 'jobs.cz' | 'profesia.cz' | 'junior.guru' | 'datatalk.cz' | 'titans.cz' | 'join.titans.eu' | 'cocuma.cz' | 'startupjobs.cz' | 'cooljobs.eu' | 'jobsik.cz' | 'jobstack.it' | 'inwork.cz' | 'prace-brigady.cz' | 'jenfirmy.cz' | 'prace.katalog.cz' | 'tip-prace.cz' | 'cz.jooble.org' | 'asociace.ai' | 'jenprace.cz' | 'dobraprace.cz' | 'mpsv.cz' | 'hitprace.cz' | 'indeed.com' | 'getjob.cz' | 'linkedin.com' | 'atmoskop.cz' | 'contractors.cz' | 'lever.co' | 'greenhouse.io' | 'itjobs.cz' | 'manpowerit.cz';
     title: string;
     company: string | null;
     location: string | null;
@@ -11,6 +11,8 @@ export interface JobOffer {
     scrapedAt: string;
     /** Full plain text of the posting, only when verified complete. Null otherwise. */
     descriptionText?: string | null;
+    /** Verified matching vacancy detail URL, for cross-source identity only. */
+    resolvedUrl?: string;
 }
 
 export interface LeverBoard {
@@ -25,6 +27,8 @@ export interface GreenhouseBoard {
 }
 
 export interface Input {
+    /** Opt-in append of a complete description to an existing empty exact-match Notion card. */
+    descriptionBackfill?: boolean;
     /** Public employer boards read through the official Greenhouse Job Board API. */
     greenhouseBoards?: GreenhouseBoard[];
     /** Public employer boards read through the official Lever postings API. */

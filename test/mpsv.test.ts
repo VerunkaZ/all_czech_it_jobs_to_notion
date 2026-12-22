@@ -37,6 +37,12 @@ describe('MPSV public vacancy changes', () => {
         expect(JSON.stringify(offer)).not.toContain('not-exported');
     });
 
+    it('retains the entire published vacancy text without collapsing paragraphs', () => {
+        const description = 'Role: data engineering\n\nRequirements: SQL\n' + 'Long detail. '.repeat(450);
+        const [offer] = parseMpsvVacancies([batch(row(101, { upresnujiciInformace: { cs: description } }))], new Map(), now);
+        expect(offer.descriptionText).toBe(description);
+    });
+
     it('honors cancellations, expiry, visibility, and ICT/data scope', () => {
         const older = batch(row(101), row(102), row(103, { expirace: '2026-12-04' }),
             row(104, { zverejnovat: { id: 'ZverejnovatVpm/anosp' } }),

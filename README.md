@@ -4,13 +4,14 @@ A TypeScript Apify Actor that collects and normalizes Czech IT and Data job list
 
 ## Sources
 
-The repository input schema defaults to 24 source selections (23 runner groups, because both Titans selections share one runner and budget).
+The repository input schema defaults to 26 source selections (25 runner groups, because both Titans selections share one runner and budget).
 
 | Collection method | Selections |
 |---|---|
 | Apify Store Actors | Jobs.cz, Profesia.cz, StartupJobs.cz, LinkedIn |
 | Official API / open data | Jooble, MPSV, Lever and Greenhouse (five configured employer boards each) |
-| Direct native listings | GetJob.cz |
+| Public RSS and native detail | ITjobs.cz |
+| Direct native listings | GetJob.cz, Manpower IT |
 | Custom parsers | junior.guru, DataTalk, Titans, join.titans.eu, Jobsik, Cocuma, CoolJobs, Jobstack, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace, Hitprace |
 
 The [source inventory](sources-list.md) also tracks integrations outside the regular defaults. Indeed is a separate, authorized JSON export import, not a crawler. Legacy Inwork and Tip-prace are excluded from the defaults. A listed or implemented source is not proof of access permission, availability or complete retrieval. Confirm permission for the intended collection and storage before running a source.
@@ -20,6 +21,8 @@ An unactivated Atmoskop candidate is proposed for explicit selection only; its o
 Lever reads published vacancies through the official [Postings API](https://github.com/lever/postings-api). The configurable employer-board list starts with Oddin.gg, Quantlane, Ataccama, Keboola and Integrators services; each board specifies the site slug, company name and global/EU instance. There is no separate location restriction, query keyword or Prague-only input on the API. Existing shared city and title filters apply, and a single source limit covers all five boards. The full description combines the opening/body, structured lists and closing sections; the parent dataset remains metadata-only. The implementation is not yet deployed to Apify.
 
 Greenhouse reads public employer Job Board API descriptions (`content=true`) from Similarweb, Everpure, Second Foundation, Bloomreach and Capco, with an extensible board-token input. Both the public global and EU job link formats are recognized. The same city/title filters and total source cap apply, including jobs with more than one explicit office location. No login, application endpoint or private jobs are used. The repository implementation is not yet deployed to Apify.
+
+ITjobs uses the operator's [public RSS feed](https://www.itjobs.cz/cz/rss/) for discovery, then the native detail for the complete duties, requirements and benefits; the RSS text alone is incomplete. Manpower IT reads only observed public native listing and detail URLs. Both use the shared filters and one source cap, preserve the source-specific vacancy ID and exclude recruiter contact details. End employers are not guessed when the recruiting agency does not identify them. Browser markup and synthetic pipeline tests were verified; Actor-style public HTTP transport and deployment are not yet verified. Consult the source inventory for scope and reuse conditions.
 
 ## How it works
 
@@ -43,7 +46,7 @@ Source adapters may apply additional filters before the shared pipeline. Missing
 
 | Field | Purpose |
 |---|---|
-| `sources` | Select sources; the Console schema lists the 24 defaults above. |
+| `sources` | Select sources; the Console schema lists the 26 defaults above. |
 | `leverBoards` | JSON array of employer boards (`site`, `company`, `region`: `global` or `eu`); defaults to the five verified public boards. |
 | `greenhouseBoards` | JSON array of employer boards (`token`, `company`); defaults to the five verified public boards. |
 | `searchQueries` | Upstream searches used by relevant adapters. Code defaults: data engineer, data analyst, python, machine learning, bi developer. Supported by the Input type/runtime, but not exposed as a field in the current Console input schema. |
@@ -104,3 +107,9 @@ For an authorized live smoke test, use a small cap (5–10), explicitly select s
 - [Source inventory](sources-list.md): tracked source catalogue.
 
 The 20 December 2026 Apify build 0.1.92 is a historical checkpoint, not a claim that the latest GitHub revision has been deployed or validated live.
+
+### Description reliability and backfill
+
+The shared pipeline keeps meaningful URL query parameters and fragments and deduplicates known posting identities and verified redirected detail URLs. It preserves source-native description text and avoids unnecessary second requests when a complete text is already available. Text is stored in the offer page body followed only by the original URL; the main Apify dataset contains metadata, not the description. A missing description remains visible as pending rather than being marked as completed.
+
+`descriptionBackfill` is off by default. When explicitly enabled, it fills only an empty existing Notion page matched by a unique verified URL, verifies the written blocks, and never modifies page properties or existing content. Nonempty pages, legacy generated placeholders and conflicting matches require separate review. These repository changes are locally tested, not a deployed Apify build or proof that every source produces a description.
