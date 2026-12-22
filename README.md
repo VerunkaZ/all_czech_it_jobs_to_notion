@@ -4,7 +4,7 @@ A TypeScript Apify Actor that collects and normalizes Czech IT and Data job list
 
 ## Sources
 
-The repository input schema defaults to 27 source selections (26 runner groups, because both Titans selections share one runner and budget).
+The repository input schema defaults to 26 distinct sources. Saved inputs may still use `join.titans.eu` as an alias for `titans.cz`. Both IDs share a single runner and budget.
 
 | Collection method | Selections |
 |---|---|
@@ -46,18 +46,18 @@ Source adapters may apply additional filters before the shared pipeline. Missing
 
 | Field | Purpose |
 |---|---|
-| `sources` | Select sources; the Console schema lists the 26 defaults above. |
+| `sources` | Select source IDs. Lever (`lever.co`) and Greenhouse (`greenhouse.io`) use internal employer lists unless overridden. |
 | `leverBoards` | JSON array of employer boards (`site`, `company`, `region`: `global` or `eu`); defaults to the five verified public boards. |
 | `greenhouseBoards` | JSON array of employer boards (`token`, `company`); defaults to the five verified public boards. |
-| `searchQueries` | Upstream searches used by relevant adapters. Code defaults: data engineer, data analyst, python, machine learning, bi developer. Supported by the Input type/runtime, but not exposed as a field in the current Console input schema. |
+| `searchQueries` | Upstream searches used by relevant adapters. Code defaults: data engineer, data analyst, python, machine learning, bi developer. Edit Search Queries in the Console. This does not replace title filters. |
 | `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Title keyword groups; only Data and BI is selected by default in the Console schema. |
 | `customKeywords`, `excludeKeywords` | Additional title include/exclude phrases. A title must match at least one enabled include phrase. |
-| `maxItemsPerSource` | Console range 1–500; default 30. A maximum on retained source offers, not a guarantee of matching or written offers, nor a request-count limit. |
+| `maxItemsPerSource` | Range 1–500, default 5. A maximum on retained source offers, not a guarantee of matching or written offers, nor a request-count limit. |
 | `cities` | Console default Praha. Empty means no city restriction. Prague and recognized district aliases match; unknown locations and remote-only locations can pass. A known nonmatching city is not accepted solely because home office is mentioned. |
 | `notionDatabaseId` | Fallback database ID for Notion. |
 | `indeedExport`, `indeedExportWriteToNotion` | Authorized Czech JSON export, preview by default. A nonempty export runs independently of normal sources. |
 
-Saved run input overrides defaults. Direct execution with an empty JSON input is different from the Console defaults: no city restriction and no explicitly enabled keyword group, so without custom keywords no title matches. The per-source cap is applied before the shared city and title filters; several adapters also filter internally. The resulting number of offers can therefore be much lower.
+Console and local runs read the same defaults from `.actor/input_schema.json`. Explicit saved values take precedence, including false and empty lists. A build does not rewrite saved task inputs. Review them before a run. See [Apify input defaults and prefill](https://docs.apify.com/actors/development/actor-definition/input-schema/specification/v1). The per-source cap is applied before the shared city and title filters; several adapters also filter internally. The resulting number of offers can therefore be much lower.
 
 LinkedIn and Glassdoor issue one child search per query/location pair, in sequence, with the remaining source budget. With no cities, they use Czech Republic. These are not single combined searches; the integrations have not been verified by a live run in this review. Glassdoor is intended only for the internally authorized use described by the operator.
 

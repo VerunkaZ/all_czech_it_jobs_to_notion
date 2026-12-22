@@ -33,7 +33,8 @@ import { fetchText } from './sources/fetch.js';
 import { canonicalId } from './canonical.js';
 import { buildDescriptionToggle, readFullDescription } from './description.js';
 import { withDescriptionField } from './offer-fields.js';
-import type { JobOffer, Input } from './types.js';
+import type { JobOffer } from './types.js';
+import { resolveInput } from './input.js';
 
 if (!process.env.APIFY_TOKEN && process.env.Apify) {
     process.env.APIFY_TOKEN = process.env.Apify;
@@ -65,48 +66,24 @@ function parseIndeedExport(rows: readonly unknown[], maxItems: number, accepts: 
 
 await Actor.init();
 
-const input = ((await Actor.getInput<Input>()) ?? {}) as Input;
-
+const input = resolveInput((await Actor.getInput()) ?? {});
 const {
-    searchQueries = ['data engineer', 'data analyst', 'python', 'machine learning', 'bi developer'],
-    sources = [
-        'jobs.cz', 'profesia.cz', 'getjob.cz', 'junior.guru', 'datatalk.cz', 'titans.cz', 'join.titans.eu',
-        'startupjobs.cz', 'linkedin.com', 'glassdoor.com', 'jobsik.cz', 'cocuma.cz', 'cooljobs.eu', 'jobstack.it',
-        'prace-brigady.cz', 'jenfirmy.cz', 'prace.katalog.cz', 'cz.jooble.org', 'asociace.ai', 'jenprace.cz',
-        'dobraprace.cz', 'mpsv.cz', 'hitprace.cz', 'lever.co', 'greenhouse.io', 'itjobs.cz', 'manpowerit.cz',
-    ],
-    maxItemsPerSource = 30,
-    customKeywords = [],
-    excludeKeywords = [],
-    notionDatabaseId: notionDatabaseIdInput,
-    cities = [],
-} = input as Input;
+    searchQueries, sources, maxItemsPerSource: sourceLimit, customKeywords,
+    excludeKeywords, notionDatabaseId: notionDatabaseIdInput, cities,
+} = input;
 
 // The database ID is read from the environment variable notion_database_id, falling back to the input.
 const notionDatabaseId = process.env.notion_database_id ?? notionDatabaseIdInput;
 
 // Keywords come from the enabled groups plus the user's custom words.
-const enabledGroups = Object.keys(KEYWORD_GROUPS).filter((g) => input[g as keyof Input] === true);
+const enabledGroups = Object.keys(KEYWORD_GROUPS).filter((g) => input[g as keyof typeof input] === true);
 const keywords = activeKeywords(enabledGroups, customKeywords);
 
 // Offers already in the Notion database are skipped before scraping.
 // Without a token and database ID, only the key-value store check applies.
 const notionAuthToken = process.env.NOTION_TOKEN;
-const existingNotionPages = notionAuthToken && notionDatabaseId
-    ? await loadExistingPages(notionAuthToken, notionDatabaseId)
-    : new Map<string, string[]>();
-const existingNotionUrls = new Set(existingNotionPages.keys());
-const shouldBackfill = input.descriptionBackfill === true;
-const existingIds = (offer: JobOffer) => [...new Set([...(existingNotionPages.get(canonicalId(offer.url)) ?? []), ...(offer.resolvedUrl ? existingNotionPages.get(canonicalId(offer.resolvedUrl)) ?? [] : [])])];
-if (existingNotionUrls.size > 0) {
-    log.info(`Notion already holds ${existingNotionUrls.size} offer URLs; these are skipped.`);
-}
-
-// Enforce a single result budget per parser, not per search term.
-const sourceLimit = Number.isSafeInteger(maxItemsPerSource) && maxItemsPerSource > 0 ? maxItemsPerSource : 30;
 const collected: JobOffer[] = [];
 const manualIndeed = Array.isArray(input.indeedExport) && input.indeedExport.length > 0;
-const effectiveSources: JobOffer['source'][] = manualIndeed ? ['indeed.com'] : [...new Set<JobOffer['source']>(sources)];
 const indeedPreview = manualIndeed && input.indeedExportWriteToNotion !== true;
 const acceptsLegacyOffer = (offer: JobOffer) =>
     matchesCity(offer, cities) && matchesFilters(offer, keywords, excludeKeywords) && (shouldBackfill || !existingIds(offer).length);
@@ -143,8 +120,26 @@ const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () 
     { sources: ['manpowerit.cz'], run: () => runManpower(sourceLimit, acceptsLegacyOffer) },
     { sources: ['hitprace.cz'], run: () => runHitPrace(fetchText, cities, sourceLimit, acceptsLegacyOffer) },
 ];
-const unknownSources = effectiveSources.filter((source) => !jobs.some((job) => job.sources.includes(source)));
-if (unknownSources.length) throw new Error('Unwired sources: ' + unknownSources.join(', '));
+// The first ID in each runner is canonical. Old saved aliases still select the same runner.
+const selected = new Set<JobOffer['source']>();
+for (const id of sources) {
+    const runner = jobs.find((job) => job.sources.includes(id));
+    if (!runner) throw new Error('Invalid input: sources');
+    selected.add(runner.sources[0]);
+}
+const effectiveSources: JobOffer['source'][] = manualIndeed ? ['indeed.com'] : [...selected];
+
+const existingNotionPages = notionAuthToken && notionDatabaseId
+    ? await loadExistingPages(notionAuthToken, notionDatabaseId)
+    : new Map<string, string[]>();
+const existingNotionUrls = new Set(existingNotionPages.keys());
+const shouldBackfill = input.descriptionBackfill === true;
+const existingIds = (offer: JobOffer) => [...new Set([...(existingNotionPages.get(canonicalId(offer.url)) ?? []), ...(offer.resolvedUrl ? existingNotionPages.get(canonicalId(offer.resolvedUrl)) ?? [] : [])])];
+if (existingNotionUrls.size > 0) {
+    log.info(`Notion already holds ${existingNotionUrls.size} offer URLs; these are skipped.`);
+}
+
+
 type SourceQuality = {
     returned: number; valid: number; duplicates: number; kept: number;
     outsideCity: number; filteredOut: number; matched: number; written: number;
