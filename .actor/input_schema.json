@@ -7,7 +7,7 @@
     "sources": {
       "title": "Job boards",
       "type": "array",
-      "description": "Job boards used in a standard collection run. Authorized Indeed imports run separately.",
+      "description": "Job boards used in a standard collection run.",
       "editor": "json",
       "items": {
         "type": "string"
@@ -68,7 +68,8 @@
         "lever.co",
         "greenhouse.io",
         "itjobs.cz",
-        "manpowerit.cz"
+        "manpowerit.cz",
+        "lever.io"
       ]
     },
     "descriptionBackfill": {
@@ -77,34 +78,6 @@
       "description": "Opt in to filling an empty existing Notion page with a verified description, without changing properties or manual content. Existing nonempty pages are skipped.",
       "default": false,
       "editor": "checkbox"
-    },
-    "leverBoards": {
-      "title": "Lever employer boards",
-      "type": "array",
-      "description": "Public Lever employer boards. Each row has site, company and region (global or eu). Shared Cities and keyword filters apply to all jobs from the selected boards.",
-      "editor": "json",
-      "items": {"type": "object"},
-      "default": [
-        {"site": "oddin", "company": "Oddin.gg", "region": "global"},
-        {"site": "quantlane", "company": "Quantlane", "region": "global"},
-        {"site": "ataccama", "company": "Ataccama", "region": "global"},
-        {"site": "keboola", "company": "Keboola", "region": "global"},
-        {"site": "integrators.cz", "company": "Integrators services a.s.", "region": "global"}
-      ]
-    },
-    "greenhouseBoards": {
-      "title": "Greenhouse employer boards",
-      "type": "array",
-      "description": "Public Greenhouse employer boards. Each row has token and company. Shared Cities and keyword filters apply to all jobs from the selected boards.",
-      "editor": "json",
-      "items": {"type": "object"},
-      "default": [
-        {"token": "similarweb", "company": "Similarweb"},
-        {"token": "purestorage", "company": "Everpure"},
-        {"token": "secondfoundation", "company": "Second Foundation Tech a.s."},
-        {"token": "bloomreach", "company": "Bloomreach"},
-        {"token": "capco", "company": "Capco"}
-      ]
     },
     "groupDataBi": {
       "title": "Group: Data and BI",
@@ -121,7 +94,7 @@
     "groupQaTesting": {
       "title": "Group: QA and testing",
       "type": "boolean",
-      "description": "QA engineer, test automation, tester.",
+      "description": "QA engineer, test automation, tester, test analytik.",
       "default": false
     },
     "groupDevopsCloud": {
@@ -159,14 +132,14 @@
       "type": "array",
       "description": "Extra words to match in the job title. An offer passes if it matches any enabled group or any of these words.",
       "editor": "stringList",
-      "default": []
+      "default": ["AI engineer", "AI data", "AI developer", "Agentic"]
     },
     "excludeKeywords": {
       "title": "Exclude keywords",
       "type": "array",
       "description": "Your own words to drop offers by, e.g. 'senior' or 'praktikum'. Matched against the job title.",
       "editor": "stringList",
-      "default": []
+      "default": ["senior"]
     },
     "cities": {
       "title": "Cities",
@@ -179,7 +152,7 @@
       "title": "Max items per source",
       "type": "integer",
       "description": "Upper limit of offers taken from each job board. Use a small number for test runs.",
-      "default": 30,
+      "default": 5,
       "minimum": 1,
       "maximum": 500
     },
@@ -189,19 +162,6 @@
       "description": "The 32-character ID from the database URL. The integration must be connected to this database.",
       "editor": "textfield"
     },
-    "indeedExport": {
-      "title": "Indeed: authorized JSON export (optional)",
-      "type": "array",
-      "description": "Paste your authorized Czech export in the normalized format: countryCode, title, url; optional company, location, salary. A nonempty export runs by itself, without fetching from Indeed or other job boards.",
-      "editor": "json",
-      "default": []
-    },
-    "indeedExportWriteToNotion": {
-      "title": "Indeed export: write to Notion",
-      "type": "boolean",
-      "description": "Off: preview the filtered export in the run dataset only. On: write the accepted, new records to Notion. Use only if your export grants permission for this use.",
-      "default": false
-    }
-  },
+    
   "required": []
 }
