@@ -41,6 +41,7 @@ LinkedIn uses the Store Actor with one title search, a location, and a per-run r
 - **inwork.cz**: src/sources/inwork.ts exists; live source disabled after access refused.
 - **tip-prace.cz**: src/sources/tip-prace.ts exists; live source disabled after HTTP 403. No bypass or public feed verified.
 
+- **contractors.cz** — proposed conservative native detail adapter for explicit JSON selection; not default. Public [listings](https://www.contractors.cz/cz/nabizene-pozice), [robots.txt](https://www.contractors.cz/robots.txt) and [service terms](https://www.contractors.cz/cz/obchodni-podminky) checked. No separate permission to reuse content verified.
 - **atmoskop.cz** — conservative candidate adapter for explicit selection; not default; current native browser DOM observed, direct Actor-style HTTP transport unverified.
 
 ## Restricted sources — automated collection not permitted by default
@@ -55,6 +56,8 @@ The following sources have an explicit operator restriction relevant to automate
 - **Miton AI Linktree** — the [Linktree Terms, effective 5 July 2026](https://linktr.ee/s/terms), restrict automated collection from profiles and the platform; [robots.txt](https://linktr.ee/robots.txt) also disallows the fallback agent. The [Miton AI page](https://www.miton.cz/en/ai/) links to [curated Miton AI roles](https://linktr.ee/mitonai) for manual discovery. Individual roles must be verified before use. This restriction applies to Linktree, not a blanket claim about Miton or linked employer websites.
 
 - **HitPrace.cz** — the [Terms, sections 9.3–9.4 (effective 20 December 2026)](https://www.hitprace.cz/obchodni-podminky/) restrict bulk downloading, copying and redistribution including automated collection without prior consent; ordinary search engines and purpose-published interfaces are exceptions. The configured adapter remains in the inventory; a separate authorization was not verified.
+
+- **GigaPráce.cz** — [visitor terms, section 3](https://www.gigaprace.cz/obchodni-podminky) restrict bulk collection or copying of content without permission, subject to statutory rights. Public robots policy alone does not grant data reuse. No approved feed or enabled parser.
 
 ### Scope-specific restrictions
 
@@ -75,8 +78,7 @@ For all other sources listed here, this review did not establish a general permi
 
 ## Other sources without a verified live adapter
 
-- **pracezarohem.cz**, **gigaprace.cz**, **prace.centrum.cz**, **prace.kurzy.cz** — not implemented. Verify a permitted, useful source before reconsidering.
-- **Contractors.cz** — [Czech IT listings](https://www.contractors.cz/cz/nabizene-pozice); no approved feed for this integration verified.
+- **pracezarohem.cz**, **prace.centrum.cz** — not implemented. Verify a permitted, useful source before reconsidering.
 
 ## Tracked for future evaluation
 

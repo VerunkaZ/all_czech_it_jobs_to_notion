@@ -33,6 +33,8 @@ A nonempty authorized Indeed export activates a distinct manual import path (no 
 
 Atmoskop native links can be collected from the public job overview and bounded pagination. The proposed adapter accepts the observed native detail markup or an unambiguous JobPosting record and requires eligible description, title, employer and location, then uses shared filters and the existing Notion writer. No external careers or Jobs.cz links are imported in this candidate; no internal GraphQL, proxy or login is used. Synthetic tests validate the pipeline; the browser DOM contract was observed, but direct Actor-style HTTP transport has not been validated, so do not activate by default. Miton is not implemented: its career page is a talent scout and the curated AI links lead to a third-party service whose fallback robots policy disallows scraping.
 
+Contractors publishes a six-card page with explicit next-page links. The candidate recognizes the source-specific active status, title, location, and the full detail article, omitting the application form. The anonymous end client is not guessed: the company field identifies Contractors as recruitment agency. Shared filters and deduplication apply; maximum five listing pages and 40 detail requests. Only observed public listing and detail paths are allowed, and redirects, refusals and unrecognized listing pages stop the source. It is not in the default or Console input schema. No live hosted run or permission to reuse content has been established.
+
 ### Shared pipeline
 
 1. Read existing exact URL properties from Notion (if credentials/configuration exist). A failed database read stops the run instead of proceeding without this duplicate check.
