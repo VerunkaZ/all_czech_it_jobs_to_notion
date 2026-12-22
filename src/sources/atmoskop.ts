@@ -1,6 +1,6 @@
 import { load } from 'cheerio';
 import { canonicalId } from '../canonical.js';
-import { readFullDescription } from '../description.js';
+import { readDescription } from '../description.js';
 import { extractPageDescription } from '../page-description.js';
 import type { JobOffer } from '../types.js';
 
@@ -131,15 +131,17 @@ function parseNativeDetail(html: string, url: string, title: string): JobOffer |
     content.find('br').replaceWith('\n');
     content.find('li').prepend('• ');
     content.find('div,p,h2,h3,h4,li,ul,ol').append('\n');
-    const descriptionText = readFullDescription({
-        description_text: content
-            .text()
-            .replace(/\r\n?/g, '\n')
-            .replace(/[\t ]*\n[\t ]*/g, '\n')
-            .replace(/\n{3,}/g, '\n\n')
-            .trim(),
-    });
-    if (!descriptionText) return null;
+    const description = readDescription(
+        {
+            description_text: content
+                .text()
+                .replace(/\r\n?/g, '\n')
+                .replace(/[\t ]*\n[\t ]*/g, '\n')
+                .replace(/\n{3,}/g, '\n\n')
+                .trim(),
+        },
+        true,
+    );
     const salary = meta.get('Mzda') ?? meta.get('Plat') ?? null;
     return {
         id: canonicalId(url),
@@ -151,7 +153,7 @@ function parseNativeDetail(html: string, url: string, title: string): JobOffer |
         url,
         query: '',
         scrapedAt: new Date().toISOString(),
-        descriptionText,
+        ...description,
     };
 }
 
@@ -180,8 +182,13 @@ export function parseAtmoskopDetail(html: string, url: string): JobOffer | null 
         : job.jobLocationType === 'TELECOMMUTE'
           ? 'Remote'
           : null;
-    const descriptionText = extractPageDescription(html, new URL(url), title);
-    if (!company || !location || !descriptionText) return null;
+    const complete = extractPageDescription(html, new URL(url), title);
+    const candidateText = complete ?? extractPageDescription(html, new URL(url), title, true);
+    if (!company || !location) return null;
+    const description = readDescription(
+        { description_text: candidateText, descriptionTruncated: !complete },
+        true,
+    );
     return {
         id: canonicalId(url),
         source: 'atmoskop.cz',
@@ -192,7 +199,7 @@ export function parseAtmoskopDetail(html: string, url: string): JobOffer | null 
         url,
         query: '',
         scrapedAt: new Date().toISOString(),
-        descriptionText,
+        ...description,
     };
 }
 

@@ -1,8 +1,10 @@
+import { mockNotionReadback } from './fixtures/notion-readback.js';
 import { expect, test, vi } from 'vitest';
 const state = vi.hoisted(() => ({ dataset: [] as any[], requests: [] as any[], seen: [] as string[] }));
 vi.mock('apify', () => ({
     Actor: {
         init: vi.fn(),
+        openKeyValueStore: vi.fn(async () => ({ getValue: async () => [], setValue: async () => undefined })),
         exit: vi.fn(),
         getInput: vi.fn(async () => ({
             sources: ['greenhouse.io'],
@@ -44,6 +46,7 @@ const row = (n: number, title: string, city: string, office?: string) => ({
 });
 const FULL = 'Complete introduction.\nRequirements\n• SQL and Python\n\nClosing details.';
 test('actual Actor entry point: multi-location Brno accepted, foreign-only and Prague-only dropped, full text in Notion only', async () => {
+    const notion = mockNotionReadback(state.requests);
     vi.stubEnv('NOTION_TOKEN', 'fixture-token');
     vi.stubEnv('notion_database_id', 'fixture-db');
     vi.stubGlobal(
@@ -62,15 +65,7 @@ test('actual Actor entry point: multi-location Brno accepted, foreign-only and P
                     headers: { 'content-type': 'application/json' },
                 });
             }
-            if (u.startsWith('https://api.notion.com/v1/')) {
-                const body = JSON.parse(init.body);
-                state.requests.push({ u, body });
-                return new Response(
-                    JSON.stringify(
-                        u.endsWith('/query') ? { results: [], has_more: false } : { id: 'fixture-page' },
-                    ),
-                );
-            }
+            if (u.startsWith('https://api.notion.com/v1/')) return notion(u,init);
             throw Error('unexpected network URL');
         }),
     );

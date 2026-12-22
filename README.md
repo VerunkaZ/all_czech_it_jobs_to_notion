@@ -35,8 +35,10 @@ flowchart TD
     E --> G{Notion configured and not preview?}
     G -->|Yes| H[Attempt description enrichment and recheck identity]
     H --> F[Parent dataset: metadata]
-    F --> I[Create Notion page]
-    I --> J[Persist fully described successful IDs]
+    F --> I[Create or recover Notion page with available text]
+    I --> J[Read back description and persist complete IDs]
+    I --> P[Keep incomplete or missing offers pending]
+    P --> H
     G -->|No| K[Dataset only]
 ```
 
@@ -67,9 +69,9 @@ LinkedIn and Glassdoor issue one child search per query/location pair, in sequen
 - Jooble uses `JOOBLE_API_KEY`; Apify uses `APIFY_TOKEN` (legacy `Apify` is accepted when the standard variable is unset).
 - Never store tokens in source, input JSON or documentation.
 
-Use [the Notion setup guide](NOTION-PAGE.md) for exact property types and page layout. The parent dataset contains metadata, not description text. When Notion is configured, the Actor attempts to enrich matching new offers with a description, using a recognized source-provided text or a supported public detail page. It can follow at most one HTTP redirect. No browser rendering is implemented. Missing or unverifiable descriptions still allow the normal metadata card to be created; full-text coverage is not guaranteed. Child Actor datasets are independent and may retain their own outputs.
+Use [the Notion setup guide](NOTION-PAGE.md) for exact property types and page layout. The parent dataset contains metadata, not description text. When Notion is configured, the Actor attempts to enrich matching new offers with a description, using a recognized source-provided text or a supported public detail page. It can follow at most one HTTP redirect. No browser rendering is implemented. A genuine excerpt creates a clearly labelled incomplete description; an offer with no text is deferred and retried. Full-text coverage is not guaranteed. Child Actor datasets are independent and may retain their own outputs.
 
-The original URL is kept. Open the Name cell's page to view the description toggle. The optional Job Description URL shortcut points to the same Notion page. An existing-URL read failure aborts the run; individual source and page-write failures are logged and later work can continue.
+The original URL is kept. Open the Name cell's page to view the description toggle. An existing-URL read failure aborts the run; individual source and page-write failures are logged and later work can continue.
 
 ## Run locally or on Apify
 
@@ -95,7 +97,7 @@ For an authorized live smoke test, use a small cap (5–10), explicitly select s
 | `src/types.ts`, `src/offer-fields.ts` | Input/offer contracts and normalized fields |
 | `src/canonical.ts`, `src/dedup.ts`, `src/filters.ts` | Identity, seen IDs, city and title filters |
 | `src/description.ts`, `src/page-description.ts`, `src/page-redirect.ts` | Description eligibility, extraction and controlled redirect handling |
-| `src/notion.ts` | Database URL read, page create and optional description shortcut |
+| `src/notion.ts` | Database URL read, page creation, batched description write and verification |
 | `.actor/`, `Dockerfile`, `package.json`, `tsconfig.json` | Runtime and input configuration |
 | `test/` | Parser, description, offer-field and integration-payload tests |
 
@@ -110,6 +112,6 @@ The 20 December 2026 Apify build 0.1.92 is a historical checkpoint, not a claim 
 
 ### Description reliability and backfill
 
-The shared pipeline keeps meaningful URL query parameters and fragments and deduplicates known posting identities and verified redirected detail URLs. It preserves source-native description text and avoids unnecessary second requests when a complete text is already available. Text is stored in the offer page body followed only by the original URL; the main Apify dataset contains metadata, not the description. A missing description remains visible as pending rather than being marked as completed.
+The shared pipeline keeps meaningful URL query parameters and fragments and deduplicates known posting identities and verified redirected detail URLs. It preserves source-native description text and avoids unnecessary second requests when a complete text is already available. Text is stored in the offer page body followed only by the original URL; the main Apify dataset contains metadata, not the description. An incomplete description remains visible in Notion, with its identity queued for another attempt. An offer with no text remains in the metadata-only retry queue without creating an empty page.
 
-`descriptionBackfill` is off by default. When explicitly enabled, it fills only an empty existing Notion page matched by a unique verified URL, verifies the written blocks, and never modifies page properties or existing content. Nonempty pages, legacy generated placeholders and conflicting matches require separate review. These repository changes are locally tested, not a deployed Apify build or proof that every source produces a description.
+`descriptionBackfill` is off by default. When explicitly enabled, it fills only an empty existing Notion page matched by a unique verified URL, verifies the written blocks, and never modifies page properties or existing content. New pending entries are retried automatically on later runs, even without rediscovery, subject to current filters and a bounded per-source retry limit. A verified, unchanged generated partial description is replaced only after the complete body has been written and read back. Manually edited, ambiguous or legacy nonempty cards require separate review. These repository changes are locally tested, not a deployed Apify build or proof that every source produces a description.

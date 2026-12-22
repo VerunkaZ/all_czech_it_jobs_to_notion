@@ -9,8 +9,9 @@ export interface JobOffer {
     url: string;
     query: string;
     scrapedAt: string;
-    /** Full plain text of the posting, only when verified complete. Null otherwise. */
+    /** Text from the posting, never fabricated. Completeness is recorded separately. */
     descriptionText?: string | null;
+    descriptionState?: "complete" | "partial" | "missing";
     /** Verified matching vacancy detail URL, for cross-source identity only. */
     resolvedUrl?: string;
 }

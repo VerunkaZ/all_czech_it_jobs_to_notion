@@ -6,6 +6,7 @@ const block = '2a3b4c5d-0000-4000-8000-000000000002';
 vi.mock('apify', () => ({
     Actor: {
         init: vi.fn(),
+        openKeyValueStore: vi.fn(async () => ({ getValue: async () => [], setValue: async () => undefined })),
         exit: vi.fn(),
         getInput: vi.fn(async () => ({
             sources: ['lever.co'],

@@ -1,8 +1,10 @@
+import { mockNotionReadback } from './fixtures/notion-readback.js';
 import { expect, test, vi } from 'vitest';
 const state = vi.hoisted(() => ({ dataset: [] as any[], requests: [] as any[], seen: [] as string[] }));
 vi.mock('apify', () => ({
     Actor: {
         init: vi.fn(),
+        openKeyValueStore: vi.fn(async () => ({ getValue: async () => [], setValue: async () => undefined })),
         exit: vi.fn(),
         getInput: vi.fn(async () => ({
             sources: ['contractors.cz'],
@@ -45,6 +47,7 @@ const detail = (title: string, city: string) =>
     city +
     '</span></div></div><div class="article"><div class="contract-inner"><p>Complete source text.</p><h2>Co pozice obnáší</h2><ul><li>SQL models</li><li>Python pipelines</li></ul></div><form>Contact</form></div></main>';
 test('real Actor main applies common filters and writes full description only to simulated Notion', async () => {
+    const notion = mockNotionReadback(state.requests);
     vi.stubEnv('NOTION_TOKEN', 'fixture-token');
     vi.stubEnv('notion_database_id', 'fixture-db');
     const page = (x: string) => new Response(x, { status: 200, headers: { 'content-type': 'text/html' } });
@@ -64,15 +67,7 @@ test('real Actor main applies common filters and writes full description only to
             if (u === url(1)) return page(detail('Data Engineer', 'Praha'));
             if (u === url(2)) return page(detail('Data Engineer', 'Brno'));
             if (u === url(3)) return page(detail('Sales Assistant', 'Praha'));
-            if (u.startsWith('https://api.notion.com/v1/')) {
-                const body = JSON.parse(init.body);
-                state.requests.push({ u, body });
-                return new Response(
-                    JSON.stringify(
-                        u.endsWith('/query') ? { results: [], has_more: false } : { id: 'fixture-page' },
-                    ),
-                );
-            }
+            if (u.startsWith('https://api.notion.com/v1/')) return notion(u,init);
             throw Error('unexpected network URL');
         }),
     );

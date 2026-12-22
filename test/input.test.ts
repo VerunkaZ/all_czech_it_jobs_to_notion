@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
     info: vi.fn(),
 }));
 vi.mock('apify', () => ({
-    Actor: { init: vi.fn(), getInput: mocks.input, getValue: vi.fn(), setValue: vi.fn(), exit: vi.fn() },
+    Actor: { openKeyValueStore: vi.fn(async () => ({getValue:async()=>[],setValue:async()=>undefined})), init: vi.fn(), getInput: mocks.input, getValue: vi.fn(), setValue: vi.fn(), exit: vi.fn() },
     log: { info: mocks.info, warning: vi.fn() },
 }));
 vi.mock('../src/notion.js', () => ({ loadExistingPages: mocks.notion }));

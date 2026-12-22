@@ -1,5 +1,5 @@
 import { load } from 'cheerio';
-import { readFullDescription } from '../description.js';
+import { readDescription } from '../description.js';
 import type { JobOffer } from '../types.js';
 import { readPublicPage, type PublicReader } from './native-public-read.js';
 
@@ -60,9 +60,16 @@ export function parseItjobsDetail(html: string, candidate: Candidate, finalUrl: 
         return null;
     const sections = $('.job-texts').toArray();
     const headings = sections.map((el) => clean($(el).find('h2').text()));
-    if (sections.length !== 3 || headings.join('|') !== 'Popis|Požadavky|Nabídka') return null;
-    if (sections.some((el) => !clean($(el).find('p,li').text()) || $(el).find('form').length > 0))
+    const expectedHeadings = ['Popis', 'Požadavky', 'Nabídka'];
+    const indices = headings.map((h) => expectedHeadings.indexOf(h));
+    if (
+        indices.some((n, i) => n < 0 || (i > 0 && n <= indices[i - 1])) ||
+        sections.some((el) => $(el).find('form').length > 0)
+    )
         return null;
+    const completeSections =
+        headings.join('|') === expectedHeadings.join('|') &&
+        sections.every((el) => !!clean($(el).find('p,li').text()));
     // The operator repeats the same metadata table in responsive layouts. Use only a consistent explicit location.
     const locations = $('table.nostyle tr')
         .toArray()
@@ -84,16 +91,19 @@ export function parseItjobsDetail(html: string, candidate: Candidate, finalUrl: 
     content.find('br').replaceWith('\n');
     content.find('li').prepend('• ');
     content.find('p,h2,h3,h4,li,ul,ol').append('\n');
-    const descriptionText = readFullDescription({
-        description_text: content
-            .text()
-            .replace(/\r\n?/g, '\n')
-            .replace(/[\t ]+/g, ' ')
-            .replace(/[\t ]*\n[\t ]*/g, '\n')
-            .replace(/\n{3,}/g, '\n\n')
-            .trim(),
-    });
-    if (!descriptionText) return null;
+    const description = readDescription(
+        {
+            descriptionTruncated: !completeSections,
+            description_text: content
+                .text()
+                .replace(/\r\n?/g, '\n')
+                .replace(/[\t ]+/g, ' ')
+                .replace(/[\t ]*\n[\t ]*/g, '\n')
+                .replace(/\n{3,}/g, '\n\n')
+                .trim(),
+        },
+        true,
+    );
     return {
         id: 'itjobs.cz:' + candidate.id,
         source: 'itjobs.cz',
@@ -104,7 +114,7 @@ export function parseItjobsDetail(html: string, candidate: Candidate, finalUrl: 
         url: url.href,
         query: '',
         scrapedAt: new Date().toISOString(),
-        descriptionText,
+        ...description,
     };
 }
 

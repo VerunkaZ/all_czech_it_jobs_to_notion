@@ -32,7 +32,8 @@ import { runManpower } from './sources/manpowerit.js';
 import { runHitPrace } from './sources/hitprace.js';
 import { fetchText } from './sources/fetch.js';
 import { canonicalId } from './canonical.js';
-import { buildDescriptionToggle, readFullDescription } from './description.js';
+import { descriptionState, readDescription } from './description.js';
+import { openPendingDescriptions, pendingMetadata, retryCandidates, type PendingDescription } from './pending-descriptions.js';
 import { withDescriptionField } from './offer-fields.js';
 import type { JobOffer } from './types.js';
 import { resolveInput } from './input.js';
@@ -57,7 +58,7 @@ function parseIndeedExport(rows: readonly unknown[], maxItems: number, accepts: 
             url: 'https://cz.indeed.com/viewjob?jk=' + jobKey,
             company: clean(row.company).slice(0, 200) || null, location: clean(row.location).slice(0, 200) || null,
             salary: clean(row.salary).slice(0, 200) || null, query: '', scrapedAt,
-            descriptionText: readFullDescription({ description_text: row.description_text, descriptionTruncated: row.descriptionTruncated }) };
+            ...readDescription({ description_text: row.description_text, descriptionTruncated: row.descriptionTruncated }) };
         if (!accepts(offer)) continue;
         offers.set(jobKey, offer);
         if (offers.size >= maxItems) break;
@@ -88,7 +89,7 @@ const manualIndeed = Array.isArray(input.indeedExport) && input.indeedExport.len
 const indeedPreview = manualIndeed && input.indeedExportWriteToNotion !== true;
 function eligibleIdentity(offer: JobOffer) {
     const existing = existingIds(offer);
-    if (existing.length) return shouldBackfill && existing.length === 1;
+    if (existing.length) return (shouldBackfill || pendingFor(offer) !== undefined) && existing.length === 1;
     return !seen.has(offer.id) && !seen.has(canonicalId(offer.url)) && !(offer.resolvedUrl && seen.has(canonicalId(offer.resolvedUrl)));
 }
 const acceptsLegacyOffer = (offer: JobOffer) =>
@@ -140,6 +141,27 @@ const existingNotionPages = notionAuthToken && notionDatabaseId
     ? await loadExistingPages(notionAuthToken, notionDatabaseId)
     : new Map<string, string[]>();
 const existingNotionUrls = new Set(existingNotionPages.keys());
+const pending = notionAuthToken && notionDatabaseId && !indeedPreview ? await openPendingDescriptions(notionDatabaseId) : undefined;
+function pendingFor(offer: JobOffer): PendingDescription | undefined {
+    if (!pending) return undefined;
+    const keys = new Set([offer.id, canonicalId(offer.url), ...(offer.resolvedUrl ? [canonicalId(offer.resolvedUrl)] : [])]);
+    const matches = [...pending.entries.values()].filter(entry => keys.has(entry.id) || keys.has(canonicalId(entry.url)) || (entry.resolvedUrl && keys.has(canonicalId(entry.resolvedUrl))));
+    // Never silently match an ambiguous pending identity.
+    return matches.length === 1 ? matches[0] : undefined;
+}
+function rememberPending(offer: JobOffer, generated?: PendingDescription['generated'], pageId?: string) {
+    if (!pending) return;
+    const previous = pendingFor(offer);
+    if (previous && previous.id !== offer.id) pending.entries.delete(previous.id);
+    pending.entries.set(offer.id,pendingMetadata(offer,generated ?? previous?.generated,pageId ?? previous?.pageId,new Date().toISOString()));
+}
+function markComplete(offer: JobOffer) {
+    const previous = pendingFor(offer);
+    if (previous) pending?.entries.delete(previous.id);
+    pending?.entries.delete(offer.id);
+    seen.add(offer.id); seen.add(canonicalId(offer.url)); if (offer.resolvedUrl) seen.add(canonicalId(offer.resolvedUrl));
+}
+
 const shouldBackfill = input.descriptionBackfill === true;
 const existingIds = (offer: JobOffer) => [...new Set([...(existingNotionPages.get(canonicalId(offer.url)) ?? []), ...(offer.resolvedUrl ? existingNotionPages.get(canonicalId(offer.resolvedUrl)) ?? [] : [])])];
 if (existingNotionUrls.size > 0) {
@@ -224,62 +246,54 @@ for (const offer of collected) {
     else report.duplicates++;
 }
 
-let writtenToNotion: JobOffer[] = [];
-// Exact known posting URLs only. Opt-in, never create a new page in the backfill branch.
-if (shouldBackfill && notionAuthToken && notionDatabaseId && !indeedPreview) {
-    const candidates = deduplicateOffers(collected).filter(o => existingIds(o).length === 1);
-    const enriched = await (await import('./sources.js')).enrichOffersForNotion(candidates);
-    const outcomes: Record<string, number> = {};
-    for (const offer of enriched) {
-        const status = await backfillDescription(offer, existingIds(offer)[0], notionAuthToken);
-        outcomes[status] = (outcomes[status] ?? 0) + 1;
-        if (status === 'written') { seen.add(offer.id); seen.add(canonicalId(offer.url)); }
-    }
-    log.info('NOTION_BACKFILL ' + JSON.stringify(outcomes));
+// Retry metadata on later runs even when a vacancy is not rediscovered. The current source selection and filters still apply.
+const retries = pending ? retryCandidates([...pending.entries.values()].filter(entry => {
+    const o: JobOffer = {...entry, descriptionText:null};
+    return isValidOffer(o) && matchesCity(o,cities) && matchesFilters(o,keywords,excludeKeywords) && eligibleIdentity(o);
+}), effectiveSources, sourceLimit) : [];
+const existingCandidates = pending ? collected.filter(o => existingIds(o).length === 1 && (shouldBackfill || pendingFor(o))) : [];
+const candidates = deduplicateOffers([...matching, ...existingCandidates, ...retries]);
+const enriched = candidates.length && notionAuthToken && notionDatabaseId && !indeedPreview
+    ? await (await import('./sources.js')).enrichOffersForNotion(candidates) : candidates;
+const ready = filterNew(enriched, seen).filter(offer => !existingIds(offer).length && !pendingFor(offer)?.pageId);
+const coverage = new Map<string,{complete:number; partial:number; missing:number}>();
+for(const offer of deduplicateOffers(enriched)) {
+    const counts=coverage.get(offer.source) ?? {complete:0,partial:0,missing:0};
+    counts[descriptionState(offer)]++;
+    coverage.set(offer.source,counts);
 }
-
-if (matching.length === 0) {
-    log.info('NOTION_SYNC skipped_no_matches: no new offers passed the filters.');
-} else {
-    const token = process.env.NOTION_TOKEN;
-    const enriched = token && notionDatabaseId && !indeedPreview
-        ? await (await import('./sources.js')).enrichOffersForNotion(matching)
-        : matching;
-    const ready = filterNew(enriched, seen).filter(offer => !existingIds(offer).length);
-    if (shouldBackfill && token && notionDatabaseId && !indeedPreview) {
-        for (const offer of deduplicateOffers(enriched).filter(o => existingIds(o).length === 1)) {
-            const result = await backfillDescription(offer, existingIds(offer)[0], token);
-            log.info('NOTION_ALIAS_BACKFILL ' + result);
-        }
+for(const [source,counts] of coverage) log.info('DESCRIPTION_COVERAGE '+source+': '+JSON.stringify(counts));
+if(ready.length) await Actor.pushData(ready.map(({descriptionText:_descriptionText,...metadata})=>({...metadata,descriptionState:descriptionState({ ...metadata, descriptionText:_descriptionText })})));
+if (pending && notionAuthToken && notionDatabaseId) {
+    // Save retry metadata before sending any Notion write; never store the description body in Apify.
+    for (const offer of ready) rememberPending(offer);
+    await pending.persist();
+    const outcomes: Record<string,number>={};
+    for (const offer of deduplicateOffers(enriched)) {
+        const ids=existingIds(offer);
+        if(ids.length!==1) continue;
+        const entry=pendingFor(offer);
+        if(!entry && !shouldBackfill) continue;
+        if(entry?.pageId && entry.pageId!==ids[0]) { outcomes.conflict=(outcomes.conflict ?? 0)+1; continue; }
+        const status=await backfillDescription(offer,ids[0],notionAuthToken,entry?.generated,generated=>rememberPending(offer,generated,ids[0]));
+        outcomes[status]=(outcomes[status] ?? 0)+1;
+        if(status==='written') markComplete(offer);
+        else if(entry || status==='partial' || status==='failed' || status==='missing') rememberPending(offer,undefined,ids[0]);
+        await pending.persist();
     }
-    const coverage = new Map<string, { complete: number; missing: number }>();
-    for (const offer of ready) {
-        const c = coverage.get(offer.source) ?? { complete: 0, missing: 0 };
-        if (buildDescriptionToggle(offer)) c.complete++; else c.missing++;
-        coverage.set(offer.source, c);
+    log.info('NOTION_BACKFILL '+JSON.stringify(outcomes));
+    const writable=ready.filter(offer=>descriptionState(offer)!=='missing');
+    const result=writable.length ? await pushToNotion(writable,notionAuthToken,notionDatabaseId) : {created:0,failed:0,written:[],verified:[],outcomes:[]};
+    for(const outcome of result.outcomes) {
+        if(outcome.verified && descriptionState(outcome.offer)==='complete') markComplete(outcome.offer);
+        else rememberPending(outcome.offer,outcome.generated,outcome.pageId);
     }
-    for (const [source, c] of coverage) log.info('DESCRIPTION_COVERAGE ' + source + ': ' + JSON.stringify(c));
-    if (ready.length) await Actor.pushData(ready.map(({ descriptionText: _descriptionText, ...metadata }) => metadata));
-    if (indeedPreview) {
-        log.info('NOTION_SYNC preview_only: no pages written.');
-    } else if (token && notionDatabaseId) {
-        const result = await pushToNotion(ready, token, notionDatabaseId);
-        writtenToNotion = result.written;
-        const status = result.failed === 0 ? 'written' : result.created === 0 ? 'failed' : 'partial';
-        const summary = 'NOTION_SYNC ' + status + ': ' + result.created + '/' + ready.length + ' written, ' + result.failed + ' failed.';
-        if (result.failed > 0) log.warning(summary);
-        else log.info(summary);
-    } else {
-        log.warning('NOTION_SYNC skipped_missing_config: NOTION_TOKEN or notion_database_id is missing.');
-    }
-}
-
-// Mark as seen only the offers written to Notion.
-for (const job of writtenToNotion) {
-    // A card with missing text is pending, not a fully processed posting.
-    if (buildDescriptionToggle(job)) { seen.add(job.id); seen.add(canonicalId(job.url)); if (job.resolvedUrl) seen.add(canonicalId(job.resolvedUrl)); }
-    reportFor(job.source).written++;
-}
+    for(const offer of result.written) reportFor(offer.source).written++;
+    await pending.persist();
+    log.info('NOTION_SYNC '+(result.failed ? 'partial' : 'written')+': '+result.created+'/'+writable.length+' created, '+result.verified.length+' complete verified, '+(ready.length-writable.length)+' deferred, '+result.failed+' failed.');
+} else if (indeedPreview) log.info('NOTION_SYNC preview_only: no pages written.');
+else if (!ready.length) log.info('NOTION_SYNC skipped_no_matches: no new offers passed the filters.');
+else log.warning('NOTION_SYNC skipped_missing_config: NOTION_TOKEN or notion_database_id is missing.');
 for (const [source, report] of quality) {
     log.info('SOURCE_QUALITY ' + source + ': ' + JSON.stringify(report));
 }

@@ -42,9 +42,11 @@ describe('readFullDescription', () => {
 });
 
 describe('buildDescriptionToggle', () => {
-    it('returns null when text is missing or incomplete (no toggle, no link)', () => {
+    it('returns null when text is missing and labels a genuine incomplete text', () => {
         expect(buildDescriptionToggle(offer(null))).toBeNull();
-        expect(buildDescriptionToggle(offer(CUT))).toBeNull();
+        const partial = buildDescriptionToggle(offer(CUT));
+        expect(JSON.stringify(partial)).toContain('Incomplete job description');
+        expect(JSON.stringify(partial)).toContain(CUT);
     });
 
     it('builds a collapsed toggle labelled Job Description with paragraphs and original URL at the end', () => {

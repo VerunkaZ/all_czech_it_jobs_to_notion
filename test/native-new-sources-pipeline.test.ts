@@ -1,8 +1,10 @@
+import { mockNotionReadback } from './fixtures/notion-readback.js';
 import { expect, test, vi } from 'vitest';
 const state = vi.hoisted(() => ({ dataset: [] as any[], requests: [] as any[] }));
 vi.mock('apify', () => ({
     Actor: {
         init: vi.fn(),
+        openKeyValueStore: vi.fn(async () => ({ getValue: async () => [], setValue: async () => undefined })),
         exit: vi.fn(),
         getInput: vi.fn(async () => ({
             sources: ['itjobs.cz', 'manpowerit.cz'],
@@ -33,6 +35,7 @@ const manUrl = (i: number) => manBase + 'detail-pozice/?id_position=' + i;
 const response = (body: string, mime = 'text/html') =>
     new Response(body, { headers: { 'content-type': mime } });
 test('Actor pipeline: shared Brno/keyword selection, IDs, 2 genuine query jobs, complete mocked Notion text, metadata-only dataset', async () => {
+    const notion = mockNotionReadback(state.requests);
     vi.stubEnv('NOTION_TOKEN', 'fixture-token');
     vi.stubEnv('notion_database_id', 'fixture-db');
     vi.stubGlobal(
@@ -74,15 +77,7 @@ test('Actor pipeline: shared Brno/keyword selection, IDs, 2 genuine query jobs, 
                     `<main><article><h2 class="profile-title">${n === 13 ? 'Sales assistant' : 'Data Engineer ' + n}</h2><p class="profile-reference"><a href="/hledam-praci/reakce/?id_position=${n}">Apply</a></p><div class="profile-responsibilities"><p>Full work, requirements and benefits.</p></div><div class="profile-location-wrapper"><li>Brno</li></div></article></main>`,
                 );
             }
-            if (u.startsWith('https://api.notion.com/v1/')) {
-                const body = JSON.parse(init.body);
-                state.requests.push({ u, body });
-                return new Response(
-                    JSON.stringify(
-                        u.endsWith('/query') ? { results: [], has_more: false } : { id: 'fixture-page' },
-                    ),
-                );
-            }
+            if (u.startsWith('https://api.notion.com/v1/')) return notion(u,init);
             throw Error('Unexpected network request: ' + u);
         }),
     );

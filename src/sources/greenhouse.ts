@@ -1,7 +1,7 @@
 import { load } from 'cheerio';
 import { log } from 'apify';
 import { canonicalId } from '../canonical.js';
-import { readFullDescription } from '../description.js';
+import { readDescription, readFullDescription } from '../description.js';
 import type { GreenhouseBoard, JobOffer } from '../types.js';
 
 export const DEFAULT_GREENHOUSE_BOARDS: readonly GreenhouseBoard[] = [
@@ -52,7 +52,7 @@ export function greenhouseBoardUrl(board: GreenhouseBoard): string {
 }
 
 /** The API's content is full post-level HTML with board intro and conclusion, often entity-encoded. */
-export function greenhouseDescription(value: unknown): string | null {
+export function greenhouseDescription(value: unknown, includePartial = false): string | null {
     if (typeof value !== 'string' || !value.trim()) return null;
     let html = value;
     // Unescape an encoded HTML document once. Do not treat literal escaped text in a real HTML block as markup.
@@ -67,14 +67,15 @@ export function greenhouseDescription(value: unknown): string | null {
     $('br').replaceWith('\n');
     $('li').prepend('• ');
     $('p,div,h1,h2,h3,h4,h5,h6,li,ul,ol,tr,td,th').append('\n');
-    return readFullDescription({
+    const raw = {
         description_text: $('body')
             .text()
             .replace(/\r\n?/g, '\n')
             .replace(/[\t ]*\n[\t ]*/g, '\n')
             .replace(/\n{3,}/g, '\n\n')
             .trim(),
-    });
+    };
+    return includePartial ? (readDescription(raw, true).descriptionText ?? null) : readFullDescription(raw);
 }
 function postedUrl(raw: unknown, board: GreenhouseBoard, id: number): string | null {
     if (typeof raw !== 'string') return null;
@@ -96,14 +97,7 @@ function postedUrl(raw: unknown, board: GreenhouseBoard, id: number): string | n
 }
 export function parseGreenhousePosting(raw: unknown, board: GreenhouseBoard): JobOffer | null {
     const row = record(raw);
-    if (
-        !row ||
-        row.internal_job_id === null ||
-        row.descriptionTruncated === true ||
-        row.isTruncated === true ||
-        row.truncated === true
-    )
-        return null;
+    if (!row || row.internal_job_id === null) return null;
     const id = row.id,
         title = clean(row.title);
     if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || !title) return null;
@@ -124,8 +118,10 @@ export function parseGreenhousePosting(raw: unknown, board: GreenhouseBoard): Jo
         /(?:^|[^\p{L}])(?:only|exclusively|restricted to|pouze|výhradně|jen)(?:$|[^\p{L}])/iu.test(primary);
     const location =
         [...new Set([primary, ...(exclusive ? [] : offices)].filter(Boolean))].join(' / ') || null;
-    const descriptionText = greenhouseDescription(row.content);
-    if (!descriptionText) return null;
+    const description = readDescription(
+        { ...row, description_text: greenhouseDescription(row.content, true) },
+        true,
+    );
     return {
         id: canonicalId(url),
         source: 'greenhouse.io',
@@ -136,7 +132,7 @@ export function parseGreenhousePosting(raw: unknown, board: GreenhouseBoard): Jo
         url,
         query: '',
         scrapedAt: new Date().toISOString(),
-        descriptionText,
+        ...description,
     };
 }
 

@@ -1,5 +1,5 @@
 import { load } from 'cheerio';
-import { readFullDescription } from './description.js';
+import { readDescription, readFullDescription } from './description.js';
 
 const titleKey = (text: string) =>
     text
@@ -15,24 +15,25 @@ function sameTitle(a: string, b: string): boolean {
     return first.length > 0 && first === second;
 }
 
-function asText(body: ReturnType<ReturnType<typeof load>>) {
+function asText(body: ReturnType<ReturnType<typeof load>>, includePartial = false) {
     body.find('script, style, noscript, nav, [hidden], [aria-hidden="true"], form').remove();
     body.find('br').replaceWith('\n');
     body.find('li').prepend('• ');
     body.find('p, li, ul, ol, div, h2, h3, h4').append('\n');
-    return readFullDescription({
+    const raw = {
         description_text: body
             .text()
             .replace(/[\t\r ]*\n[\t\r ]*/g, '\n')
             .replace(/\n{3,}/g, '\n\n')
             .trim(),
-    });
+    };
+    return includePartial ? readDescription(raw, true).descriptionText ?? null : readFullDescription(raw);
 }
 
 /** Extract a complete description tied to the offer title from a public detail page. */
-export function extractPageDescription(html: string, url: URL, title: string): string | null {
+export function extractPageDescription(html: string, url: URL, title: string, includePartial = false): string | null {
     const $ = load(html);
-    const structured = new Set<string>();
+    const structured = new Map<string, boolean>();
 
     for (const script of $('script[type="application/ld+json"]').toArray()) {
         try {
@@ -53,8 +54,12 @@ export function extractPageDescription(html: string, url: URL, title: string): s
                     typeof entry.description === 'string'
                 ) {
                     const fragment = load(entry.description);
-                    const text = asText(fragment('body'));
-                    if (text) structured.add(text);
+                    const text = asText(fragment('body'), true);
+                    if (text) {
+                        const complete = readDescription({...entry,description_text:text},true).descriptionState === 'complete';
+                        // Conflicting flags must not promote a known preview.
+                        structured.set(text, (structured.get(text) ?? true) && complete);
+                    }
                 }
                 for (const key of ['@graph', 'mainEntity', 'itemListElement', 'item']) {
                     if (entry[key]) todo.push(entry[key]);
@@ -65,7 +70,7 @@ export function extractPageDescription(html: string, url: URL, title: string): s
         }
     }
 
-    if (structured.size === 1) return [...structured][0];
+    if (structured.size === 1) { const [text, complete] = [...structured][0]; return complete || includePartial ? text : null; }
     if (structured.size > 1) return null;
 
     const matchingHeading = $('h1, [itemprop="title"]')
@@ -77,7 +82,7 @@ export function extractPageDescription(html: string, url: URL, title: string): s
                 '#job-description, #jobDescriptionText, [id*="job-description"], [class*="job-description"], ' +
                 '[data-automation-id="jobPostingDescription"], [data-testid*="description"]',
         );
-        if (marked.length === 1) return asText(marked);
+        if (marked.length === 1) return asText(marked,includePartial);
     }
 
     if (
@@ -94,7 +99,7 @@ export function extractPageDescription(html: string, url: URL, title: string): s
             if (lead.length <= 1 && rows.length) {
                 const content = $('<div></div>').append(lead.clone(), rows.clone());
                 content.find('button, a[href^="mailto:"], a[href^="tel:"], [role="button"], .btn').remove();
-                return asText(content);
+                return asText(content,includePartial);
             }
         }
     }
@@ -123,7 +128,7 @@ export function extractPageDescription(html: string, url: URL, title: string): s
                     benefits.clone(),
                 );
                 content.find('button, a[href^="mailto:"], a[href^="tel:"], [role="button"], .btn').remove();
-                return asText(content);
+                return asText(content,includePartial);
             }
         }
     }
@@ -134,7 +139,7 @@ export function extractPageDescription(html: string, url: URL, title: string): s
                 $(element).prev().find('.JobDescriptionHeading').addBack('.JobDescriptionHeading').length > 0,
         );
         const body = rich.length === 0 && $('.JobDescriptionHeading').length > 0 ? $('.RichContent') : rich;
-        if (body.length === 1 && body.is('div')) return asText(body);
+        if (body.length === 1 && body.is('div')) return asText(body,includePartial);
     }
 
     return null;

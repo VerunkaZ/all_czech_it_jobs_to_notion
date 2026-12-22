@@ -1,5 +1,5 @@
 import { load } from 'cheerio';
-import { readFullDescription } from '../description.js';
+import { readDescription } from '../description.js';
 import type { JobOffer } from '../types.js';
 import { readPublicPage, type PublicReader } from './native-public-read.js';
 
@@ -119,17 +119,19 @@ export function parseManpowerDetail(html: string, candidate: Candidate, finalUrl
     content.find('br').replaceWith('\n');
     content.find('li').prepend('• ');
     content.find('p,h2,h3,h4,li,ul,ol').append('\n');
-    const descriptionText = readFullDescription({
-        description_text: content
-            .text()
-            .replace(/[\uE000-\uF8FF]/gu, '')
-            .replace(/\r\n?/g, '\n')
-            .replace(/[\t ]+/g, ' ')
-            .replace(/[\t ]*\n[\t ]*/g, '\n')
-            .replace(/\n{3,}/g, '\n\n')
-            .trim(),
-    });
-    if (!descriptionText) return null;
+    const description = readDescription(
+        {
+            description_text: content
+                .text()
+                .replace(/[\uE000-\uF8FF]/gu, '')
+                .replace(/\r\n?/g, '\n')
+                .replace(/[\t ]+/g, ' ')
+                .replace(/[\t ]*\n[\t ]*/g, '\n')
+                .replace(/\n{3,}/g, '\n\n')
+                .trim(),
+        },
+        true,
+    );
     return {
         id: 'manpowerit.cz:' + candidate.id,
         source: 'manpowerit.cz',
@@ -140,7 +142,7 @@ export function parseManpowerDetail(html: string, candidate: Candidate, finalUrl
         url: url.href,
         query: '',
         scrapedAt: new Date().toISOString(),
-        descriptionText,
+        ...description,
     };
 }
 

@@ -1,6 +1,6 @@
 import { Actor } from 'apify';
 import { canonicalId } from './canonical.js';
-import { isCompleteText } from './description.js';
+import { descriptionState } from './description.js';
 import type { JobOffer } from './types.js';
 
 // Persisted between runs in the default key-value store so each scheduled run
@@ -27,7 +27,7 @@ export function deduplicateOffers(offers: JobOffer[]): JobOffer[] {
         canonicalId(o.url),
         ...(o.resolvedUrl ? [canonicalId(o.resolvedUrl)] : []),
     ];
-    const full = (o: JobOffer) => !!o.descriptionText && isCompleteText(o.descriptionText);
+    const rank = (o: JobOffer) => ({ missing: 0, partial: 1, complete: 2 })[descriptionState(o)];
     for (const offer of offers) {
         const keysForOffer = keys(offer);
         const indexes = [
@@ -40,7 +40,7 @@ export function deduplicateOffers(offers: JobOffer[]): JobOffer[] {
         }
         const index = indexes[0] ?? groups.length;
         if (index === groups.length) groups.push(offer);
-        else if (full(offer) && !full(groups[index])) groups[index] = offer;
+        else if (rank(offer) > rank(groups[index])) groups[index] = offer;
         for (const key of keysForOffer) aliases.set(key, index);
     }
     return groups;

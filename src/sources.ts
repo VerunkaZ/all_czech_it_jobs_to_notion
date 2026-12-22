@@ -2,7 +2,7 @@ import type { Discovery } from './discovery.js';
 import { Actor, log } from 'apify';
 import type { JobOffer } from './types.js';
 import { canonicalId } from './canonical.js';
-import { readFullDescription } from './description.js';
+import { readDescription, descriptionState } from './description.js';
 import { extractPageDescription, extractEmployerDetailLink } from './page-description.js';
 import { readPageFollowingOneRedirect } from './page-redirect.js';
 
@@ -200,7 +200,7 @@ function toStartupOffer(item: any, fallbackQuery: string): JobOffer {
         url,
         query: text(item.query ?? item.keyword) ?? fallbackQuery,
         scrapedAt: new Date().toISOString(),
-        descriptionText: readFullDescription(item),
+        ...readDescription(item),
     };
 }
 
@@ -231,7 +231,7 @@ function toOffer(source: JobOffer['source'], item: any, fallbackUrl: string, que
         url,
         query: item.query ?? query,
         scrapedAt: new Date().toISOString(),
-        descriptionText: readFullDescription(item),
+        ...readDescription(item),
     };
 }
 /** Fetch every public offer detail and follow at most one redirect. No scripts, cookies, or credentials. */
@@ -257,7 +257,7 @@ export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffe
     const blockedOrigins = new Set<string>();
     const dns = new Map<string, Promise<string | undefined>>();
     const results = new Array<JobOffer>(offers.length);
-    const counts = { complete: 0, missing: 0, redirects: 0, secondRedirect: 0, refused: 0 };
+    const counts = { complete: 0, partial: 0, missing: 0, redirects: 0, secondRedirect: 0, refused: 0 };
     const maxBytes = 2_000_000;
     const validUrl = (u: URL): boolean => u.protocol === 'https:' && !u.port &&
         !u.username && !u.password && u.hostname.includes('.') && !u.hostname.endsWith('.') &&
@@ -322,12 +322,13 @@ export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffe
             const offer = offers[index];
             const copy = {
                 ...offer,
-                descriptionText: readFullDescription({ description_text: offer.descriptionText }),
+                descriptionText: offer.descriptionText ?? null,
+                descriptionState: descriptionState(offer),
             };
             results[index] = copy;
             // A source-native description needs no second source-page request. Manual imports and restricted origins are never probed here.
-            if (copy.descriptionText) { counts.complete++; continue; }
-            if (['indeed.com', 'linkedin.com', 'glassdoor.com', 'inwork.cz', 'tip-prace.cz', 'hitprace.cz'].includes(offer.source)) { counts.missing++; continue; }
+            if (copy.descriptionState === 'complete') { counts.complete++; continue; }
+            if (['indeed.com', 'linkedin.com', 'glassdoor.com', 'inwork.cz', 'tip-prace.cz', 'hitprace.cz'].includes(offer.source)) { counts[copy.descriptionState === 'partial' ? 'partial' : 'missing']++; continue; }
             try {
                 let url = new URL(offer.url);
                 if (offer.source === 'jobs.cz' && ['www.jobs.cz', 'jobs.cz'].includes(url.hostname) &&
@@ -339,16 +340,21 @@ export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffe
                 if (fetched.secondRedirect) counts.secondRedirect++;
                 if (!page.status || [401, 403, 429].includes(page.status)) counts.refused++;
                 if (page.html) {
-                    copy.descriptionText = extractPageDescription(page.html, url, offer.title);
-                    if (copy.descriptionText && fetched.redirected) copy.resolvedUrl = url.href;
-                    if (!copy.descriptionText && !fetched.redirected) {
+                    const extracted = extractPageDescription(page.html, url, offer.title);
+                    if (extracted) { copy.descriptionText = extracted; copy.descriptionState = 'complete'; if (fetched.redirected) copy.resolvedUrl = url.href; }
+                    else {
+                        const fragment = extractPageDescription(page.html,url,offer.title,true);
+                        if (fragment && fragment.length > (copy.descriptionText?.length ?? 0)) { copy.descriptionText = fragment; copy.descriptionState = 'partial'; }
+                    }
+                    if (!extracted && !fetched.redirected) {
                         const linked = extractEmployerDetailLink(page.html, url, offer.title);
                         // This explicit destination consumes the same one-hop budget; no further redirect.
                         if (linked) {
                             const detail = await readPage(linked);
                             if (detail.html) {
-                                copy.descriptionText = extractPageDescription(detail.html, linked, offer.title);
-                                if (copy.descriptionText) copy.resolvedUrl = linked.href;
+                                const text = extractPageDescription(detail.html, linked, offer.title);
+                                if (text) { copy.descriptionText = text; copy.descriptionState = 'complete'; copy.resolvedUrl = linked.href; }
+                                else { const fragment=extractPageDescription(detail.html,linked,offer.title,true); if (fragment && fragment.length>(copy.descriptionText?.length??0)) { copy.descriptionText=fragment;copy.descriptionState='partial'; } }
                             }
                         }
                     }
@@ -357,7 +363,7 @@ export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffe
                 const message = error instanceof Error ? error.message : String(error);
                 log.warning(`NOTION_DESCRIPTION ${offer.source} "${offer.title}": ${message}`);
             }
-            if (copy.descriptionText) counts.complete++; else counts.missing++;
+            counts[descriptionState(copy)]++;
         }
     }));
     log.info('NOTION_DESCRIPTION ' + JSON.stringify(counts));

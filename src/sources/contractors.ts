@@ -1,6 +1,6 @@
 import { load } from 'cheerio';
 import { canonicalId } from '../canonical.js';
-import { readFullDescription } from '../description.js';
+import { readDescription } from '../description.js';
 import type { JobOffer } from '../types.js';
 
 const ORIGIN = 'https://www.contractors.cz';
@@ -100,15 +100,17 @@ export function parseContractorsDetail(html: string, candidate: Candidate): JobO
     content.find('br').replaceWith('\n');
     content.find('li').prepend('• ');
     content.find('div,p,h2,h3,h4,li,ul,ol').append('\n');
-    const descriptionText = readFullDescription({
-        description_text: content
-            .text()
-            .replace(/\r\n?/g, '\n')
-            .replace(/[\t ]*\n[\t ]*/g, '\n')
-            .replace(/\n{3,}/g, '\n\n')
-            .trim(),
-    });
-    if (!descriptionText) return null;
+    const description = readDescription(
+        {
+            description_text: content
+                .text()
+                .replace(/\r\n?/g, '\n')
+                .replace(/[\t ]*\n[\t ]*/g, '\n')
+                .replace(/\n{3,}/g, '\n\n')
+                .trim(),
+        },
+        true,
+    );
     return {
         id: canonicalId(candidate.url),
         source: 'contractors.cz',
@@ -119,7 +121,7 @@ export function parseContractorsDetail(html: string, candidate: Candidate): JobO
         url: candidate.url,
         query: '',
         scrapedAt: new Date().toISOString(),
-        descriptionText,
+        ...description,
     };
 }
 

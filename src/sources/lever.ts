@@ -1,7 +1,7 @@
 import { load } from 'cheerio';
 import { log } from 'apify';
 import { canonicalId } from '../canonical.js';
-import { readFullDescription } from '../description.js';
+import { readDescription } from '../description.js';
 import type { JobOffer, LeverBoard } from '../types.js';
 
 export const DEFAULT_LEVER_BOARDS: readonly LeverBoard[] = [
@@ -91,14 +91,12 @@ function section(html: unknown, plain: unknown): string {
  * Lever's description does not include structured lists or closing content.
  * Some legitimate published postings put their entire text in lists, with an empty description.
  */
-export function fullLeverDescription(row: Row): string | null {
-    if (
+function leverDescription(row: Row): Pick<JobOffer, 'descriptionText' | 'descriptionState'> {
+    let incomplete =
         row.isTruncated === true ||
         row.descriptionTruncated === true ||
         row.truncated === true ||
-        !Array.isArray(row.lists)
-    )
-        return null;
+        !Array.isArray(row.lists);
     const sections: string[] = [];
     const intro =
         section(row.description, row.descriptionPlain) ||
@@ -106,28 +104,38 @@ export function fullLeverDescription(row: Row): string | null {
             .filter(Boolean)
             .join('\n\n');
     if (intro) sections.push(intro);
-    for (const raw of row.lists) {
+    let substantiveList = false;
+    for (const raw of Array.isArray(row.lists) ? row.lists : []) {
         const list = record(raw);
         if (
             !list ||
             typeof list.content !== 'string' ||
             (list.text !== undefined && typeof list.text !== 'string')
-        )
-            return null;
-        const body = htmlPlain(list.content);
-        if (!body) {
-            if (clean(list.text)) return null;
+        ) {
+            incomplete = true;
             continue;
         }
+        const body = htmlPlain(list.content);
+        if (!body) {
+            if (clean(list.text)) incomplete = true;
+            continue;
+        }
+        substantiveList = true;
         sections.push([clean(list.text), body].filter(Boolean).join('\n'));
     }
+    if (!intro && !substantiveList) return { descriptionText: null, descriptionState: 'missing' };
     const closing = section(row.additional, row.additionalPlain);
     if (closing) sections.push(closing);
     const salaryText = section(row.salaryDescription, row.salaryDescriptionPlain);
     if (salaryText && !sections.includes(salaryText)) sections.push(salaryText);
-    // Opening/body or at least one substantive list must be present, not closing boilerplate alone.
-    if (!intro && !row.lists.some((raw) => htmlPlain(record(raw)?.content))) return null;
-    return readFullDescription({ description_text: sections.join('\n\n') });
+    return readDescription(
+        { description_text: sections.join('\n\n'), descriptionTruncated: incomplete },
+        true,
+    );
+}
+export function fullLeverDescription(row: Row): string | null {
+    const result = leverDescription(row);
+    return result.descriptionState === 'complete' ? (result.descriptionText ?? null) : null;
 }
 
 function salary(row: Row): string | null {
@@ -179,8 +187,7 @@ export function parseLeverPosting(raw: unknown, board: LeverBoard): JobOffer | n
     ].filter(Boolean);
     const location =
         [...new Set(locations)].join(' / ') || (row.workplaceType === 'remote' ? 'Remote' : null);
-    const descriptionText = fullLeverDescription(row);
-    if (!descriptionText) return null;
+    const description = leverDescription(row);
     return {
         id: canonicalId(url),
         source: 'lever.co',
@@ -191,7 +198,7 @@ export function parseLeverPosting(raw: unknown, board: LeverBoard): JobOffer | n
         url,
         query: '',
         scrapedAt: new Date().toISOString(),
-        descriptionText,
+        ...description,
     };
 }
 

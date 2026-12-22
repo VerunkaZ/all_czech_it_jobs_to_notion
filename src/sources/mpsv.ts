@@ -1,5 +1,5 @@
 import { load } from 'cheerio';
-import { readFullDescription } from '../description.js';
+import { readDescription } from '../description.js';
 import type { JobOffer } from '../types.js';
 
 export const MPSV_INDEX = 'https://data.mpsv.cz/od/soubory/volna-mista-prirustek/';
@@ -120,9 +120,12 @@ export function parseMpsvVacancies(
                     salary: salaryOf(row),
                     url: `${MPSV_DETAIL}${id}`,
                     query: 'ICT / Data',
-                    descriptionText: readFullDescription({
-                        description_text: obj(row.upresnujiciInformace).cs,
-                    }),
+                    ...readDescription(
+                        {
+                            description_text: obj(row.upresnujiciInformace).cs,
+                        },
+                        true,
+                    ),
                     scrapedAt: now.toISOString(),
                 },
             ];

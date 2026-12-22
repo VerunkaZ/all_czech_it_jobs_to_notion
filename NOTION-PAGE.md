@@ -5,7 +5,7 @@ The Actor creates one database page per matching new offer. This guide describes
 ## Configure the database
 
 1. Create a Notion integration via [My integrations](https://www.notion.so/my-integrations).
-2. Connect the integration to the target database, with permission to read and insert pages (and update pages if the description shortcut is needed).
+2. Connect the integration to the target database, with permission to read and insert pages and update blocks for description recovery.
 3. Create the following properties. Names and types must match:
 
 | Property | Type | Purpose |
@@ -18,25 +18,24 @@ The Actor creates one database page per matching new offer. This guide describes
 | URL | URL | Original offer link |
 | Query | Text | Source query |
 | Scraped | Date | Capture timestamp |
-| Job Description | URL (optional) | Shortcut to that same Notion page when a description was written |
 
 4. Copy the database ID from its URL. Set the secret environment variable `NOTION_TOKEN` in Apify; set `notion_database_id` in the environment or supply the fallback `notionDatabaseId` input. Do not copy the token into code, input JSON, screenshots or chat.
 
 ## Review offers without expanding table rows
 
-Open the individual page from the **Name** cell (hover and choose **Open**). When a usable description is found, the page body contains a collapsed **Job Description** toggle with the text, original URL and capture time. The table properties are separate from the page body. You can hide the optional Job Description URL shortcut from a database view without deleting it. The Actor currently still attempts to populate that shortcut; removing the mapping would require a separate code change.
+Open the individual page from the **Name** cell (hover and choose **Open**). The body contains a collapsed **Job Description** toggle with the verified text followed by the original URL. A genuine excerpt is labelled **Incomplete job description**. Table properties are separate; no description shortcut or capture timestamp is written into the body.
 
-Application statuses and other manually maintained workflow properties are not set by the Actor. They can be used independently of the fields listed above.
+Application statuses and other manually maintained workflow properties are not set by the Actor.
 
-Description text is split into rich-text segments within Notion's limits (at most 2,000 UTF-16 code units per segment and 100 child blocks including the URL and capture time). If the payload is not eligible or exceeds the supported limit, the page is created without the description toggle. The Actor does not backfill descriptions on existing pages.
+Description text is split into segments of at most 2,000 UTF-16 code units, with batches bounded to 100 child blocks and below 500 KB. The Actor reads the written blocks back before marking the description complete. When text is absent, it does not create an empty page. Incomplete and missing items remain in a named metadata-only Apify key-value store for the target database. Later runs retry them within the selected sources, filters and per-source retry limit. A complete description replaces only an unchanged Actor-generated partial block after verified readback; existing notes and properties are preserved. The optional `descriptionBackfill` setting also enables repairs to older, uniquely matched empty pages encountered during collection.
 
 ## What happens on failure
 
 - The Actor first reads existing URL properties with pagination. If that read fails, it stops rather than risk writing duplicates.
 - A missing token/database ID skips Notion writes. An Indeed export previews by default unless Notion writes are explicitly enabled.
 - New page creation is attempted independently for each matching offer. A rejected page does not prevent later pages from being attempted.
-- The optional shortcut is added in a separate request after page creation. A failed shortcut request leaves the page and its description intact; it does not create another page.
-- Existing cards, comments and user-managed statuses are not updated by this path.
+- Failed or uncertain description writes remain pending. Multiple conflicting description blocks and manually changed content require review rather than blind replacement.
+- Existing comments, manual notes and user-managed statuses remain untouched.
 
 The parent dataset receives metadata only. External child Actor storage is separate and is not purged by this integration.
 
