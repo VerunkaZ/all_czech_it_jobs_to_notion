@@ -1,8 +1,10 @@
 # Job board sources — audited against Actor dispatch
 
-This public source snapshot is based on Apify build 0.1.92. Inwork is tracked in the source inventory for future access changes, but is not part of this snapshot's default run. The existing Profesia.cz integration and the legacy Inwork files are unchanged.
+This inventory describes the repository source configuration on `refactor-reset` (`ee405c9`), not a deployed Apify build. The Console defaults to 27 source selections across 26 runner groups and five retained offers per source. Inwork is tracked for future access changes but is not part of the default run. The existing Profesia.cz integration and legacy Inwork files are unchanged.
 
-This list distinguishes configured sources, inactive code, manual import and candidates from their access-policy status. The repository schema proposes 27 default source selections, including the two Titans aliases handled by one adapter. A listing or working adapter is not proof of permission to collect or reuse third-party data. Repository source selection is proposed; the deployed Actor and its saved runtime input remain unchanged.
+This list distinguishes configured sources, inactive code, manual import and candidates from their access-policy status. The repository schema defaults to 27 source selections, including the two Titans aliases handled by one adapter. A listing or working adapter is not proof of permission to collect or reuse third-party data. Source availability, saved Actor input and deployed version are not established by this repository snapshot.
+
+The per-source cap limits retained, relevant, distinct offers after shared filtering and deduplication. It is not a request-count or runtime limit: adapters may fetch listings/details or run child-Actor queries sequentially, and upstream limits may stop the search before enough relevant offers are found.
 
 ## Working source changes
 

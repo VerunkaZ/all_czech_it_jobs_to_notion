@@ -143,7 +143,7 @@
     "cities": {
       "title": "Cities",
       "type": "array",
-      "description": "Keep only offers located in these cities (e.g. Praha, Brno). Praha also matches Prague. Offers with no known location and remote or home-office offers are always kept. Leave empty for no city filter.",
+      "description": "Keep only offers located in these cities (e.g. Praha, Brno). Praha also matches Prague. Hybrid jobs must match a selected city. Jobs with no location or remote work available from Czechia are also included. Leave empty for no city filter.",
       "editor": "stringList",
       "default": ["Praha"]
     },

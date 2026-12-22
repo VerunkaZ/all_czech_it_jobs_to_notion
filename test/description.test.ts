@@ -58,7 +58,7 @@ describe('buildDescriptionToggle', () => {
 });
 
 describe('pushToNotion', () => {
-    it('writes offers from different sources with the source name as text', async () => {
+    it('writes offers from different sources with the source name as a select option', async () => {
         const creates: any[] = [];
         vi.stubGlobal('fetch', async (_url: string, init: any) => {
             creates.push(JSON.parse(init.body));
@@ -76,7 +76,7 @@ describe('pushToNotion', () => {
 
         expect(result.created).toBe(2);
         expect(result.failed).toBe(0);
-        expect(creates.map((body) => body.properties.Source.rich_text[0].text.content))
+        expect(creates.map((body) => body.properties.Source.select.name))
             .toEqual(['jobs.cz', 'linkedin.com']);
     }, 20000);
 

@@ -42,11 +42,9 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
 
 export async function runJooble(
     searchQueries: string[],
-    maxItems: number,
     apiKey = process.env.JOOBLE_API_KEY,
     request: typeof fetch = fetch,
 ): Promise<JobOffer[]> {
-    if (!Number.isFinite(maxItems) || maxItems < 1) return [];
     const key = apiKey?.trim();
     if (!key) throw new Error('Jooble: configure the Czech JOOBLE_API_KEY secret first.');
     const queries = [...new Set(searchQueries.map(clean).filter(Boolean))].slice(0, 5);
@@ -69,5 +67,5 @@ export async function runJooble(
     const value: unknown = await response.json().catch(() => {
         throw new Error('Jooble: invalid JSON response.');
     });
-    return parseJoobleResults(value, query).slice(0, maxItems);
+    return parseJoobleResults(value, query);
 }

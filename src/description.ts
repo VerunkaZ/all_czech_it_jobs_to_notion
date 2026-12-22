@@ -55,24 +55,17 @@ function plainRichText(content: string, link?: string) {
     return { type: 'text', text: link ? { content, link: { url: link } } : { content } };
 }
 
-function paragraphBlock(richText: unknown[]) {
+function paragraphBlock(richText: ReturnType<typeof plainRichText>[]) {
     return { object: 'block', type: 'paragraph', paragraph: { rich_text: richText } };
 }
 
-/**
- * Builds the collapsed toggle "Job Description" for an offer page body.
- * Returns null when the text is missing or not verified as complete, or when it would not fit
- * in one create request. Then only the normal card is saved and no link is set.
- * The toggle goes into the same create-page request as the card; no extra request is made.
- */
-export function buildDescriptionToggle(offer: JobOffer): Record<string, unknown> | null {
+/** Build the full page body. The writer handles transport limits. */
+export function buildDescriptionToggle(offer: JobOffer) {
     const text = offer.descriptionText;
     if (!text || !isCompleteText(text)) return null;
     const pieces = segmentText(text);
-    // Leave room for the original URL block.
-    if (pieces.length + 1 > NOTION_CHILD_LIMIT) return null;
 
-    const children: Record<string, unknown>[] = pieces.map((piece) => paragraphBlock([plainRichText(piece)]));
+    const children = pieces.map((piece) => paragraphBlock([plainRichText(piece)]));
     children.push(paragraphBlock([plainRichText('Original URL: '), plainRichText(offer.url.slice(0, NOTION_TEXT_LIMIT), offer.url)]));
 
     return {
