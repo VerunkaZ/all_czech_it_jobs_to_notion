@@ -5,7 +5,7 @@ The Actor creates one database page per matching new offer. This guide describes
 ## Configure the database
 
 1. Create a Notion integration via [My integrations](https://www.notion.so/my-integrations).
-2. Connect the integration to the target database, with permission to read and insert pages (and update pages if the description shortcut is needed).
+2. Connect the integration to the target database, with permission to read and insert pages and append blocks.
 3. Create the following properties. Names and types must match:
 
 | Property | Type | Purpose |
@@ -14,28 +14,28 @@ The Actor creates one database page per matching new offer. This guide describes
 | Company | Text | Employer |
 | Location | Text | Reported location |
 | Salary | Text | Reported salary, if available |
-| Source | Text | Source name as rich text, not a select |
+| Source | Select | Existing option matching the source ID |
 | URL | URL | Original offer link |
 | Query | Text | Source query |
 | Scraped | Date | Capture timestamp |
-| Job Description | URL (optional) | Shortcut to that same Notion page when a description was written |
+| Job Description | URL (optional) | Existing shortcut, left untouched |
 
 4. Copy the database ID from its URL. Set the secret environment variable `NOTION_TOKEN` in Apify; set `notion_database_id` in the environment or supply the fallback `notionDatabaseId` input. Do not copy the token into code, input JSON, screenshots or chat.
 
 ## Review offers without expanding table rows
 
-Open the individual page from the **Name** cell (hover and choose **Open**). When a usable description is found, the page body contains a collapsed **Job Description** toggle with the text, original URL and capture time. The table properties are separate from the page body. You can hide the optional Job Description URL shortcut from a database view without deleting it. The Actor currently still attempts to populate that shortcut; removing the mapping would require a separate code change.
+Open the page from **Name** to see the **Job Description** toggle. Its final paragraph links to the original offer. The capture time is in **Scraped**.
 
 Application statuses and other manually maintained workflow properties are not set by the Actor. They can be used independently of the fields listed above.
 
-Description text is split into rich-text segments within Notion's limits (at most 2,000 UTF-16 code units per segment and 100 child blocks including the URL and capture time). If the payload is not eligible or exceeds the supported limit, the page is created without the description toggle. The Actor does not backfill descriptions on existing pages.
+Descriptions use segments of at most 2,000 UTF-16 units. A short description is included in the create request. Larger descriptions are appended to one toggle in batches and verified against all returned paragraphs and the original link. A missing or unverified description leaves the card with its URL. Optional backfill requires a unique URL and an empty body.
 
 ## What happens on failure
 
 - The Actor first reads existing URL properties with pagination. If that read fails, it stops rather than risk writing duplicates.
 - A missing token/database ID skips Notion writes. An Indeed export previews by default unless Notion writes are explicitly enabled.
 - New page creation is attempted independently for each matching offer. A rejected page does not prevent later pages from being attempted.
-- The optional shortcut is added in a separate request after page creation. A failed shortcut request leaves the page and its description intact; it does not create another page.
+- A failed or unverified batch produces a review warning. Inspect that page before any manual repair. The Actor does not replay an ambiguous write or save an extra recovery record.
 - Existing cards, comments and user-managed statuses are not updated by this path.
 
 The parent dataset receives metadata only. External child Actor storage is separate and is not purged by this integration.

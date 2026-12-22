@@ -64,9 +64,9 @@ Contractors publishes a six-card page with explicit next-page links. The candida
 1. Read existing exact URL properties from Notion (if credentials/configuration exist). A failed database read stops the run instead of proceeding without this duplicate check.
 2. Run selected sources. Invalid ID/title/URL records are dropped; duplicate IDs within each runner are removed. Some adapters have their own discovery limits. Unknown source selections cause an error.
 3. Apply the shared city filter. The matching rules normalize accents and case, support Prague aliases/districts and allow unknown locations and remote-only locations. A known nonmatching city is not allowed solely for mentioning home office.
-4. Remove seen IDs and exact URLs already present in Notion, then apply inclusive and exclusive title keywords. At least one enabled include phrase is necessary. Apply the retained-offer cap per runner after these checks. Existing discovery budgets may yield fewer matches.
-5. Save matching metadata to the parent dataset. `descriptionText` is explicitly omitted, before Notion enrichment.
-6. If Notion writing is enabled and configured, enrich matching offers and attempt page creation. Update the in-memory seen-ID set only for successfully created pages, then persist up to 20,000 IDs (not in Indeed preview mode).
+4. Apply title keywords and exclusions, remove duplicates and previously seen offers, then enforce the retained limit per source. Only opt-in backfill can target a unique existing page. Upstream budgets may yield fewer matches.
+5. Enrich matching new offers when Notion is configured and writing is enabled. Push their metadata to the parent dataset without `descriptionText`.
+6. Create Notion pages. Only mark an offer seen when a complete description was written. Preserve the existing limit of 20,000 stored IDs and the preview exception.
 
 Canonical identities recognize Jobs.cz posting IDs across Jobs.cz subdomains, and Titans uses a reference code where available. Other adapters use canonical URLs or source-specific IDs. Alternate URLs and source-specific IDs can identify the same vacancy differently; query-string stripping can also collapse different deep links. There is no semantic employer/title matching and no atomic cross-run reservation of an ID. Avoid overlapping runs if duplicate protection matters.
 
@@ -82,7 +82,7 @@ With Notion configured and active, the same enrichment step processes matching n
 
 The Notion API version is pinned to 2022-06-28. Requests have a minimum spacing of roughly 350 ms; HTTP 429 responses are retried up to five total attempts using Retry-After or bounded exponential delay. The database query follows pagination. Page creation failures are logged and later pages are attempted.
 
-See [NOTION-PAGE.md](NOTION-PAGE.md) for the actual property mapping. A usable description becomes a collapsed page-body toggle containing text, original URL and capture time. The optional Job Description URL shortcut is patched after successful creation, with a second attempt on HTTP 5xx. If that optional request fails, the page remains. There is no automatic update or backfill of existing cards.
+See [NOTION-PAGE.md](NOTION-PAGE.md) for the property mapping. Source uses the existing select option. A description that exceeds 100 child blocks including the link, or a request over 500,000 bytes, uses a separate append sequence. The writer reads all result pages and compares the text and links. Unverified writes are reported for review. Ordinary inline creates retain their single-request behavior.
 
 ### Logs and troubleshooting
 
@@ -91,7 +91,7 @@ See [NOTION-PAGE.md](NOTION-PAGE.md) for the actual property mapping. A usable d
 | `SOURCE_RESULT` | Runner returned and kept counts, or reported failure (including available HTTP status). A runner may succeed with zero offers. |
 | `SOURCE_QUALITY` | returned, valid, duplicates, kept, outsideCity, filteredOut, matched, written, status. Counts describe the records returned by that runner, not every page or candidate internally discarded. Titans aliases are grouped. |
 | `NOTION_DESCRIPTION` | Aggregate complete, missing, redirects, secondRedirect and refused counts. "Complete" means accepted by the extractor; it does not prove that the entire original page was reproduced. |
-| `NOTION_SYNC` | written, partial, failed, preview_only, skipped_missing_config or skipped_no_matches. A page may succeed without a description or optional shortcut. |
+| `NOTION_SYNC` | written, partial, failed, preview_only, skipped_missing_config or skipped_no_matches. A page may succeed without a description. |
 
 If there are no matches, inspect source return counts, city rules, enabled keyword groups and the cap. For missing descriptions, distinguish a missing source field from a failed detail extraction, a blocked or expired URL, a second redirect, a JavaScript-only page and a Notion payload rejection. Compare the original posting with the page body for a representative authorized sample.
 
@@ -103,7 +103,7 @@ If there are no matches, inspect source return counts, city rules, enabled keywo
 - `src/types.ts`, `src/offer-fields.ts`: normalized types and fields.
 - `src/canonical.ts`, `src/dedup.ts`, `src/filters.ts`: identity and filtering.
 - `src/description.ts`, `src/page-description.ts`, `src/page-redirect.ts`: description eligibility, HTML recognition and redirect handling.
-- `src/notion.ts`: existing URLs, creation and description shortcut.
+- `src/notion.ts`: existing URLs, creation and description delivery.
 - `.actor/actor.json`, `.actor/input_schema.json`, `Dockerfile`, `package.json`, `tsconfig.json`: project configuration.
 - `test/`: 11 files with 48 declared test cases at the reviewed revision. No separate `test/main.test.ts` or dataset/output schema files are present.
 

@@ -69,7 +69,7 @@ LinkedIn and Glassdoor issue one child search per query/location pair, in sequen
 
 Use [the Notion setup guide](NOTION-PAGE.md) for exact property types and page layout. The parent dataset contains metadata, not description text. When Notion is configured, the Actor attempts to enrich matching new offers with a description, using a recognized source-provided text or a supported public detail page. It can follow at most one HTTP redirect. No browser rendering is implemented. Missing or unverifiable descriptions still allow the normal metadata card to be created; full-text coverage is not guaranteed. Child Actor datasets are independent and may retain their own outputs.
 
-The original URL is kept. Open the Name cell's page to view the description toggle. The optional Job Description URL shortcut points to the same Notion page. An existing-URL read failure aborts the run; individual source and page-write failures are logged and later work can continue.
+The original URL is kept. Open the Name cell's page to view the description toggle. The optional Job Description URL property is left untouched. Large descriptions are appended in batches and checked by reading the text and original link back from the same toggle. Interrupted writes require manual review. An existing-URL read failure aborts the run; individual source and page-write failures are logged and later work can continue.
 
 ## Run locally or on Apify
 
@@ -95,7 +95,7 @@ For an authorized live smoke test, use a small cap (5–10), explicitly select s
 | `src/types.ts`, `src/offer-fields.ts` | Input/offer contracts and normalized fields |
 | `src/canonical.ts`, `src/dedup.ts`, `src/filters.ts` | Identity, seen IDs, city and title filters |
 | `src/description.ts`, `src/page-description.ts`, `src/page-redirect.ts` | Description eligibility, extraction and controlled redirect handling |
-| `src/notion.ts` | Database URL read, page create and optional description shortcut |
+| `src/notion.ts` | URL lookup, page creation and verified description batches |
 | `.actor/`, `Dockerfile`, `package.json`, `tsconfig.json` | Runtime and input configuration |
 | `test/` | Parser, description, offer-field and integration-payload tests |
 

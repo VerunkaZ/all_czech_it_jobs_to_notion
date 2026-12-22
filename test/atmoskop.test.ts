@@ -36,7 +36,7 @@ test('uses actual shared filter and Notion writer, source capped, body preserves
     vi.stubGlobal('fetch',async (_url:string, init:any)=>{ requests.push(JSON.parse(init.body)); return new Response(JSON.stringify({id:'synthetic-page'}),{status:200}); });
     const result = await pushToNotion(offers,'fixture-token','fixture-db');
     expect(result.created).toBe(1);
-    expect(requests[0].properties.Source.rich_text[0].text.content).toBe('atmoskop.cz');
+    expect(requests[0].properties.Source.select.name).toBe('atmoskop.cz');
     expect(requests[0].children[0].toggle.children[0].paragraph.rich_text[0].text.content).toBe(FULL);
     expect(requests).toHaveLength(1);
 });

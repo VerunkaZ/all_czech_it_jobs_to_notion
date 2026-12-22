@@ -1,7 +1,7 @@
 import { log } from 'apify';
 import type { JobOffer } from './types.js';
 import { canonicalId } from './canonical.js';
-import { buildDescriptionToggle } from './description.js';
+import { buildDescriptionToggle, NOTION_CHILD_LIMIT } from './description.js';
 
 // Notion REST API. Pinned version header is required.
 const NOTION_API = 'https://api.notion.com/v1';
@@ -46,13 +46,73 @@ async function notionRequest(url: string, method: string, token: string, body: u
     }
 }
 
+type Description = NonNullable<ReturnType<typeof buildDescriptionToggle>>;
+type TextBlock = { type?: string; paragraph?: { rich_text?: { text?: { content?: string; link?: { url?: string } } }[] } };
+const NOTION_PAYLOAD_BYTES = 500_000;
+const blockId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function fits(body: unknown): boolean {
+    return Buffer.byteLength(JSON.stringify(body)) <= NOTION_PAYLOAD_BYTES;
+}
+
+function paragraphContent(block: TextBlock) {
+    return block.paragraph?.rich_text?.map(({ text }) => [text?.content, text?.link?.url ?? null]);
+}
+
+/** Append only to the toggle returned by this write. Never replay an ambiguous append. */
+async function appendAndVerify(pageId: string, description: Description, token: string): Promise<boolean> {
+    if (!blockId.test(pageId)) return false;
+    const expected = description.toggle.children;
+    let toggleId: string | undefined;
+    let offset = 0;
+    while (offset < expected.length) {
+        const batch = expected.slice(offset, offset + NOTION_CHILD_LIMIT);
+        const body = toggleId ? { children: batch } : {
+            children: [{ ...description, toggle: { ...description.toggle, children: batch } }],
+        };
+        // Non-ASCII text and JSON escaping can exceed the byte limit before the block limit.
+        while (batch.length && !fits(body)) batch.splice(Math.floor(batch.length / 2));
+        if (!batch.length) return false;
+        const response = await notionRequest(`${NOTION_API}/blocks/${toggleId ?? pageId}/children`, 'PATCH', token, body);
+        if (!response.ok) return false;
+        const data = await response.json() as { results?: { id?: string; type?: string }[] };
+        if (!toggleId) {
+            const block = data.results?.[0];
+            if (block?.type !== 'toggle' || !block.id || !blockId.test(block.id)) return false;
+            toggleId = block.id;
+        }
+        offset += batch.length;
+    }
+
+    const cursors = new Set<string>();
+    let cursor: string | undefined;
+    let checked = 0;
+    for (;;) {
+        const params = new URLSearchParams({ page_size: '100' });
+        if (cursor) params.set('start_cursor', cursor);
+        const read = await notionRequest(`${NOTION_API}/blocks/${toggleId}/children?${params}`, 'GET', token, undefined);
+        if (!read.ok) return false;
+        const data = await read.json() as { results?: TextBlock[]; has_more?: boolean; next_cursor?: string };
+        if (!Array.isArray(data.results) || !data.results.length) return false;
+        for (const block of data.results) {
+            const original = expected[checked++];
+            if (!original || block.type !== 'paragraph' ||
+                JSON.stringify(paragraphContent(block)) !== JSON.stringify(paragraphContent(original))) return false;
+        }
+        if (data.has_more === false) return checked === expected.length;
+        if (!data.has_more || checked >= expected.length || !data.next_cursor || cursors.has(data.next_cursor)) return false;
+        cursor = data.next_cursor;
+        cursors.add(cursor);
+    }
+}
+
 /**
  * Creates one page per job offer in the given Notion database.
  * Returns the offers that were written, so the caller marks only those as seen.
  *
  * The database must have these properties (names are case-sensitive):
  *   Name (title), Company (rich text), Location (rich text), Salary (rich text),
- *   Source (rich text), URL (url), Query (rich text), Scraped (date)
+ *   Source (select), URL (url), Query (rich text), Scraped (date)
  *
  * The integration must be shared with the database in Notion
  * (database "..." menu > Connections > add your integration).
@@ -74,27 +134,39 @@ export async function pushToNotion(
                 Company: richText(offer.company),
                 Location: richText(offer.location),
                 Salary: richText(offer.salary),
-                Source: richText(offer.source),
+                Source: { select: { name: offer.source } },
                 URL: { url: offer.url },
                 Query: richText(offer.query),
                 Scraped: { date: { start: offer.scrapedAt } },
             },
-            ...(description ? { children: [description] } : {}),
         };
-
+        const inline = description && description.toggle.children.length <= NOTION_CHILD_LIMIT
+            ? { ...body, children: [description] } : null;
+        const request = inline && fits(inline) ? inline : body;
+        let createdId: string | undefined;
         try {
-            const res = await notionRequest(`${NOTION_API}/pages`, 'POST', token, body);
+            const res = await notionRequest(`${NOTION_API}/pages`, 'POST', token, request);
             if (!res.ok) {
                 failed++;
                 log.warning(`Notion rejected "${offer.title}": ${res.status} ${await res.text()}`);
                 continue;
             }
+            if (description && request === body) {
+                createdId = ((await res.json()) as { id?: string }).id;
+                if (!createdId || !await appendAndVerify(createdId, description, token)) {
+                    throw new Error('Unconfirmed description');
+                }
+            }
             written.push(offer);
 
         } catch (error) {
             failed++;
-            const message = error instanceof Error ? error.message : String(error);
-            log.warning(`Notion could not write "${offer.title}" from ${offer.source}: ${message}`);
+            if (description && request === body) {
+                log.warning(`Notion description needs review for ${offer.source}, page ${createdId ?? 'unknown'}.`);
+            } else {
+                const message = error instanceof Error ? error.message : String(error);
+                log.warning(`Notion could not write "${offer.title}" from ${offer.source}: ${message}`);
+            }
         }
     }
 
@@ -106,7 +178,7 @@ export async function backfillDescription(offer: JobOffer, pageId: string, token
     const description = buildDescriptionToggle(offer);
     if (!description) return 'missing';
     // Real Notion page IDs are UUIDs; do not allow arbitrary path construction.
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pageId)) return 'failed';
+    if (!blockId.test(pageId)) return 'failed';
     const endpoint = `${NOTION_API}/blocks/${pageId}/children`;
     try {
         const initial = await notionRequest(endpoint + '?page_size=100', 'GET', token, undefined);
@@ -121,19 +193,12 @@ export async function backfillDescription(offer: JobOffer, pageId: string, token
                 (strings(b) === 'Original URL: ' + offer.url || /^Captured: \d{4}-\d{2}-\d{2}T[0-9:.]+Z$/.test(strings(b))))) return 'generated-only-review';
             return 'nonempty';
         }
-        const response = await notionRequest(endpoint, 'PATCH', token, { children: [description] });
-        if (!response.ok) return 'failed';
-        const appended = await response.json() as { results?: {id?: string; type?: string}[] };
-        const block = appended.results?.[0];
-        if (block?.type !== 'toggle' || !block.id || !/^[0-9a-f-]{36}$/i.test(block.id)) return 'failed';
-        const readback = await notionRequest(`${NOTION_API}/blocks/${block.id}/children?page_size=100`, 'GET', token, undefined);
-        if (!readback.ok) return 'failed';
-        const actual = await readback.json() as { results?: any[]; has_more?: boolean };
-        const expected = (description.toggle as {children: any[]}).children;
-        const text = (b: any) => b.paragraph?.rich_text?.map((t:any) => ({content:t.text?.content, link:t.text?.link?.url ?? null}));
-        if (actual.has_more || !Array.isArray(actual.results) || JSON.stringify(actual.results.map(text)) !== JSON.stringify(expected.map(text))) return 'failed';
-        return 'written';
-    } catch { return 'failed'; }
+        if (await appendAndVerify(pageId, description, token)) return 'written';
+    } catch {
+        // A lost response can mean a partial write. Never append a second toggle here.
+    }
+    log.warning(`Notion backfill needs review for page ${pageId}.`);
+    return 'failed';
 }
 
 /**

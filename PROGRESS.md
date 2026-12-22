@@ -1,5 +1,11 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Restart from 9e9f29e — offline verification
+
+The Console and runtime default to Praha and five offers. The parent applies its cap after relevance and duplicate checks. Simulated listings cover Prague and non-Prague locations, exclusions and previously seen offers. Source selection is unchanged.
+
+Read-only inspection confirmed Source is a select. The compiled Actor sent a synthetic Brno vacancy through the Lever adapter to a simulated Notion endpoint. A long description and link occupied 129 blocks on one page. Two successful appends, a simulated 429 and four readback pages preserved the text. Tests also cover a lost response and altered text or link. No live collection, database writes or deployment were performed. Other sources still need individual end-to-end verification.
+
 ## ITjobs RSS and Manpower IT candidate integration — 22 December 2026
 
 Two proposed main sources (26 repository defaults after the change); no other default settings altered. ITjobs public RSS, current listing (23 positions), same-ID numeric detail redirect, full three-section native detail and Brno location observed in browser. Manpower IT listing displayed 32 positions and the native query-based detail with full content, alternate work-location wording and application ID observed. Both use stable source IDs, exclude recruiter contact cards, retain the original detail URL and share title/city filtering, accepted cap and Notion writer.
