@@ -64,7 +64,7 @@ This was a static repository review, not a test execution or an Apify deployment
 | Area | Implementation | Remaining verification or limitation |
 |---|---|---|
 | Sources | 22 standard selections; Titans aliases share a runner. Manual authorized Indeed export is separate. | Source-by-source access, availability and coverage depend on the actual run. |
-| Filtering | Shared city/title filters and runner caps; some internal prefiltering. | Console defaults differ from a direct empty JSON input; searchQueries is not a Console schema field. |
+| Filtering | Shared city/title filters and runner caps; some internal prefiltering. | Missing role settings now use Console defaults. The searchQueries field remains outside the Console schema. |
 | Deduplication | IDs, prior successful writes and exact existing Notion URLs. | Different URLs can still duplicate; overlapping runs are not protected atomically. |
 | Descriptions | Shared enrichment, one redirect, metadata-only parent dataset, Notion page toggle. | Not every source/detail returns a verifiable description; child datasets are independent. |
 | Notion | Page creation and optional description URL shortcut. | Latest live target database schema, full descriptions and shortcut readback are unverified. |

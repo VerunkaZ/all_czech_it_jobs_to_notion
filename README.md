@@ -57,7 +57,7 @@ Source adapters may apply additional filters before the shared pipeline. Missing
 | `notionDatabaseId` | Fallback database ID for Notion. |
 | `indeedExport`, `indeedExportWriteToNotion` | Authorized Czech JSON export, preview by default. A nonempty export runs independently of normal sources. |
 
-Saved run input overrides defaults. Direct execution with an empty JSON input is different from the Console defaults: no explicitly enabled keyword group, so without custom keywords no title matches. The parent applies the per-source cap after city, title and duplicate checks. Upstream searches and detail budgets can still limit the candidates returned.
+Saved run input overrides defaults. If the Actor receives neither role groups nor custom keywords, it uses Data and BI, the Console custom keywords and the default senior exclusion. An explicit exclusion list, including an empty one, takes precedence. The parent applies the per-source cap after city, title and duplicate checks. Upstream searches and detail budgets can still limit the candidates returned.
 
 LinkedIn and Glassdoor issue one child search per query/location pair, in sequence, with the remaining source budget. With no cities, they use Czech Republic. These are not single combined searches; the integrations have not been verified by a live run in this review. Glassdoor is intended only for the internally authorized use described by the operator.
 

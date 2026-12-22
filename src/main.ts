@@ -67,6 +67,10 @@ await Actor.init();
 
 const input = ((await Actor.getInput<Input>()) ?? {}) as Input;
 
+// The local SDK fills schema defaults only when the schema is available.
+const groupNames = Object.keys(KEYWORD_GROUPS);
+const useRoleDefaults = input.customKeywords === undefined && groupNames.every((g) => input[g as keyof Input] === undefined);
+
 const {
     searchQueries = ['data engineer', 'data analyst', 'python', 'machine learning', 'bi developer'],
     sources = [
@@ -76,8 +80,8 @@ const {
         'dobraprace.cz', 'mpsv.cz', 'hitprace.cz', 'lever.co', 'greenhouse.io', 'itjobs.cz', 'manpowerit.cz',
     ],
     maxItemsPerSource = 5,
-    customKeywords = [],
-    excludeKeywords = [],
+    customKeywords = useRoleDefaults ? ['AI engineer', 'AI data', 'AI developer', 'Agentic'] : [],
+    excludeKeywords = useRoleDefaults ? ['senior'] : [],
     notionDatabaseId: notionDatabaseIdInput,
     cities = ['Praha'],
 } = input as Input;
@@ -86,7 +90,7 @@ const {
 const notionDatabaseId = process.env.notion_database_id ?? notionDatabaseIdInput;
 
 // Keywords come from the enabled groups plus the user's custom words.
-const enabledGroups = Object.keys(KEYWORD_GROUPS).filter((g) => input[g as keyof Input] === true);
+const enabledGroups = useRoleDefaults ? ['groupDataBi'] : groupNames.filter((g) => input[g as keyof Input] === true);
 const keywords = activeKeywords(enabledGroups, customKeywords);
 
 // Offers already in the Notion database are skipped before scraping.

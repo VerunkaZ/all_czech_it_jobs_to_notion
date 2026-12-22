@@ -51,3 +51,37 @@ test('omitted cities use Praha, while an explicit empty list disables city filte
     expect(await preview(undefined, places)).toEqual(['Prague', 'Praha 6']);
     expect(await preview([], places)).toEqual(places);
 });
+
+async function rolePreview(selection: Record<string, unknown>) {
+    vi.stubEnv('NOTION_TOKEN', undefined);
+    vi.stubEnv('notion_database_id', undefined);
+    actor.getInput.mockReturnValue({
+        ...selection,
+        indeedExport: ['Data Engineer', 'Agentic', 'Senior Data Engineer', 'Tester'].map((title, i) => ({
+            title, countryCode: 'CZ', location: 'Praha',
+            url: 'https://cz.indeed.com/viewjob?jk=' + String(i + 1).padStart(16, '0'),
+        })),
+    });
+    await import('../src/main.js');
+    return (actor.pushData.mock.calls[0]?.[0] ?? []).map((row: { title: string }) => row.title);
+}
+
+test('absent role settings match the Console group, extra keywords and exclusions', async () => {
+    const { properties } = JSON.parse(readFileSync('.actor/input_schema.json', 'utf8'));
+    expect(properties.groupDataBi.default).toBe(true);
+    expect(properties.customKeywords.default).toContain('Agentic');
+    expect(properties.excludeKeywords.default).toContain('senior');
+    expect(await rolePreview({})).toEqual(['Data Engineer', 'Agentic']);
+});
+test('explicit empty exclusions still allow senior roles', async () => {
+    expect(await rolePreview({ excludeKeywords: [] })).toEqual(['Data Engineer', 'Agentic', 'Senior Data Engineer']);
+});
+test('explicitly disabling the group keeps all roles off', async () => {
+    expect(await rolePreview({ groupDataBi: false })).toEqual([]);
+});
+test('a saved custom selection does not inherit other roles', async () => {
+    expect(await rolePreview({ customKeywords: ['Tester'] })).toEqual(['Tester']);
+});
+test('a saved group does not inherit the default group or extra keywords', async () => {
+    expect(await rolePreview({ groupQaTesting: true })).toEqual(['Tester']);
+});
