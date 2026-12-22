@@ -72,7 +72,7 @@ LinkedIn and Glassdoor issue one child search per query/location pair, in sequen
 
 Use [the Notion setup guide](NOTION-PAGE.md) for exact property types and page layout. The parent dataset contains metadata, not description text. When Notion is configured, the Actor attempts to enrich matching new offers with a description, using a recognized source-provided text or a supported public detail page. It can follow at most one HTTP redirect. No browser rendering is implemented. A genuine excerpt creates a clearly labelled incomplete description; an offer with no text is deferred and retried. Full-text coverage is not guaranteed. Child Actor datasets are independent and may retain their own outputs.
 
-The original URL is kept. Open the Name cell's page to view the description toggle. The Actor validates the readable Notion database schema and existing URL index before collection. Individual source and page-write failures are reported using sanitized diagnostics. Do not overlap runs targeting the same database; this is an operational assumption, not an atomic lock.
+The original URL is kept. Open the Name cell's page to view the description toggle. The Actor validates the readable Notion database schema and existing URL index before collection. `Source` may be a Select or Text property; the page payload uses the detected type. Individual source and page-write failures are reported using sanitized diagnostics. Do not overlap runs targeting the same database; this is an operational assumption, not an atomic lock.
 
 ## Run locally or on Apify
 

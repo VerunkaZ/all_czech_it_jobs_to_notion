@@ -1,4 +1,4 @@
-import { mockNotionReadback } from './fixtures/notion-readback.js';
+import { mockNotionReadback, notionFixtureSchema } from './fixtures/notion-readback.js';
 import { expect, test, vi } from 'vitest';
 const state = vi.hoisted(() => ({ dataset: [] as any[], requests: [] as any[], seen: [] as string[] }));
 const board = { site: 'fixture', company: 'Fixture Co', region: 'global' };
@@ -51,7 +51,15 @@ const row = (n: number, title: string, city: string) => ({
 });
 const FULL = 'Role\n• Full responsibility\n\nRequirements\n• SQL and Python\n\nClosing details.';
 test('actual Actor entry point: only Brno match, full list-only text plus URL in Notion, no description in Apify data', async () => {
-    const notion = mockNotionReadback(state.requests);
+    // Read-only production schema inspection found Source is Select, not rich text.
+    // Synthetic response preserves the observed property names/types without any live IDs or data.
+    const notion = mockNotionReadback(state.requests, {
+        ...notionFixtureSchema,
+        Source: { type: 'select' },
+        'Application Status': { type: 'select' },
+        'Listing Status': { type: 'select' },
+        'Job Description': { type: 'url' },
+    });
     vi.stubEnv('NOTION_TOKEN', 'fixture-token');
     vi.stubEnv('notion_database_id', 'fixture-db');
     vi.stubGlobal(
@@ -78,6 +86,10 @@ test('actual Actor entry point: only Brno match, full list-only text plus URL in
         expect(state.dataset[0]).not.toHaveProperty('descriptionText');
         expect(state.dataset[0].url).toBe(url(1));
         const create = state.requests.find((x) => x.u.endsWith('/pages')).body;
+        expect(create.properties.Source).toEqual({ select: { name: 'lever.co' } });
+        expect(create.properties).not.toHaveProperty('Application Status');
+        expect(create.properties).not.toHaveProperty('Listing Status');
+        expect(create.properties).not.toHaveProperty('Job Description');
         const content = create.children[0].toggle.children;
         expect(content[0].paragraph.rich_text[0].text.content).toBe(FULL);
         expect(content[1].paragraph.rich_text[1].text.link.url).toBe(url(1));

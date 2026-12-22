@@ -65,7 +65,7 @@ test('Notion preflight accepts the documented table schema', async () => {
         'fetch',
         vi.fn(async () => json({ properties: schema })),
     );
-    await expect(preflightNotionDatabase('fixture-token', 'fixture-db')).resolves.toBeUndefined();
+    await expect(preflightNotionDatabase('fixture-token', 'fixture-db')).resolves.toBe('rich_text');
 });
 test('read-only database query retries transient response and has a timeout signal', async () => {
     vi.useFakeTimers();
@@ -155,4 +155,27 @@ test('read transport failure retries but a timed-out create is never resent', as
     await vi.runAllTimersAsync();
     expect((await pending).failed).toBe(1);
     expect(write).toHaveBeenCalledTimes(1);
+});
+
+test('preflight recognizes the current Notion Source select property', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => json({ properties: { ...schema, Source: { type: 'select' } } })),
+    );
+    const assertion = expect(preflightNotionDatabase('fixture-token', 'fixture-db')).resolves.toBe('select');
+    await vi.runAllTimersAsync();
+    await assertion;
+});
+test('preflight rejects unexpected Source types with actionable mismatch information', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => json({ properties: { ...schema, Source: { type: 'number' } } })),
+    );
+    const assertion = expect(preflightNotionDatabase('fixture-token', 'fixture-db')).rejects.toThrow(
+        /Source.*rich_text.*select.*number/,
+    );
+    await vi.runAllTimersAsync();
+    await assertion;
 });

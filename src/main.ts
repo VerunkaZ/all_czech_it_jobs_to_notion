@@ -195,8 +195,10 @@ for (const id of sources) {
 }
 const effectiveSources: JobOffer['source'][] = manualIndeed ? ['indeed.com'] : [...selected];
 
-if (notionAuthToken && notionDatabaseId && !indeedPreview)
-    await preflightNotionDatabase(notionAuthToken, notionDatabaseId);
+const notionSourceType =
+    notionAuthToken && notionDatabaseId && !indeedPreview
+        ? await preflightNotionDatabase(notionAuthToken, notionDatabaseId)
+        : undefined;
 const seen = await loadSeenIds();
 const existingNotionPages =
     notionAuthToken && notionDatabaseId
@@ -455,7 +457,7 @@ if (ready.length)
             descriptionState: descriptionState({ ...metadata, descriptionText: _descriptionText }),
         })),
     );
-if (pending && notionAuthToken && notionDatabaseId) {
+if (pending && notionAuthToken && notionDatabaseId && notionSourceType) {
     // Save retry metadata before sending any Notion write; never store the description body in Apify.
     for (const offer of ready) rememberPending(offer);
     await pending.persist();
@@ -491,7 +493,7 @@ if (pending && notionAuthToken && notionDatabaseId) {
     log.info('NOTION_BACKFILL ' + JSON.stringify(outcomes));
     const writable = ready.filter((offer) => descriptionState(offer) !== 'missing');
     const result = writable.length
-        ? await pushToNotion(writable, notionAuthToken, notionDatabaseId)
+        ? await pushToNotion(writable, notionAuthToken, notionDatabaseId, notionSourceType)
         : { created: 0, failed: 0, written: [], verified: [], outcomes: [] };
     for (const outcome of result.outcomes) {
         const report = reportFor(outcome.offer.source);

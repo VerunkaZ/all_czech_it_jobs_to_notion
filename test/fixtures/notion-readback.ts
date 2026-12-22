@@ -11,7 +11,7 @@ export const notionFixtureSchema = Object.fromEntries(
     }).map(([name, type]) => [name, { type }]),
 );
 /** Synthetic Notion endpoint that reads back created toggle content instead of returning an unverified ID. */
-export function mockNotionReadback(requests: { u: string; body: unknown }[]) {
+export function mockNotionReadback(requests: { u: string; body: unknown }[], schema = notionFixtureSchema) {
     const pages = new Map<string, { id: string; type: string; toggle: { children: unknown[] } }[]>();
     const children = new Map<string, unknown[]>();
     let next = 1;
@@ -20,9 +20,17 @@ export function mockNotionReadback(requests: { u: string; body: unknown }[]) {
         const body = init.body ? JSON.parse(String(init.body)) : undefined;
         requests.push({ u, body });
         if (u.endsWith('/databases/fixture-db') && init.method === 'GET')
-            return new Response(JSON.stringify({ properties: notionFixtureSchema }));
+            return new Response(JSON.stringify({ properties: schema }));
         if (u.endsWith('/query')) return new Response(JSON.stringify({ results: [], has_more: false }));
         if (u.endsWith('/pages') && init.method === 'POST') {
+            for (const [name, value] of Object.entries(body.properties ?? {})) {
+                const type = schema[name]?.type;
+                if (!type || !(type in (value as object)))
+                    return new Response(
+                        JSON.stringify({ message: 'Property payload does not match schema: ' + name }),
+                        { status: 400 },
+                    );
+            }
             const page = id();
             const blocks = (body.children ?? []).map(
                 (b: { type: string; toggle: { children: unknown[] } }) => ({ ...b, id: id() }),

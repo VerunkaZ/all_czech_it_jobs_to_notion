@@ -80,6 +80,7 @@ type Block = {
     toggle?: { rich_text: Rich[]; children?: Block[] };
     paragraph?: { rich_text: Rich[] };
 };
+type SourcePropertyType = 'rich_text' | 'select';
 type DescriptionWrite = {
     offer: JobOffer;
     pageId?: string;
@@ -219,6 +220,7 @@ export async function pushToNotion(
     offers: JobOffer[],
     token: string,
     databaseId: string,
+    sourcePropertyType: SourcePropertyType = 'rich_text',
 ): Promise<{
     created: number;
     failed: number;
@@ -239,7 +241,10 @@ export async function pushToNotion(
                 Company: richText(offer.company),
                 Location: richText(offer.location),
                 Salary: richText(offer.salary),
-                Source: richText(offer.source),
+                Source:
+                    sourcePropertyType === 'select'
+                        ? { select: { name: offer.source } }
+                        : richText(offer.source),
                 URL: { url: offer.url },
                 Query: richText(offer.query),
                 Scraped: { date: { start: offer.scrapedAt } },
@@ -365,13 +370,15 @@ export async function backfillDescription(
 }
 
 /** Verify the target property mapping before collection. This checks readable schema, not write permission. */
-export async function preflightNotionDatabase(token: string, databaseId: string): Promise<void> {
+export async function preflightNotionDatabase(
+    token: string,
+    databaseId: string,
+): Promise<SourcePropertyType> {
     const required = {
         Name: 'title',
         Company: 'rich_text',
         Location: 'rich_text',
         Salary: 'rich_text',
-        Source: 'rich_text',
         URL: 'url',
         Query: 'rich_text',
         Scraped: 'date',
@@ -385,9 +392,18 @@ export async function preflightNotionDatabase(token: string, databaseId: string)
     if (!res.ok) throw new Error('Notion database preflight failed: HTTP ' + res.status);
     const data = (await res.json()) as { properties?: Record<string, { type?: string }> };
     for (const [name, type] of Object.entries(required)) {
-        if (data.properties?.[name]?.type !== type)
-            throw new Error('Notion database property mismatch: ' + name);
+        const actual = data.properties?.[name]?.type;
+        if (actual !== type)
+            throw new Error(
+                `Notion database property mismatch: ${name} (expected ${type}, received ${actual ?? 'missing'})`,
+            );
     }
+    const sourceType = data.properties?.Source?.type;
+    if (sourceType !== 'rich_text' && sourceType !== 'select')
+        throw new Error(
+            `Notion database property mismatch: Source (expected rich_text or select, received ${sourceType ?? 'missing'})`,
+        );
+    return sourceType;
 }
 
 /**
