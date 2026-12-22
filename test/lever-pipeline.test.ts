@@ -68,7 +68,7 @@ test('actual Actor entry point: only Brno match, full list-only text plus URL in
                     ]),
                     { headers: { 'content-type': 'application/json' } },
                 );
-            if (u.startsWith('https://api.notion.com/v1/')) return notion(u,init);
+            if (u.startsWith('https://api.notion.com/v1/')) return notion(u, init);
             throw Error('unexpected network URL');
         }),
     );

@@ -27,11 +27,16 @@ function asText(body: ReturnType<ReturnType<typeof load>>, includePartial = fals
             .replace(/\n{3,}/g, '\n\n')
             .trim(),
     };
-    return includePartial ? readDescription(raw, true).descriptionText ?? null : readFullDescription(raw);
+    return includePartial ? (readDescription(raw, true).descriptionText ?? null) : readFullDescription(raw);
 }
 
 /** Extract a complete description tied to the offer title from a public detail page. */
-export function extractPageDescription(html: string, url: URL, title: string, includePartial = false): string | null {
+export function extractPageDescription(
+    html: string,
+    url: URL,
+    title: string,
+    includePartial = false,
+): string | null {
     const $ = load(html);
     const structured = new Map<string, boolean>();
 
@@ -56,7 +61,9 @@ export function extractPageDescription(html: string, url: URL, title: string, in
                     const fragment = load(entry.description);
                     const text = asText(fragment('body'), true);
                     if (text) {
-                        const complete = readDescription({...entry,description_text:text},true).descriptionState === 'complete';
+                        const complete =
+                            readDescription({ ...entry, description_text: text }, true).descriptionState ===
+                            'complete';
                         // Conflicting flags must not promote a known preview.
                         structured.set(text, (structured.get(text) ?? true) && complete);
                     }
@@ -70,7 +77,10 @@ export function extractPageDescription(html: string, url: URL, title: string, in
         }
     }
 
-    if (structured.size === 1) { const [text, complete] = [...structured][0]; return complete || includePartial ? text : null; }
+    if (structured.size === 1) {
+        const [text, complete] = [...structured][0];
+        return complete || includePartial ? text : null;
+    }
     if (structured.size > 1) return null;
 
     const matchingHeading = $('h1, [itemprop="title"]')
@@ -82,7 +92,7 @@ export function extractPageDescription(html: string, url: URL, title: string, in
                 '#job-description, #jobDescriptionText, [id*="job-description"], [class*="job-description"], ' +
                 '[data-automation-id="jobPostingDescription"], [data-testid*="description"]',
         );
-        if (marked.length === 1) return asText(marked,includePartial);
+        if (marked.length === 1) return asText(marked, includePartial);
     }
 
     if (
@@ -99,7 +109,7 @@ export function extractPageDescription(html: string, url: URL, title: string, in
             if (lead.length <= 1 && rows.length) {
                 const content = $('<div></div>').append(lead.clone(), rows.clone());
                 content.find('button, a[href^="mailto:"], a[href^="tel:"], [role="button"], .btn').remove();
-                return asText(content,includePartial);
+                return asText(content, includePartial);
             }
         }
     }
@@ -128,7 +138,7 @@ export function extractPageDescription(html: string, url: URL, title: string, in
                     benefits.clone(),
                 );
                 content.find('button, a[href^="mailto:"], a[href^="tel:"], [role="button"], .btn').remove();
-                return asText(content,includePartial);
+                return asText(content, includePartial);
             }
         }
     }
@@ -139,7 +149,7 @@ export function extractPageDescription(html: string, url: URL, title: string, in
                 $(element).prev().find('.JobDescriptionHeading').addBack('.JobDescriptionHeading').length > 0,
         );
         const body = rich.length === 0 && $('.JobDescriptionHeading').length > 0 ? $('.RichContent') : rich;
-        if (body.length === 1 && body.is('div')) return asText(body,includePartial);
+        if (body.length === 1 && body.is('div')) return asText(body, includePartial);
     }
 
     return null;

@@ -12,22 +12,22 @@ The Notion token is read from the secret `NOTION_TOKEN`. Database ID resolution 
 
 ### Source dispatch
 
-| Source | Current implementation |
-|---|---|
-| Jobs.cz | Child Actor, one query at a time; detail collection off. Listing metadata is normalized. |
-| Profesia.cz | Child Actor, one query at a time, remaining source budget. |
-| StartupJobs.cz | Child Actor, all queries in one run, details/company enrichment off. Combined returned offers are capped by the parent pipeline. |
-| LinkedIn | Child Actor, sequential query/location pairs with remaining budget; Czech Republic fallback when no cities given. The implementation changed on 22 December; latest live verification is not established. |
-| GetJob.cz | Direct IT listing response; native offers only, query matching in title/tags and shared city/relevance checks, up to five listing pages. An HTTP refusal or unexpected response is a source failure. |
-| Cocuma | Custom parser, one listing page per query in the current dispatch; shared city filter. No separate current `cocumaCities` or `cocumaMaxPages` input. |
-| Titans and join.titans.eu | Shared custom runner; two listing families, up to eight listing pages per family, one accepted-offer budget. Both use the `titans.cz` source label. Selecting either can read both. |
-| Jooble | Official API adapter; up to five distinct search terms and one request page per term. |
-| MPSV | Open-data adapter using recent vacancy data and municipality mapping. |
-| Lever | Official public employer Postings API, one source budget across configurable boards; global and EU instances supported. |
-| Greenhouse | Official public employer Job Board API with full post content; one source budget across configurable boards. |
-| ITjobs.cz | Operator-published RSS discovery with complete native detail. |
-| Manpower IT | Observed public listing and detail paths, preserving query-based vacancy IDs. |
-| Other standard custom adapters | junior.guru, DataTalk, Jobsik, CoolJobs, Jobstack, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace and Hitprace. |
+| Source                         | Current implementation                                                                                                                                                                                    |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Jobs.cz                        | Child Actor, one query at a time; detail collection off. Listing metadata is normalized.                                                                                                                  |
+| Profesia.cz                    | Child Actor, one query at a time, remaining source budget.                                                                                                                                                |
+| StartupJobs.cz                 | Child Actor, all queries in one run, details/company enrichment off. Combined returned offers are capped by the parent pipeline.                                                                          |
+| LinkedIn                       | Child Actor, sequential query/location pairs with remaining budget; Czech Republic fallback when no cities given. The implementation changed on 22 December; latest live verification is not established. |
+| GetJob.cz                      | Direct IT listing response; native offers only, query matching in title/tags and shared city/relevance checks, up to five listing pages. An HTTP refusal or unexpected response is a source failure.      |
+| Cocuma                         | Custom parser, one listing page per query in the current dispatch; shared city filter. No separate current `cocumaCities` or `cocumaMaxPages` input.                                                      |
+| Titans and join.titans.eu      | Shared custom runner; two listing families, up to eight listing pages per family, one accepted-offer budget. Both use the `titans.cz` source label. Selecting either can read both.                       |
+| Jooble                         | Official API adapter; up to five distinct search terms and one request page per term.                                                                                                                     |
+| MPSV                           | Open-data adapter using recent vacancy data and municipality mapping.                                                                                                                                     |
+| Lever                          | Official public employer Postings API, one source budget across configurable boards; global and EU instances supported.                                                                                   |
+| Greenhouse                     | Official public employer Job Board API with full post content; one source budget across configurable boards.                                                                                              |
+| ITjobs.cz                      | Operator-published RSS discovery with complete native detail.                                                                                                                                             |
+| Manpower IT                    | Observed public listing and detail paths, preserving query-based vacancy IDs.                                                                                                                             |
+| Other standard custom adapters | junior.guru, DataTalk, Jobsik, CoolJobs, Jobstack, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace and Hitprace.                                                                |
 
 The full tracked catalogue is [sources-list.md](sources-list.md). Inwork and Tip-prace are legacy code excluded from default selection; they require an appropriate access path and should not be treated as verified live integrations. Glassdoor and Contractors.cz remain candidates. Inclusion in the catalogue does not establish permission to collect data.
 
@@ -85,13 +85,13 @@ See [NOTION-PAGE.md](NOTION-PAGE.md) for the actual property mapping. A usable d
 
 ### Logs and troubleshooting
 
-| Signal | Interpretation |
-|---|---|
-| `SOURCE_RESULT` | Runner returned and kept counts, or reported failure (including available HTTP status). A runner may succeed with zero offers. |
-| `SOURCE_QUALITY` | returned, valid, duplicates, kept, outsideCity, filteredOut, matched, written, status. Instrumented discovery adapters also report discovery status, request count and dataset reads where applicable; legacy adapters report unknown discovery coverage. Counts describe returned records, not every candidate discarded upstream. Additional fields distinguish processed, deferredByRunLimit, completeVerified, partialVerified, missing, writeUnverified and backfilled; diagnostics contain safe error categories rather than raw provider payloads. |
-| `NOTION_DESCRIPTION` | Aggregate complete, partial, missing, redirects, secondRedirect and refused counts. "Complete" means accepted by the extractor; it does not prove that the entire original page was reproduced. |
-| `RUN_BUDGET` | Global limit, eligible candidates, processed and deferred counts. |
-| `NOTION_SYNC` | written, partial, failed, preview_only, skipped_missing_config or skipped_no_matches. Created pages, verified complete descriptions, deferred missing descriptions and failures are distinguished. |
+| Signal               | Interpretation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SOURCE_RESULT`      | Runner returned and kept counts, or reported failure (including available HTTP status). A runner may succeed with zero offers.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `SOURCE_QUALITY`     | returned, valid, duplicates, kept, outsideCity, filteredOut, matched, written, status. Instrumented discovery adapters also report discovery status, request count and dataset reads where applicable; legacy adapters report unknown discovery coverage. Counts describe returned records, not every candidate discarded upstream. Additional fields distinguish processed, deferredByRunLimit, completeVerified, partialVerified, missing, writeUnverified and backfilled; diagnostics contain safe error categories rather than raw provider payloads. |
+| `NOTION_DESCRIPTION` | Aggregate complete, partial, missing, redirects, secondRedirect and refused counts. "Complete" means accepted by the extractor; it does not prove that the entire original page was reproduced.                                                                                                                                                                                                                                                                                                                                                           |
+| `RUN_BUDGET`         | Global limit, eligible candidates, processed and deferred counts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `NOTION_SYNC`        | written, partial, failed, preview_only, skipped_missing_config or skipped_no_matches. Created pages, verified complete descriptions, deferred missing descriptions and failures are distinguished.                                                                                                                                                                                                                                                                                                                                                        |
 
 If there are no matches, inspect source return counts, city rules, enabled keyword groups and the cap. For missing descriptions, distinguish a missing source field from a failed detail extraction, a blocked or expired URL, a second redirect, a JavaScript-only page and a Notion payload rejection. Compare the original posting with the page body for a representative authorized sample.
 
@@ -107,7 +107,7 @@ If there are no matches, inspect source return counts, city rules, enabled keywo
 - `.actor/actor.json`, `.actor/input_schema.json`, `Dockerfile`, `package.json`, `tsconfig.json`: project configuration.
 - `test/`: 11 files with 48 declared test cases at the reviewed revision. No separate `test/main.test.ts` or dataset/output schema files are present.
 
-`npm install`, `npm run build` and `npm test` prepare, compile and execute the test suite without running a live Actor collection. The latest suite was not executed during this documentation review; the LinkedIn test expectations still describe the older bundled request. Do not equate historical passing tests with current live behavior. The repo currently has no GitHub Actions workflow, lockfile, standalone LICENSE file or lint configuration; the package metadata declares ISC and lint scripts but that is not, on its own, evidence of tested lint or reproducible installation. See [PROGRESS.md](PROGRESS.md).
+`npm ci`, `npm run build` and `npm test` install the locked dependency tree, compile and execute the test suite without running a live collection. CI runs the build, offline Actor smoke and test suite; lint, formatting and dependency audits run as separate checks. The repository has a lockfile and flat ESLint configuration. Local tooling contracts also exercise the real SDK's filesystem storage with an isolated synthetic input and named metadata store. The package metadata declares ISC; no standalone license file has been added. See [PROGRESS.md](PROGRESS.md) for scoped results and remaining issues.
 
 Run a bounded and authorized end-to-end smoke test before scheduling: inspect dataset metadata, source-quality logs, actual Notion pages and the original source descriptions. Scheduling is an Apify configuration step, not a feature activated by this repository.
 
@@ -121,16 +121,16 @@ The following records describe what was observed and changed at the time. Histor
 
 ### What broke, why, and what was checked
 
-| Area | Cause / finding | Fix or current status |
-| --- | --- | --- |
-| Cocuma city coverage | A separate site-side city filter could drop listings before the shared filter saw them. | The agreed design is one shared city filter, including recognised Prague districts. Review the saved configuration and a representative live run before claiming full coverage. |
-| Source diagnostics | A successful Actor run did not show whether an individual source was empty, filtered, duplicated or failed. | Per-source counters separate returned, valid, duplicate, filtered, matched and written offers. The 06:04 run showed that one write can succeed even when no description is prepared. |
-| Description leakage | The main dataset originally received the whole description. The Jobs.cz helper could also store full details in its own output. | The main dataset strips descriptionText; the Jobs.cz helper runs with detail collection off. Full text goes to the Notion card body, not the main output; existing helper data was not purged. |
-| Missing Jobs.cz descriptions | The first detail request could return a trailing-slash redirect. The later Jobs.cz-only resolver still rejected employer subdomains and did not follow redirects. | Build 0.1.89 normalised the slash but did not solve employer pages. In the 05:31 test (30 each from Jobs.cz and StartupJobs), five Job cards were written, all from Jobs.cz, and zero descriptions were automatic. Three were briefly added manually; those were not an Actor success. |
-| StartupJobs and HitPráce | Listing collection and full-text extraction are separate. The old code only extracted details for Jobs.cz. | Both sources can supply listings; the earlier version wrote metadata only for these sources. The shared detail resolver now attempts the public detail for every new, matched offer, regardless of source. |
-| Notion layout | The table and the layout inside each offer card were confused during a change. | Table layout restored. Name → Open shows the card body; the table properties remain available. No change to the Actor's Notion mapping is part of this fix. |
-| Test settings and cleanup | Save & start saved the test input and triggered an extra run while restoring defaults. | The extra run wrote no Notion cards. The 22 test-day cards were moved to Notion Trash and the three corresponding main Apify datasets were removed after confirmation; run history and helper datasets were not intentionally changed. |
-| GitHub sync and additional sources | Live description coverage was not proven. LinkedIn/Indeed/Glassdoor are not interchangeable with an approved data feed. | At that point in the investigation, no GitHub push or publication. Keep unresolved sources out of live tests unless their input is verified. |
+| Area                               | Cause / finding                                                                                                                                                   | Fix or current status                                                                                                                                                                                                                                                                  |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cocuma city coverage               | A separate site-side city filter could drop listings before the shared filter saw them.                                                                           | The agreed design is one shared city filter, including recognised Prague districts. Review the saved configuration and a representative live run before claiming full coverage.                                                                                                        |
+| Source diagnostics                 | A successful Actor run did not show whether an individual source was empty, filtered, duplicated or failed.                                                       | Per-source counters separate returned, valid, duplicate, filtered, matched and written offers. The 06:04 run showed that one write can succeed even when no description is prepared.                                                                                                   |
+| Description leakage                | The main dataset originally received the whole description. The Jobs.cz helper could also store full details in its own output.                                   | The main dataset strips descriptionText; the Jobs.cz helper runs with detail collection off. Full text goes to the Notion card body, not the main output; existing helper data was not purged.                                                                                         |
+| Missing Jobs.cz descriptions       | The first detail request could return a trailing-slash redirect. The later Jobs.cz-only resolver still rejected employer subdomains and did not follow redirects. | Build 0.1.89 normalised the slash but did not solve employer pages. In the 05:31 test (30 each from Jobs.cz and StartupJobs), five Job cards were written, all from Jobs.cz, and zero descriptions were automatic. Three were briefly added manually; those were not an Actor success. |
+| StartupJobs and HitPráce           | Listing collection and full-text extraction are separate. The old code only extracted details for Jobs.cz.                                                        | Both sources can supply listings; the earlier version wrote metadata only for these sources. The shared detail resolver now attempts the public detail for every new, matched offer, regardless of source.                                                                             |
+| Notion layout                      | The table and the layout inside each offer card were confused during a change.                                                                                    | Table layout restored. Name → Open shows the card body; the table properties remain available. No change to the Actor's Notion mapping is part of this fix.                                                                                                                            |
+| Test settings and cleanup          | Save & start saved the test input and triggered an extra run while restoring defaults.                                                                            | The extra run wrote no Notion cards. The 22 test-day cards were moved to Notion Trash and the three corresponding main Apify datasets were removed after confirmation; run history and helper datasets were not intentionally changed.                                                 |
+| GitHub sync and additional sources | Live description coverage was not proven. LinkedIn/Indeed/Glassdoor are not interchangeable with an approved data feed.                                           | At that point in the investigation, no GitHub push or publication. Keep unresolved sources out of live tests unless their input is verified.                                                                                                                                           |
 
 ### Shared description resolver
 
@@ -143,7 +143,6 @@ The resolver runs after deduplication and filtering, immediately before the Noti
 **Build 0.1.91 passed** in Apify (build only; no live collection or Notion write). Full-text coverage is not yet verified by source. If the first public HTTPS destination supplies no verifiable description (including JavaScript-only pages like the previously inspected NN and CEZ examples, blocked or expired listings, or a second redirect), the offer has no verified full text. Current recovery behavior is described above. Next: read back a bounded, separately approved Notion pilot and measure coverage by source.
 
 **HTML template follow-up:** Cocuma and Jobstack returned HTTP 200 and contained the description in ordinary HTML, but neither sample exposed matched JobPosting metadata. The new fallback selects Cocuma job-detail sections and Jobstack description, requirements and benefits separately, with a matching title and a verified detail URL. Local replay of the captured pages recovered 4,487 and 1,361 characters respectively; unrelated titles, injected contact links and navigation were rejected. NN and CEZ still need browser rendering on the first destination because their raw HTML has an empty vacancy container. No live collection or Notion sync was run for this change.
-
 
 ### Additional historical checkpoints
 
@@ -197,14 +196,12 @@ Two Titans listings are read by `src/sources/titans.ts`, both opt-in through the
 
 - Shipped in 0.1.41 (30 Nov 2026): canonical ID matches `/pd/<number>` on any jobs.cz subdomain (`src/canonical.ts`). The `sources` input has no enum; the Console form shows a free list, and the seven source names are accepted (0.1.40 failed on `items.enum`).
 
-
 ### Token input removed and build 0.1.43 (4 Dec 2026)
 
 - The `notionToken` input field was removed (revision 3fd12abc23f7c56f). `NOTION_TOKEN` is now read only from the secret environment variable. The `Input` type, `src/main.ts`, and the input schema no longer mention a token input.
 - Build 0.1.42 FAILED: TypeScript reported 20 errors in `cocuma.ts`, `datatalk.ts`, `junior-guru.ts` and `titans.ts`, all `Cannot find module 'cheerio'`. `cheerio` had only come in as a transitive dependency of `@crawlee/cheerio`, which the build did not install.
 - Fix (revision d62916753a76abb8): `"cheerio": "^1.0.0"` added as a direct dependency in `package.json`.
 - Build 0.1.43 SUCCEEDED (4 Dec 2026): TypeScript errors cleared.
-
 
 ### Keyword filter required for every source (builds 0.1.48 and 0.1.49, 4 Dec 2026)
 
@@ -218,7 +215,6 @@ Two Titans listings are read by `src/sources/titans.ts`, both opt-in through the
 ### Testing
 
 Parsers were checked against saved HTML (`datatalk.html`, `junior.html`): datatalk gives 42 offers, junior.guru gives 268, with no duplicate ids within either page.
-
 
 ## Shared description reliability (locally tested, not deployed)
 

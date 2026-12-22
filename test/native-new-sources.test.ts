@@ -150,9 +150,16 @@ test('Transport: 403 aborts, cross-host and mismatched identity redirects stop; 
     }
 });
 
-test('ITjobs preserves a recognized subset of description sections as partial with the same verified vacancy ID',()=>{
-    const c=parseItjobsRss(feed(rss(111)))[0];
-    const subset=itDetail(111).replace('<div class="job-texts"><h2>Nabídka</h2><p>Complete benefits</p></div>','');
-    const result=parseItjobsDetail(subset,c,c.url);
-    expect(result).toMatchObject({id:'itjobs.cz:111',descriptionState:'partial',descriptionText:expect.stringContaining('Full requirements')});
+test('ITjobs preserves a recognized subset of description sections as partial with the same verified vacancy ID', () => {
+    const c = parseItjobsRss(feed(rss(111)))[0];
+    const subset = itDetail(111).replace(
+        '<div class="job-texts"><h2>Nabídka</h2><p>Complete benefits</p></div>',
+        '',
+    );
+    const result = parseItjobsDetail(subset, c, c.url);
+    expect(result).toMatchObject({
+        id: 'itjobs.cz:111',
+        descriptionState: 'partial',
+        descriptionText: expect.stringContaining('Full requirements'),
+    });
 });

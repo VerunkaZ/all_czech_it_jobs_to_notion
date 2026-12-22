@@ -62,7 +62,10 @@ test('list-only full posting succeeds; empty or partial data fails closed', () =
     expect(fullLeverDescription({ ...only, lists: [] })).toBeNull();
     expect(fullLeverDescription({ ...only, lists: [{ text: 'Requirements' }] })).toBeNull();
     expect(fullLeverDescription({ ...row(1), descriptionTruncated: true })).toBeNull();
-    expect(parseLeverPosting({ ...row(1), descriptionTruncated: true }, board)).toMatchObject({descriptionState:'partial',descriptionText:expect.stringContaining('Role duties')});
+    expect(parseLeverPosting({ ...row(1), descriptionTruncated: true }, board)).toMatchObject({
+        descriptionState: 'partial',
+        descriptionText: expect.stringContaining('Role duties'),
+    });
     expect(fullLeverDescription({ ...row(1), additional: '<p>Preview...</p>' })).toBeNull();
 });
 test('URL and location fields are constrained; multi-location accepted by existing city filters', () => {

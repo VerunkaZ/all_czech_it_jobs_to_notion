@@ -8,7 +8,6 @@ TypeScript check and 7/7 focused synthetic tests passed, including the actual mo
 
 The other four requested candidates were assessed: No Fluff Jobs (§2(8)–(9)) and Skilleto (Art.9.1) explicitly restrict systematic/automatic downloading; Expats.cz copyright clause requires express authority for copying job-ad content; CzechCrunch links out to the underlying ads, and the site's terms restrict reuse outside personal purposes (not a blanket scraping prohibition). These four remain source-inventory entries for manual or authorized feed review, without fake integrations. No provider credential or full real posting text is in tests or documentation.
 
-
 ## Greenhouse public Job Board API integration — 22 December 2026
 
 Verified five public board responses via direct JSON GET `content=true`: Similarweb 41 published jobs, Everpure 467, Second Foundation 25, Bloomreach 50 and Capco 660 (1,243 total; 96 identified as Czech-location candidates by primary/office metadata in this snapshot). Second Foundation returns native EU-hosted job URLs. The canonical board is secondfoundation, not the overlapping sfweb. No accounts, application forms or candidate records were accessed. Actual source HTML was parsed successfully for all 726 rows from Similarweb, Second Foundation and Capco in a separate read-only sample: Similarweb Data Analyst (Big Data) 6,226 characters; Data Engineer - Big Data 7,033; Second Foundation Data Engineer 2,976; Capco Databricks Data Engineer in Brno 4,583. The other two boards' direct content fields were also observed, but not replayed through the parser in that sample. Results are point-in-time, not a hosted Actor run. Explicit job-specific alternate offices are retained (unless the posting location states an exclusive restriction), so a role offered in Bratislava and Brno is eligible when Brno is selected; a foreign-only role is not converted into a Czech role.
@@ -27,13 +26,11 @@ Prace.centrum.cz was removed from the current source inventory at the owner's re
 
 GigaPráce remains restricted by its visitor terms section 3; Práce za rohem remains manual discovery pending a permitted public read feed or agreement. Its public native postings can contain complete descriptions, but Alma's job-board interfaces cover employer publication and client-specific exports, not an unrestricted public job search. No parser was added for either.
 
-
 ## Proposed Contractors adapter — 22 December 2026 (not activated)
 
 Verified the public listing page and a native detail by ordinary browser. The wildcard robots policy disallows internal paths including /api/ but not /cz/nabizene-pozice. The published service terms did not provide an explicit automated-data license; review intended reuse before activation. Observed pagination uses a labelled next-page link with ?start=6. The job detail contains a dedicated contract-inner block with the introductory description, responsibilities, requirements, pay and benefits, while the application form is separate. The candidate requires active status and matching heading, location and full description. No default selection or Console enum is changed. TypeScript check and five targeted synthetic tests passed (including the actual main entry point with simulated storage and Notion endpoints). A direct raw HTML listing response showed six cards and the expected next-page aria label. A subsequent direct listing request timed out; the real native detail parsed successfully from raw HTTP HTML (2,588 description characters, requirements included, application form excluded). Hosted Actor fetch reliability remains unverified. No live Actor or Notion write was run.
 
 The owner explicitly removed prace.kurzy.cz from the source inventory on 22 December 2026: it republishes labour-office vacancy lists already covered by MPSV. A direct page request displayed a human-verification screen. No redundant crawler was added; the MPSV adapter and selection are unchanged. GigaPráce offers relevant vacancies but its published visitor terms section 3 restrict bulk extraction or copying without approval; no approved feed was established and no crawler was written.
-
 
 ## Proposed Atmoskop adapter — 22 December 2026 (not activated)
 
@@ -55,14 +52,14 @@ This was a static repository review, not a test execution or an Apify deployment
 
 ### Current implementation versus remaining verification
 
-| Area | Implementation | Remaining verification or limitation |
-|---|---|---|
-| Sources | 22 standard selections; Titans aliases share a runner. Manual authorized Indeed export is separate. | Source-by-source access, availability and coverage depend on the actual run. |
-| Filtering | Shared city/title filters and runner caps; some internal prefiltering. | Console defaults differ from a direct empty JSON input; searchQueries is not a Console schema field. |
-| Deduplication | IDs, prior successful writes and exact existing Notion URLs. | Different URLs can still duplicate; overlapping runs are not protected atomically. |
-| Descriptions | Shared enrichment, one redirect, metadata-only parent dataset, Notion page toggle. | Not every source/detail returns a verifiable description; child datasets are independent. |
-| Notion | Page creation and optional description URL shortcut. | Latest live target database schema, full descriptions and shortcut readback are unverified. |
-| Maintenance | TypeScript project, Vitest test suite, npm scripts. | Stale test assertions, no lockfile, CI workflow, standalone LICENSE file or lint configuration. |
+| Area          | Implementation                                                                                      | Remaining verification or limitation                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Sources       | 22 standard selections; Titans aliases share a runner. Manual authorized Indeed export is separate. | Source-by-source access, availability and coverage depend on the actual run.                         |
+| Filtering     | Shared city/title filters and runner caps; some internal prefiltering.                              | Console defaults differ from a direct empty JSON input; searchQueries is not a Console schema field. |
+| Deduplication | IDs, prior successful writes and exact existing Notion URLs.                                        | Different URLs can still duplicate; overlapping runs are not protected atomically.                   |
+| Descriptions  | Shared enrichment, one redirect, metadata-only parent dataset, Notion page toggle.                  | Not every source/detail returns a verifiable description; child datasets are independent.            |
+| Notion        | Page creation and optional description URL shortcut.                                                | Latest live target database schema, full descriptions and shortcut readback are unverified.          |
+| Maintenance   | TypeScript project, Vitest test suite, npm scripts.                                                 | Stale test assertions, no lockfile, CI workflow, standalone LICENSE file or lint configuration.      |
 
 ### Next verification milestones
 
@@ -102,7 +99,6 @@ The following notes retain the statuses as they were recorded at the time; terms
 - Notion code reads the token from `NOTION_TOKEN`.
 - Build 0.1.4 failed on a TypeScript error (`fetchText` not defined in `src/main.ts`). Fixed in build 0.1.5.
 
-
 ### Earlier live observations
 
 - Jobs.cz was tested live with 2–19 items per run; company, location and salary were frequently empty.
@@ -128,3 +124,11 @@ Test-first regressions were reproduced before implementation. TypeScript, 169 sc
 The global processing budget defaults to 500 candidates (range 1–1,000), applies after relevance/identity filtering, interleaves sources, and includes pending recovery. It does not impose a new upstream request cap. The target database schema and complete URL index are checked before source collection. Notion requests have a 20-second deadline; transient read errors are retried with bounded delays, and ambiguous writes are not resent. A long Retry-After stops the request. Runtime logs distinguish retained, processed, deferred, created, verified partial/complete, backfilled and unverified outcomes, using sanitized source diagnostics.
 
 Test-first regressions were reproduced before implementation. TypeScript, 183 scoped offline tests, four tooling contracts, the large-description contract and offline Actor smoke check passed. The operator explicitly confirmed non-overlapping runs as the operating assumption, so no additional locking mechanism was introduced. Source execution remains serial; existing source discovery budgets apply. No hosted Actor build, source collection, Notion write or source activation was performed.
+
+## 2026-12-22 – refactor stage 5: dependency security and quality
+
+Removed unused direct `@crawlee/cheerio` and `@apify/eslint-config`. The current registry audit before removal reported 21 affected dependency entries (15 high, 6 moderate); removal reduced them to 16. The reviewed Apify SDK 4.0 migration further reduced both production and full audits to 11 affected entries (8 high, 3 moderate, no critical). Remaining root advisories concern `css-what` (three) and `parse5` (one); the current Cheerio dependency ranges have no supported in-range correction. npm proposes downgrading Cheerio to 0.22.0, which was deliberately not applied. See [SDK v4 migration notes](https://docs.apify.com/sdk/js/docs/upgrading/upgrading-to-v4).
+
+The production image keeps SDK-native optional packages installed. Missing Actor input retains the prior default behavior, while invalid/decryption/transport errors are not swallowed. A real SDK test proves local input and named retry-store persistence across two separate processes with network disabled. SDK 4 production-only installation and the real offline Actor startup with an empty source selection passed.
+
+TypeScript, 185 scoped offline tests, seven tooling contracts, the large-description contract and offline startup passed. ESLint reports zero errors and 51 warnings. Mechanical formatting was limited to the audited application and approved documentation; four files still have formatting debt because their excluded portions or source inventory/Actor metadata were kept intact. The formatting check is not falsely marked green. No Docker daemon or hosted Apify build was available for verification. No live collection or Notion write was performed. Source activation is unchanged pending the operator's separate authorization-gate decision.

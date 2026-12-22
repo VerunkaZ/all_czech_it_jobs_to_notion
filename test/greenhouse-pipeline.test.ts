@@ -65,7 +65,7 @@ test('actual Actor entry point: multi-location Brno accepted, foreign-only and P
                     headers: { 'content-type': 'application/json' },
                 });
             }
-            if (u.startsWith('https://api.notion.com/v1/')) return notion(u,init);
+            if (u.startsWith('https://api.notion.com/v1/')) return notion(u, init);
             throw Error('unexpected network URL');
         }),
     );

@@ -241,3 +241,17 @@ it('does not append a third description after an ambiguous replacement left a se
         mock.requests.filter((r) => r.method === 'PATCH' || r.method === 'DELETE' || r.method === 'POST'),
     ).toHaveLength(0);
 }, 20000);
+
+it('retry candidates do not expose storage ownership or attempt metadata as offer fields', () => {
+    const entry = pendingMetadata(
+        fixture(PARTIAL, 'partial'),
+        { blockId: BLOCK, hash: 'fixture' },
+        PAGE,
+        '2026-01-03T00:00:00Z',
+    );
+    const [offer] = retryCandidates([entry], ['jobs.cz'], 1);
+    expect(offer).not.toHaveProperty('generated');
+    expect(offer).not.toHaveProperty('pageId');
+    expect(offer).not.toHaveProperty('lastAttemptAt');
+    expect(offer.descriptionText).toBeNull();
+});

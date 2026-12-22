@@ -66,3 +66,19 @@ export function resolveInput(raw: unknown): Options {
     checkBoards('greenhouseBoards', input.greenhouseBoards, greenhouseBoardUrl);
     return input as Options;
 }
+
+/** Preserve the prior default-input behavior on SDK v4, without hiding invalid input or API failures. */
+export async function readActorInput(getInput: () => Promise<unknown>): Promise<unknown> {
+    try {
+        return (await getInput()) ?? {};
+    } catch (error) {
+        if (
+            error instanceof Error &&
+            error.name === 'ActorInputError' &&
+            'code' in error &&
+            error.code === 'NOT_FOUND'
+        )
+            return {};
+        throw error;
+    }
+}

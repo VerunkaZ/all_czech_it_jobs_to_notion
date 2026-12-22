@@ -67,7 +67,7 @@ test('real Actor main applies common filters and writes full description only to
             if (u === url(1)) return page(detail('Data Engineer', 'Praha'));
             if (u === url(2)) return page(detail('Data Engineer', 'Brno'));
             if (u === url(3)) return page(detail('Sales Assistant', 'Praha'));
-            if (u.startsWith('https://api.notion.com/v1/')) return notion(u,init);
+            if (u.startsWith('https://api.notion.com/v1/')) return notion(u, init);
             throw Error('unexpected network URL');
         }),
     );

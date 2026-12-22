@@ -77,7 +77,7 @@ test('Actor pipeline: shared Brno/keyword selection, IDs, 2 genuine query jobs, 
                     `<main><article><h2 class="profile-title">${n === 13 ? 'Sales assistant' : 'Data Engineer ' + n}</h2><p class="profile-reference"><a href="/hledam-praci/reakce/?id_position=${n}">Apply</a></p><div class="profile-responsibilities"><p>Full work, requirements and benefits.</p></div><div class="profile-location-wrapper"><li>Brno</li></div></article></main>`,
                 );
             }
-            if (u.startsWith('https://api.notion.com/v1/')) return notion(u,init);
+            if (u.startsWith('https://api.notion.com/v1/')) return notion(u, init);
             throw Error('Unexpected network request: ' + u);
         }),
     );

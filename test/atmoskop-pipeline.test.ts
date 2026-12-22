@@ -54,7 +54,7 @@ test('real main pipeline with synthetic source HTML, simulated storage and Notio
             if (u === url(1)) return page(detail('Data Engineer', 'Praha', 1));
             if (u === url(2)) return page(detail('Data Engineer', 'Brno', 2));
             if (u === url(3)) return page(detail('Sales Assistant', 'Praha', 3));
-            if (u.startsWith('https://api.notion.com/v1/')) return notion(u,init);
+            if (u.startsWith('https://api.notion.com/v1/')) return notion(u, init);
             throw Error('unexpected network URL');
         }),
     );

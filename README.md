@@ -6,13 +6,13 @@ A TypeScript Apify Actor that collects and normalizes Czech IT and Data job list
 
 The repository input schema defaults to 26 distinct sources. Saved inputs may still use `join.titans.eu` as an alias for `titans.cz`. Both IDs share a single runner and budget.
 
-| Collection method | Selections |
-|---|---|
-| Apify Store Actors | Jobs.cz, Profesia.cz, StartupJobs.cz, LinkedIn, Glassdoor |
-| Official API / open data | Jooble, MPSV, Lever and Greenhouse (five configured employer boards each) |
-| Public RSS and native detail | ITjobs.cz |
-| Direct native listings | GetJob.cz, Manpower IT |
-| Custom parsers | junior.guru, DataTalk, Titans, join.titans.eu, Jobsik, Cocuma, CoolJobs, Jobstack, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace, Hitprace |
+| Collection method            | Selections                                                                                                                                                             |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Apify Store Actors           | Jobs.cz, Profesia.cz, StartupJobs.cz, LinkedIn, Glassdoor                                                                                                              |
+| Official API / open data     | Jooble, MPSV, Lever and Greenhouse (five configured employer boards each)                                                                                              |
+| Public RSS and native detail | ITjobs.cz                                                                                                                                                              |
+| Direct native listings       | GetJob.cz, Manpower IT                                                                                                                                                 |
+| Custom parsers               | junior.guru, DataTalk, Titans, join.titans.eu, Jobsik, Cocuma, CoolJobs, Jobstack, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace, Hitprace |
 
 The [source inventory](sources-list.md) also tracks integrations outside the regular defaults. Indeed is a separate, authorized JSON export import, not a crawler. Legacy Inwork and Tip-prace are excluded from the defaults. A listed or implemented source is not proof of access permission, availability or complete retrieval. Confirm permission for the intended collection and storage before running a source.
 
@@ -46,19 +46,19 @@ Source adapters may apply additional filters before the shared pipeline. Missing
 
 ## Input and defaults
 
-| Field | Purpose |
-|---|---|
-| `sources` | Select source IDs. Lever (`lever.co`) and Greenhouse (`greenhouse.io`) use internal employer lists unless overridden. |
-| `leverBoards` | JSON array of employer boards (`site`, `company`, `region`: `global` or `eu`); defaults to the five verified public boards. |
-| `greenhouseBoards` | JSON array of employer boards (`token`, `company`); defaults to the five verified public boards. |
-| `searchQueries` | Upstream searches used by relevant adapters. Code defaults: data engineer, data analyst, python, machine learning, bi developer. Edit Search Queries in the Console. This does not replace title filters. |
-| `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Title keyword groups; only Data and BI is selected by default in the Console schema. |
-| `customKeywords`, `excludeKeywords` | Additional title include/exclude phrases. A title must match at least one enabled include phrase. |
-| `maxItemsPerSource` | Range 1–500, default 5. A maximum on retained source offers, not a guarantee of matching or written offers, nor a request-count limit. |
-| `maxItemsPerRun` | Range 1–1,000, default 500. Total retained candidates processed across all sources, including pending recovery. |
-| `cities` | Console default Praha. Empty means no city restriction. Prague and recognized district aliases match; unknown locations and remote-only locations can pass. A known nonmatching city is not accepted solely because home office is mentioned. |
-| `notionDatabaseId` | Fallback database ID for Notion. |
-| `indeedExport`, `indeedExportWriteToNotion` | Authorized Czech JSON export, preview by default. A nonempty export runs independently of normal sources. |
+| Field                                                                                                                                                | Purpose                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sources`                                                                                                                                            | Select source IDs. Lever (`lever.co`) and Greenhouse (`greenhouse.io`) use internal employer lists unless overridden.                                                                                                                         |
+| `leverBoards`                                                                                                                                        | JSON array of employer boards (`site`, `company`, `region`: `global` or `eu`); defaults to the five verified public boards.                                                                                                                   |
+| `greenhouseBoards`                                                                                                                                   | JSON array of employer boards (`token`, `company`); defaults to the five verified public boards.                                                                                                                                              |
+| `searchQueries`                                                                                                                                      | Upstream searches used by relevant adapters. Code defaults: data engineer, data analyst, python, machine learning, bi developer. Edit Search Queries in the Console. This does not replace title filters.                                     |
+| `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Title keyword groups; only Data and BI is selected by default in the Console schema.                                                                                                                                                          |
+| `customKeywords`, `excludeKeywords`                                                                                                                  | Additional title include/exclude phrases. A title must match at least one enabled include phrase.                                                                                                                                             |
+| `maxItemsPerSource`                                                                                                                                  | Range 1–500, default 5. A maximum on retained source offers, not a guarantee of matching or written offers, nor a request-count limit.                                                                                                        |
+| `maxItemsPerRun`                                                                                                                                     | Range 1–1,000, default 500. Total retained candidates processed across all sources, including pending recovery.                                                                                                                               |
+| `cities`                                                                                                                                             | Console default Praha. Empty means no city restriction. Prague and recognized district aliases match; unknown locations and remote-only locations can pass. A known nonmatching city is not accepted solely because home office is mentioned. |
+| `notionDatabaseId`                                                                                                                                   | Fallback database ID for Notion.                                                                                                                                                                                                              |
+| `indeedExport`, `indeedExportWriteToNotion`                                                                                                          | Authorized Czech JSON export, preview by default. A nonempty export runs independently of normal sources.                                                                                                                                     |
 
 Console and local runs read the same defaults from `.actor/input_schema.json`. Explicit saved values take precedence, including false and empty lists. A build does not rewrite saved task inputs. Review them before a run. See [Apify input defaults and prefill](https://docs.apify.com/actors/development/actor-definition/input-schema/specification/v1). The shared retained-offer cap is applied after validation, location and title filtering, and identity checks. Adapters still have their own bounded request and discovery limits. A global cap interleaves relevant candidates across sources and gives pending recovery a turn alongside fresh offers. The discovery request budgets remain separate. A source may return fewer matching offers than the configured cap; the discovery status distinguishes bounded or incomplete results from confirmed empty results where the adapter reports it.
 
@@ -76,10 +76,10 @@ The original URL is kept. Open the Name cell's page to view the description togg
 
 ## Run locally or on Apify
 
-Requirements: Node.js 22 or newer and npm; the repository Dockerfile uses Node.js 24. An Apify account is needed for hosted runs and Store Actors. Notion integration is optional.
+Requirements: Node.js 24 and npm. The Dockerfile uses Node.js 24 and preserves the SDK’s platform-specific optional dependencies. An Apify account is needed for hosted runs and Store Actors. Notion integration is optional.
 
 ```sh
-npm install
+npm ci
 npm run build
 npm test
 ```
@@ -90,17 +90,17 @@ For an authorized live smoke test, use a small cap (5–10), explicitly select s
 
 ## Project structure
 
-| Path | Responsibility |
-|---|---|
-| `src/main.ts` | Source dispatch, shared pipeline, manual Indeed import, quality reports |
-| `src/sources.ts` | Store Actor adapters and description enrichment |
-| `src/sources/` | Custom source adapters and fetch helpers |
-| `src/types.ts`, `src/offer-fields.ts` | Input/offer contracts and normalized fields |
-| `src/canonical.ts`, `src/dedup.ts`, `src/filters.ts` | Identity, seen IDs, city and title filters |
-| `src/description.ts`, `src/page-description.ts`, `src/page-redirect.ts` | Description eligibility, extraction and controlled redirect handling |
-| `src/notion.ts` | Database URL read, page creation, batched description write and verification |
-| `.actor/`, `Dockerfile`, `package.json`, `tsconfig.json` | Runtime and input configuration |
-| `test/` | Parser, description, offer-field and integration-payload tests |
+| Path                                                                    | Responsibility                                                               |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `src/main.ts`                                                           | Source dispatch, shared pipeline, manual Indeed import, quality reports      |
+| `src/sources.ts`                                                        | Store Actor adapters and description enrichment                              |
+| `src/sources/`                                                          | Custom source adapters and fetch helpers                                     |
+| `src/types.ts`, `src/offer-fields.ts`                                   | Input/offer contracts and normalized fields                                  |
+| `src/canonical.ts`, `src/dedup.ts`, `src/filters.ts`                    | Identity, seen IDs, city and title filters                                   |
+| `src/description.ts`, `src/page-description.ts`, `src/page-redirect.ts` | Description eligibility, extraction and controlled redirect handling         |
+| `src/notion.ts`                                                         | Database URL read, page creation, batched description write and verification |
+| `.actor/`, `Dockerfile`, `package.json`, `tsconfig.json`                | Runtime and input configuration                                              |
+| `test/`                                                                 | Parser, description, offer-field and integration-payload tests               |
 
 ## Documentation
 

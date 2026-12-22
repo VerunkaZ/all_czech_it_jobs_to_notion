@@ -59,11 +59,7 @@ export function retryCandidates(
     )) {
         if (!sources.includes(entry.source) || (perSource.get(entry.source) ?? 0) >= limit) continue;
         perSource.set(entry.source, (perSource.get(entry.source) ?? 0) + 1);
-        const {
-            generated: _generated,
-            pageId: _pageId,
-            ...metadata
-        } = pendingMetadata(entry as JobOffer, entry.generated, entry.pageId);
+        const metadata = pendingMetadata(entry as JobOffer);
         result.push({ ...metadata, descriptionText: null, descriptionState: 'missing' });
     }
     return result;

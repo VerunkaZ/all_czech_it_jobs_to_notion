@@ -46,7 +46,10 @@ test('encoded full HTML decodes once; requirements, bullets and closing retained
     expect(greenhouseDescription('<p>Literal &lt; 5 and &amp; text.</p>')).toBe('Literal < 5 and & text.');
     expect(greenhouseDescription('<form><p>Application</p></form>')).toBeNull();
     expect(greenhouseDescription('<p>Preview...</p>')).toBeNull();
-    expect(parseGreenhousePosting({ ...row(1), truncated: true }, board)).toMatchObject({ descriptionState: 'partial', descriptionText: expect.stringContaining('Complete introduction') });
+    expect(parseGreenhousePosting({ ...row(1), truncated: true }, board)).toMatchObject({
+        descriptionState: 'partial',
+        descriptionText: expect.stringContaining('Complete introduction'),
+    });
 });
 test('global and EU native links, matching posting ID required; prospect posts excluded', () => {
     expect(parseGreenhousePosting(row(1), board)?.url).toBe(url(1));

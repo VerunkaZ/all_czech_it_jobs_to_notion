@@ -4,7 +4,8 @@ import { pushToNotion, backfillDescription } from '../src/notion.js';
 import type { JobOffer } from '../src/types.js';
 
 // Synthetic data only. Notion is stubbed; no network calls.
-const FULL = 'Your role\n  Build data pipelines in Python.\n\n- Snowflake\n- dbt\nWe offer a fair salary and remote work, plus training budget for the whole team.';
+const FULL =
+    'Your role\n  Build data pipelines in Python.\n\n- Snowflake\n- dbt\nWe offer a fair salary and remote work, plus training budget for the whole team.';
 const CUT = 'Your role Build data pipelines in Python and help the team with ...';
 
 function offer(descriptionText: string | null): JobOffer {
@@ -111,7 +112,9 @@ describe('pushToNotion', () => {
             const body = init?.body ? JSON.parse(init.body) : undefined;
             calls.push({ url: String(url), method: init?.method ?? 'GET', body });
             if (String(url).endsWith('/pages') && init.method === 'POST') {
-                return new Response(JSON.stringify({ id: '2a3b4c5d-0000-4000-8000-000000000001' }), { status: 200 });
+                return new Response(JSON.stringify({ id: '2a3b4c5d-0000-4000-8000-000000000001' }), {
+                    status: 200,
+                });
             }
             return new Response('{}', { status: 200 });
         });
@@ -122,7 +125,7 @@ describe('pushToNotion', () => {
         expect(create).toHaveLength(1);
         expect(create[0].body.children).toHaveLength(1);
         expect(create[0].body.properties['Job Description']).toBeUndefined();
-        expect(calls.filter(c => c.method === 'PATCH')).toHaveLength(0);
+        expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
     }, 20000);
 
     it('omits children when text is missing and sends no link request', async () => {
@@ -147,21 +150,28 @@ describe('pushToNotion', () => {
                 expect(body.properties).toBeUndefined();
                 saved = body.children;
                 patches++;
-                return new Response(JSON.stringify({ results:[{id:block,type:'toggle'}] }));
+                return new Response(JSON.stringify({ results: [{ id: block, type: 'toggle' }] }));
             }
             expect(init.method).toBe('GET');
-            return new Response(JSON.stringify({ results: url.includes(block) ? saved[0].toggle.children : saved, has_more:false }));
+            return new Response(
+                JSON.stringify({
+                    results: url.includes(block) ? saved[0].toggle.children : saved,
+                    has_more: false,
+                }),
+            );
         });
         expect(await backfillDescription(offer(FULL), page, 'fixture')).toBe('written');
         expect(await backfillDescription(offer(FULL), page, 'fixture')).toBe('nonempty');
         expect(patches).toBe(1);
     }, 20000);
     it('preserves pre-existing manual notes, and leaves missing text alone', async () => {
-        const fetcher = vi.fn(async () => new Response(JSON.stringify({results:[{type:'paragraph'}],has_more:false})));
-        vi.stubGlobal('fetch',fetcher);
-        const page='2a3b4c5d-0000-4000-8000-000000000001';
-        expect(await backfillDescription(offer(null),page,'fixture')).toBe('missing');
-        expect(await backfillDescription(offer(FULL),page,'fixture')).toBe('nonempty');
+        const fetcher = vi.fn(
+            async () => new Response(JSON.stringify({ results: [{ type: 'paragraph' }], has_more: false })),
+        );
+        vi.stubGlobal('fetch', fetcher);
+        const page = '2a3b4c5d-0000-4000-8000-000000000001';
+        expect(await backfillDescription(offer(null), page, 'fixture')).toBe('missing');
+        expect(await backfillDescription(offer(FULL), page, 'fixture')).toBe('nonempty');
         expect(fetcher).toHaveBeenCalledTimes(1);
-    },20000);
+    }, 20000);
 });

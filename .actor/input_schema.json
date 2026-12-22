@@ -1,193 +1,193 @@
 {
-  "$schema": "https://apify.com/schemas/v1/input.ide.json",
-  "title": "Czech IT & Data job collector to Notion",
-  "type": "object",
-  "schemaVersion": 1,
-  "properties": {
-    "sources": {
-      "title": "Job boards",
-      "type": "array",
-      "description": "Job sources included in this run.",
-      "editor": "json",
-      "items": {
-        "type": "string"
-      },
-      "default": [
-        "jobs.cz",
-        "profesia.cz",
-        "getjob.cz",
-        "junior.guru",
-        "datatalk.cz",
-        "titans.cz",
-        "startupjobs.cz",
-        "linkedin.com",
-        "glassdoor.com",
-        "jobsik.cz",
-        "cocuma.cz",
-        "cooljobs.eu",
-        "jobstack.it",
-        "prace-brigady.cz",
-        "jenfirmy.cz",
-        "prace.katalog.cz",
-        "cz.jooble.org",
-        "asociace.ai",
-        "jenprace.cz",
-        "dobraprace.cz",
-        "mpsv.cz",
-        "hitprace.cz",
-        "lever.co",
-        "greenhouse.io",
-        "itjobs.cz",
-        "manpowerit.cz"
-      ],
-      "prefill": [
-        "jobs.cz",
-        "profesia.cz",
-        "getjob.cz",
-        "junior.guru",
-        "datatalk.cz",
-        "titans.cz",
-        "startupjobs.cz",
-        "linkedin.com",
-        "glassdoor.com",
-        "jobsik.cz",
-        "cocuma.cz",
-        "cooljobs.eu",
-        "jobstack.it",
-        "prace-brigady.cz",
-        "jenfirmy.cz",
-        "prace.katalog.cz",
-        "cz.jooble.org",
-        "asociace.ai",
-        "jenprace.cz",
-        "dobraprace.cz",
-        "mpsv.cz",
-        "hitprace.cz",
-        "lever.co",
-        "greenhouse.io",
-        "itjobs.cz",
-        "manpowerit.cz"
-      ]
-    },
-    "searchQueries": {
-      "title": "Search Queries",
-      "type": "array",
-      "description": "Search terms for sources supporting text search. Title filters are configured separately.",
-      "editor": "stringList",
-      "prefill": ["data engineer", "data analyst", "python", "machine learning", "bi developer"],
-      "default": ["data engineer", "data analyst", "python", "machine learning", "bi developer"]
-    },
-    "descriptionBackfill": {
-      "title": "Backfill empty descriptions",
-      "type": "boolean",
-      "description": "Opt in to filling an empty existing Notion page with a verified description, without changing properties or manual content. Existing nonempty pages are skipped.",
-      "prefill": false,
-      "default": false,
-      "editor": "checkbox"
-    },
-    "groupDataBi": {
-      "title": "Group: Data and BI",
-      "type": "boolean",
-      "description": "Data analyst, data engineer, BI, ETL, data science.",
-      "prefill": true,
-      "default": true
-    },
-    "groupBackendFrontend": {
-      "title": "Group: Backend and frontend",
-      "type": "boolean",
-      "description": "Backend, frontend, full stack, web and mobile developers.",
-      "prefill": false,
-      "default": false
-    },
-    "groupQaTesting": {
-      "title": "Group: QA and testing",
-      "type": "boolean",
-      "description": "QA engineer, test automation, tester, test analytik.",
-      "prefill": false,
-      "default": false
-    },
-    "groupDevopsCloud": {
-      "title": "Group: DevOps and cloud",
-      "type": "boolean",
-      "description": "DevOps, cloud, AWS, Azure, Kubernetes, SRE, sysadmin.",
-      "prefill": false,
-      "default": false
-    },
-    "groupSecurity": {
-      "title": "Group: Security",
-      "type": "boolean",
-      "description": "Security engineer, SOC, penetration tester, cybersecurity.",
-      "prefill": false,
-      "default": false
-    },
-    "groupItSupport": {
-      "title": "Group: IT support",
-      "type": "boolean",
-      "description": "Helpdesk, service desk, technical and IT support.",
-      "prefill": false,
-      "default": false
-    },
-    "groupProjectProduct": {
-      "title": "Group: Project and product management",
-      "type": "boolean",
-      "description": "Project manager, product owner, scrum master, IT manager.",
-      "prefill": false,
-      "default": false
-    },
-    "groupSapErp": {
-      "title": "Group: SAP and ERP",
-      "type": "boolean",
-      "description": "SAP, ABAP, ERP, Oracle, Salesforce consultants.",
-      "prefill": false,
-      "default": false
-    },
-    "customKeywords": {
-      "title": "Custom keywords",
-      "type": "array",
-      "description": "Extra words to match in the job title. An offer passes if it matches any enabled group or any of these words.",
-      "editor": "stringList",
-      "prefill": ["AI engineer", "AI data", "AI developer", "Agentic"],
-      "default": ["AI engineer", "AI data", "AI developer", "Agentic"]
-    },
-    "excludeKeywords": {
-      "title": "Exclude keywords",
-      "type": "array",
-      "description": "Your own words to drop offers by, e.g. 'senior' or 'praktikum'. Matched against the job title.",
-      "editor": "stringList",
-      "prefill": ["senior"],
-      "default": ["senior"]
-    },
-    "cities": {
-      "title": "Cities",
-      "type": "array",
-      "description": "Filter offers by city (e.g. Praha, Brno). Unknown and remote-only locations may pass. Home office does not override a known nonmatching location. Leave empty for no city filter.",
-      "editor": "stringList",
-      "prefill": ["Praha"],
-      "default": ["Praha"]
-    },
-    "maxItemsPerSource": {
-      "title": "Max items per source",
-      "type": "integer",
-      "description": "Upper limit of offers taken from each job board. Use a small number for test runs.",
-      "prefill": 5,
-      "default": 5,
-      "minimum": 1,
-      "maximum": 500
-    },
-    "maxItemsPerRun": {
-      "title": "Max items per run",
-      "type": "integer",
-      "description": "Total offers processed across all sources, including pending description retries.",
-      "prefill": 500,
-      "default": 500,
-      "minimum": 1,
-      "maximum": 1000
-    },
-    "notionDatabaseId": {
-      "title": "Notion database ID",
-      "type": "string",
-      "description": "The 32-character ID from the database URL. The integration must be connected to this database.",
-      "editor": "textfield"
+    "$schema": "https://apify.com/schemas/v1/input.ide.json",
+    "title": "Czech IT & Data job collector to Notion",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+        "sources": {
+            "title": "Job boards",
+            "type": "array",
+            "description": "Job sources included in this run.",
+            "editor": "json",
+            "items": {
+                "type": "string"
+            },
+            "default": [
+                "jobs.cz",
+                "profesia.cz",
+                "getjob.cz",
+                "junior.guru",
+                "datatalk.cz",
+                "titans.cz",
+                "startupjobs.cz",
+                "linkedin.com",
+                "glassdoor.com",
+                "jobsik.cz",
+                "cocuma.cz",
+                "cooljobs.eu",
+                "jobstack.it",
+                "prace-brigady.cz",
+                "jenfirmy.cz",
+                "prace.katalog.cz",
+                "cz.jooble.org",
+                "asociace.ai",
+                "jenprace.cz",
+                "dobraprace.cz",
+                "mpsv.cz",
+                "hitprace.cz",
+                "lever.co",
+                "greenhouse.io",
+                "itjobs.cz",
+                "manpowerit.cz"
+            ],
+            "prefill": [
+                "jobs.cz",
+                "profesia.cz",
+                "getjob.cz",
+                "junior.guru",
+                "datatalk.cz",
+                "titans.cz",
+                "startupjobs.cz",
+                "linkedin.com",
+                "glassdoor.com",
+                "jobsik.cz",
+                "cocuma.cz",
+                "cooljobs.eu",
+                "jobstack.it",
+                "prace-brigady.cz",
+                "jenfirmy.cz",
+                "prace.katalog.cz",
+                "cz.jooble.org",
+                "asociace.ai",
+                "jenprace.cz",
+                "dobraprace.cz",
+                "mpsv.cz",
+                "hitprace.cz",
+                "lever.co",
+                "greenhouse.io",
+                "itjobs.cz",
+                "manpowerit.cz"
+            ]
+        },
+        "searchQueries": {
+            "title": "Search Queries",
+            "type": "array",
+            "description": "Search terms for sources supporting text search. Title filters are configured separately.",
+            "editor": "stringList",
+            "prefill": ["data engineer", "data analyst", "python", "machine learning", "bi developer"],
+            "default": ["data engineer", "data analyst", "python", "machine learning", "bi developer"]
+        },
+        "descriptionBackfill": {
+            "title": "Backfill empty descriptions",
+            "type": "boolean",
+            "description": "Opt in to filling an empty existing Notion page with a verified description, without changing properties or manual content. Existing nonempty pages are skipped.",
+            "prefill": false,
+            "default": false,
+            "editor": "checkbox"
+        },
+        "groupDataBi": {
+            "title": "Group: Data and BI",
+            "type": "boolean",
+            "description": "Data analyst, data engineer, BI, ETL, data science.",
+            "prefill": true,
+            "default": true
+        },
+        "groupBackendFrontend": {
+            "title": "Group: Backend and frontend",
+            "type": "boolean",
+            "description": "Backend, frontend, full stack, web and mobile developers.",
+            "prefill": false,
+            "default": false
+        },
+        "groupQaTesting": {
+            "title": "Group: QA and testing",
+            "type": "boolean",
+            "description": "QA engineer, test automation, tester, test analytik.",
+            "prefill": false,
+            "default": false
+        },
+        "groupDevopsCloud": {
+            "title": "Group: DevOps and cloud",
+            "type": "boolean",
+            "description": "DevOps, cloud, AWS, Azure, Kubernetes, SRE, sysadmin.",
+            "prefill": false,
+            "default": false
+        },
+        "groupSecurity": {
+            "title": "Group: Security",
+            "type": "boolean",
+            "description": "Security engineer, SOC, penetration tester, cybersecurity.",
+            "prefill": false,
+            "default": false
+        },
+        "groupItSupport": {
+            "title": "Group: IT support",
+            "type": "boolean",
+            "description": "Helpdesk, service desk, technical and IT support.",
+            "prefill": false,
+            "default": false
+        },
+        "groupProjectProduct": {
+            "title": "Group: Project and product management",
+            "type": "boolean",
+            "description": "Project manager, product owner, scrum master, IT manager.",
+            "prefill": false,
+            "default": false
+        },
+        "groupSapErp": {
+            "title": "Group: SAP and ERP",
+            "type": "boolean",
+            "description": "SAP, ABAP, ERP, Oracle, Salesforce consultants.",
+            "prefill": false,
+            "default": false
+        },
+        "customKeywords": {
+            "title": "Custom keywords",
+            "type": "array",
+            "description": "Extra words to match in the job title. An offer passes if it matches any enabled group or any of these words.",
+            "editor": "stringList",
+            "prefill": ["AI engineer", "AI data", "AI developer", "Agentic"],
+            "default": ["AI engineer", "AI data", "AI developer", "Agentic"]
+        },
+        "excludeKeywords": {
+            "title": "Exclude keywords",
+            "type": "array",
+            "description": "Your own words to drop offers by, e.g. 'senior' or 'praktikum'. Matched against the job title.",
+            "editor": "stringList",
+            "prefill": ["senior"],
+            "default": ["senior"]
+        },
+        "cities": {
+            "title": "Cities",
+            "type": "array",
+            "description": "Filter offers by city (e.g. Praha, Brno). Unknown and remote-only locations may pass. Home office does not override a known nonmatching location. Leave empty for no city filter.",
+            "editor": "stringList",
+            "prefill": ["Praha"],
+            "default": ["Praha"]
+        },
+        "maxItemsPerSource": {
+            "title": "Max items per source",
+            "type": "integer",
+            "description": "Upper limit of offers taken from each job board. Use a small number for test runs.",
+            "prefill": 5,
+            "default": 5,
+            "minimum": 1,
+            "maximum": 500
+        },
+        "maxItemsPerRun": {
+            "title": "Max items per run",
+            "type": "integer",
+            "description": "Total offers processed across all sources, including pending description retries.",
+            "prefill": 500,
+            "default": 500,
+            "minimum": 1,
+            "maximum": 1000
+        },
+        "notionDatabaseId": {
+            "title": "Notion database ID",
+            "type": "string",
+            "description": "The 32-character ID from the database URL. The integration must be connected to this database.",
+            "editor": "textfield"
+        }
     }
-  }
 }

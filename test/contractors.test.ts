@@ -71,7 +71,10 @@ test('full body excludes external application/contact form; recruiter label not 
             detail('Data Engineer', 'Praha', 'Aktuální', '<h2>Co pozice obnáší</h2><p>Truncated...</p>'),
             { url: url(1), title: 'Data Engineer' },
         ),
-    ).toMatchObject({ descriptionState: 'partial', descriptionText: expect.stringContaining('Truncated...') });
+    ).toMatchObject({
+        descriptionState: 'partial',
+        descriptionText: expect.stringContaining('Truncated...'),
+    });
 });
 test('source limit is shared across pages after filter', async () => {
     const read = vi.fn(async (u: string) => {

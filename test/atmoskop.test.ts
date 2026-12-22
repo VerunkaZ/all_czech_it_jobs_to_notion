@@ -44,7 +44,10 @@ test('only observed native UUID route, de-duped tracking URLs; no generic or for
 });
 test('strict complete structured detail, rejects missing metadata, expired and wrong title', () => {
     expect(parseAtmoskopDetail(detail(), url('1'))?.descriptionText).toBe(FULL);
-    expect(parseAtmoskopDetail(detail('Data Engineer', 'Praha', 'Preview ...'), url('1'))).toMatchObject({descriptionText:'Preview ...',descriptionState:'partial'});
+    expect(parseAtmoskopDetail(detail('Data Engineer', 'Praha', 'Preview ...'), url('1'))).toMatchObject({
+        descriptionText: 'Preview ...',
+        descriptionState: 'partial',
+    });
     expect(parseAtmoskopDetail(detail('Data Engineer', 'Praha', FULL, '2020-01-01'), url('1'))).toBeNull();
     expect(
         parseAtmoskopDetail(detail().replace('<h1>Data Engineer</h1>', '<h1>Different role</h1>'), url('1')),

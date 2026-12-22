@@ -8,16 +8,16 @@ The Actor creates one database page per matching new offer. This guide describes
 2. Connect the integration to the target database, with permission to read and insert pages and update blocks for description recovery.
 3. Create the following properties. Names and types must match:
 
-| Property | Type | Purpose |
-|---|---|---|
-| Name | Title | Offer title; opens the individual offer page |
-| Company | Text | Employer |
-| Location | Text | Reported location |
-| Salary | Text | Reported salary, if available |
-| Source | Text | Source name as rich text, not a select |
-| URL | URL | Original offer link |
-| Query | Text | Source query |
-| Scraped | Date | Capture timestamp |
+| Property | Type  | Purpose                                      |
+| -------- | ----- | -------------------------------------------- |
+| Name     | Title | Offer title; opens the individual offer page |
+| Company  | Text  | Employer                                     |
+| Location | Text  | Reported location                            |
+| Salary   | Text  | Reported salary, if available                |
+| Source   | Text  | Source name as rich text, not a select       |
+| URL      | URL   | Original offer link                          |
+| Query    | Text  | Source query                                 |
+| Scraped  | Date  | Capture timestamp                            |
 
 4. Copy the database ID from its URL. Set the secret environment variable `NOTION_TOKEN` in Apify; set `notion_database_id` in the environment or supply the fallback `notionDatabaseId` input. Do not copy the token into code, input JSON, screenshots or chat.
 

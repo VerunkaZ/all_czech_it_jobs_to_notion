@@ -14,10 +14,20 @@ const mocks = vi.hoisted(() => ({
     info: vi.fn(),
 }));
 vi.mock('apify', () => ({
-    Actor: { openKeyValueStore: vi.fn(async () => ({getValue:async()=>[],setValue:async()=>undefined})), init: vi.fn(), getInput: mocks.input, getValue: vi.fn(), setValue: vi.fn(), exit: vi.fn() },
+    Actor: {
+        openKeyValueStore: vi.fn(async () => ({ getValue: async () => [], setValue: async () => undefined })),
+        init: vi.fn(),
+        getInput: mocks.input,
+        getValue: vi.fn(),
+        setValue: vi.fn(),
+        exit: vi.fn(),
+    },
     log: { info: mocks.info, warning: vi.fn() },
 }));
-vi.mock('../src/notion.js', () => ({ loadExistingPages: mocks.notion, preflightNotionDatabase: mocks.preflight }));
+vi.mock('../src/notion.js', () => ({
+    loadExistingPages: mocks.notion,
+    preflightNotionDatabase: mocks.preflight,
+}));
 vi.mock('../src/sources.js', () => ({ runJobsCz: mocks.jobs }));
 vi.mock('../src/sources/titans.js', () => ({ runTitans: mocks.titans }));
 vi.mock('../src/sources/lever.js', { spy: true });
@@ -158,9 +168,32 @@ test('all omitted source defaults resolve before the first external lookup', asy
     expect(mocks.jobs).not.toHaveBeenCalled();
 });
 
-test('invalid Notion schema prevents all source network work',async()=>{
+test('invalid Notion schema prevents all source network work', async () => {
     mocks.preflight.mockRejectedValueOnce(new Error('Notion database property mismatch: URL'));
-    await expect(run({sources:['jobs.cz']})).rejects.toThrow('property mismatch');
+    await expect(run({ sources: ['jobs.cz'] })).rejects.toThrow('property mismatch');
     expect(mocks.jobs).not.toHaveBeenCalled();
     expect(mocks.notion).not.toHaveBeenCalled();
+});
+
+test('missing SDK input is equivalent to omitted input, but decoding and transport failures are not swallowed', async () => {
+    const { readActorInput } = await import('../src/input.js');
+    const missing = Object.assign(new Error('missing'), { name: 'ActorInputError', code: 'NOT_FOUND' });
+    const malformed = Object.assign(new Error('invalid'), { name: 'ActorInputError', code: 'PARSE_FAILED' });
+    expect(
+        await readActorInput(async () => {
+            throw missing;
+        }),
+    ).toEqual({});
+    expect(await readActorInput(async () => null)).toEqual({});
+    expect(await readActorInput(async () => ({ sources: [] }))).toEqual({ sources: [] });
+    await expect(
+        readActorInput(async () => {
+            throw malformed;
+        }),
+    ).rejects.toBe(malformed);
+    await expect(
+        readActorInput(async () => {
+            throw Error('transport');
+        }),
+    ).rejects.toThrow('transport');
 });

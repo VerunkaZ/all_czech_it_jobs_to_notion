@@ -51,7 +51,8 @@ test('main repairs existing seen offer in the same page, with no dataset or stat
                     ]),
                     { headers: { 'content-type': 'application/json' } },
                 );
-            if (u.endsWith('/databases/fixture-db') && init.method==='GET') return new Response(JSON.stringify({properties:notionFixtureSchema}));
+            if (u.endsWith('/databases/fixture-db') && init.method === 'GET')
+                return new Response(JSON.stringify({ properties: notionFixtureSchema }));
             if (u.endsWith('/query'))
                 return new Response(
                     JSON.stringify({
