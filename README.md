@@ -52,12 +52,12 @@ Source adapters may apply additional filters before the shared pipeline. Missing
 | `searchQueries` | Upstream searches used by relevant adapters. Code defaults: data engineer, data analyst, python, machine learning, bi developer. Supported by the Input type/runtime, but not exposed as a field in the current Console input schema. |
 | `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Title keyword groups; only Data and BI is selected by default in the Console schema. |
 | `customKeywords`, `excludeKeywords` | Additional title include/exclude phrases. A title must match at least one enabled include phrase. |
-| `maxItemsPerSource` | Console range 1–500; default 30. A maximum on retained source offers, not a guarantee of matching or written offers, nor a request-count limit. |
-| `cities` | Console default Praha. Empty means no city restriction. Prague and recognized district aliases match; unknown locations and remote-only locations can pass. A known nonmatching city is not accepted solely because home office is mentioned. |
+| `maxItemsPerSource` | Console range 1–500; default 5. A maximum on retained source offers, not a guarantee of matching or written offers, nor a request-count limit. |
+| `cities` | Default Praha. Empty means no city restriction. Prague and recognized district aliases match; unknown locations and remote-only locations can pass. A known nonmatching city is not accepted solely because home office is mentioned. |
 | `notionDatabaseId` | Fallback database ID for Notion. |
 | `indeedExport`, `indeedExportWriteToNotion` | Authorized Czech JSON export, preview by default. A nonempty export runs independently of normal sources. |
 
-Saved run input overrides defaults. Direct execution with an empty JSON input is different from the Console defaults: no city restriction and no explicitly enabled keyword group, so without custom keywords no title matches. The per-source cap is applied before the shared city and title filters; several adapters also filter internally. The resulting number of offers can therefore be much lower.
+Saved run input overrides defaults. Direct execution with an empty JSON input is different from the Console defaults: no explicitly enabled keyword group, so without custom keywords no title matches. The per-source cap is applied before the shared city and title filters; several adapters also filter internally. The resulting number of offers can therefore be much lower.
 
 LinkedIn and Glassdoor issue one child search per query/location pair, in sequence, with the remaining source budget. With no cities, they use Czech Republic. These are not single combined searches; the integrations have not been verified by a live run in this review. Glassdoor is intended only for the internally authorized use described by the operator.
 

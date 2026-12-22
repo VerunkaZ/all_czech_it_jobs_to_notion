@@ -75,11 +75,11 @@ const {
         'prace-brigady.cz', 'jenfirmy.cz', 'prace.katalog.cz', 'cz.jooble.org', 'asociace.ai', 'jenprace.cz',
         'dobraprace.cz', 'mpsv.cz', 'hitprace.cz', 'lever.co', 'greenhouse.io', 'itjobs.cz', 'manpowerit.cz',
     ],
-    maxItemsPerSource = 30,
+    maxItemsPerSource = 5,
     customKeywords = [],
     excludeKeywords = [],
     notionDatabaseId: notionDatabaseIdInput,
-    cities = [],
+    cities = ['Praha'],
 } = input as Input;
 
 // The database ID is read from the environment variable notion_database_id, falling back to the input.
@@ -103,7 +103,7 @@ if (existingNotionUrls.size > 0) {
 }
 
 // Enforce a single result budget per parser, not per search term.
-const sourceLimit = Number.isSafeInteger(maxItemsPerSource) && maxItemsPerSource > 0 ? maxItemsPerSource : 30;
+const sourceLimit = Number.isSafeInteger(maxItemsPerSource) && maxItemsPerSource > 0 ? maxItemsPerSource : 5;
 const collected: JobOffer[] = [];
 const manualIndeed = Array.isArray(input.indeedExport) && input.indeedExport.length > 0;
 const effectiveSources: JobOffer['source'][] = manualIndeed ? ['indeed.com'] : [...new Set<JobOffer['source']>(sources)];

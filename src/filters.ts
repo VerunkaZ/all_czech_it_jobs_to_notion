@@ -42,9 +42,6 @@ const CITY_ALIASES: Record<string, string[]> = {
     pilsen: ['plzen'],
 };
 
-/** Remote and home-office offers pass the city filter, whatever city they name. */
-const REMOTE_MARKERS = ['remote', 'home office', 'home-office', 'homeoffice', 'z domova', 'anywhere'];
-
 /** Apply Prague-area matching only when Prague is among the selected cities. */
 const PRAGUE_NAMES = new Set(["praha","prague","praga"]);
 // Official Prague municipality annex and cadastre list, plus local aliases (e.g. Novodvorska).
@@ -79,13 +76,10 @@ export function matchesCity(job: JobOffer, cities: string[]): boolean {
     const names = cities.map(normalizeCity).filter(Boolean);
     if (!names.length || !job.location?.trim()) return true;
     const location = normalizeCity(job.location).replace(/\s+/g, ' ');
-    if (!names.some((name) => PRAGUE_NAMES.has(name))) {
-        return REMOTE_MARKERS.some((marker) => location.includes(marker))
-            || names.flatMap((name) => [name, ...(CITY_ALIASES[name] ?? [])]).some((name) => location.includes(name));
-    }
     if (REMOTE_ONLY_LOCATION.test(location)) return true;
-    if (PRAGUE_CITY_WORD.test(location)) return true;
-    if (!EXPLICIT_NON_PRAGUE.test(location.replace(/[–—]/g, '-'))
+    const includePrague = names.some((name) => PRAGUE_NAMES.has(name));
+    if (includePrague && PRAGUE_CITY_WORD.test(location)) return true;
+    if (includePrague && !EXPLICIT_NON_PRAGUE.test(location.replace(/[–—]/g, '-'))
         && PRAGUE_DISTRICTS.some((district) => hasWord(location, district))) return true;
     // Mixed city selections can still explicitly allow other locations.
     return names.filter((name) => !PRAGUE_NAMES.has(name))
