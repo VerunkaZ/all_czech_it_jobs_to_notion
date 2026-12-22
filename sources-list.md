@@ -42,10 +42,12 @@ LinkedIn uses the Store Actor with one title search, a location, and a per-run r
 - **tip-prace.cz**: src/sources/tip-prace.ts exists; live source disabled after HTTP 403. No bypass or public feed verified.
 - **Indeed Czechia**: implemented as manual authorized JSON export only; no crawler or external fetch. The normalized input fields are countryCode, title and url, with optional company, location and salary. The manual path runs independently, uses the shared city/keyword filters, deduplication and limit, and previews in the dataset unless Notion writes are explicitly enabled. [Job Sync](https://docs.indeed.com/job-sync-api/) is for employers' postings, not an export feed. [Indeed terms](https://www.indeed.com/legal).
 
-## No parser or approved live adapter (9)
+- **atmoskop.cz** — conservative candidate adapter for explicit selection in this proposal; not default; current native browser DOM observed, direct Actor-style HTTP transport unverified.
 
-- **miton.cz** — no individual job listings found in prior review.
-- **atmoskop.cz**, **volnamista.cz**, **pracezarohem.cz**, **gigaprace.cz**, **prace.centrum.cz**, **prace.kurzy.cz** — not implemented. Verify a permitted, useful source before reconsidering.
+## No parser or approved live adapter (8)
+
+- **miton.cz** — careers page is a talent scout; official [Miton AI page](https://www.miton.cz/en/ai/) links to the [curated Miton AI roles on Linktree](https://linktr.ee/mitonai), a manual discovery resource whose robots.txt disallows fallback-agent scraping. Individual roles must be verified before use. No approved automated feed or enabled scraper.
+- **volnamista.cz**, **pracezarohem.cz**, **gigaprace.cz**, **prace.centrum.cz**, **prace.kurzy.cz** — not implemented. Verify a permitted, useful source before reconsidering.
 - **Contractors.cz** — [Czech IT listings](https://www.contractors.cz/cz/nabizene-pozice); no approved feed for this integration verified.
 - **Glassdoor** — requires an authorized route for automated collection and the destination. [Terms](https://www.glassdoor.com/about/terms-2025-11-19/) · [API terms](https://www.glassdoor.com/crs/api/glassdoor-public-api-terms.pdf).
 

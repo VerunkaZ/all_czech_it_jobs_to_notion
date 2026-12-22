@@ -1,5 +1,13 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Proposed Atmoskop adapter — 22 December 2026 (not activated)
+
+Public Atmoskop listings (https://www.atmoskop.cz/prehled-pracovnich-pozic) and individual native UUID detail links are observable; public pagination uses /2 and onward. robots.txt does not disallow the public listing/detail paths, but disallows /graphql/. Ordinary browser inspection observed 25 internal detail anchors (13 unique UUID URLs) and a link to /2. A public Category Manager detail contained no JobPosting JSON-LD, but had a single matching heading, an employer/location header, an application link carrying the same job ID, a separate full posting body, benefits and structured dt/dd role metadata. The revised parser recognizes that DOM layout, with JSON-LD as a fallback for other templates. It requires a complete description, employer, and location, and fails closed on unknown layouts. Direct raw HTTP delivery remained unreliable in the development environment, so hosted fetch coverage is not established. The source is not in the default input. Corporate careers/Jobs.cz links are excluded rather than counted as distinct native offers. The candidate uses shared filters and the existing Notion writer, has a fixed five-listing-page and 40-detail-call bound, stops on refusal, and does not use proxies.
+
+Miton career page is a talent scout. Its AI page (https://www.miton.cz/en/ai/) links to https://linktr.ee/mitonai, a curated page with some individual roles and generic career links, but Linktree robots.txt explicitly disallows scraping by the fallback user agent. No approved machine-readable vacancy feed was identified. No Miton adapter is activated.
+
+Verification in this proposal: TypeScript compile passed; 6/6 focused tests passed, including a sanitized structurally faithful native detail and the real main entry point with mocked source, storage and Notion endpoints. No live Actor, remote Notion write or paid request was executed.
+
 ## Source inventory cleanup — 22 December 2026
 
 Profesia.sk and Prace.cz were explicitly retired from the tracked source inventory. Neither was an active adapter, dispatch entry, or default input selection before this cleanup. Profesia.sk had previously been retained for future evaluation; Prace.cz had previously been excluded because of overlap with Jobs.cz. Their current catalogue references and the Prace.cz example in the canonical-ID comment were removed. The Czech Profesia.cz integration, Jobs.cz and all other source selections remain unchanged (22 standard selections). No parser behavior, Actor configuration, or tests were changed; no build or live run was performed.

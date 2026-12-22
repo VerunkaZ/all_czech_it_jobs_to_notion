@@ -22,6 +22,7 @@ import { runAsociaceAi } from './sources/asociace-ai.js';
 import { runJenPrace } from './sources/jenprace.js';
 import { runDobraPrace } from './sources/dobraprace.js';
 import { runMpsv } from './sources/mpsv.js';
+import { runAtmoskop } from './sources/atmoskop.js';
 import { runHitPrace } from './sources/hitprace.js';
 import { fetchText } from './sources/fetch.js';
 import { withDescriptionField } from './offer-fields.js';
@@ -122,6 +123,7 @@ const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () 
     { sources: ['jenprace.cz'], run: () => runJenPrace(fetchText, sourceLimit, acceptsLegacyOffer) },
     { sources: ['dobraprace.cz'], run: () => runDobraPrace(fetchText, sourceLimit, acceptsLegacyOffer) },
     { sources: ['mpsv.cz'], run: () => runMpsv(sourceLimit, acceptsLegacyOffer) },
+    { sources: ['atmoskop.cz'], run: () => runAtmoskop(sourceLimit, acceptsLegacyOffer) },
     { sources: ['hitprace.cz'], run: () => runHitPrace(fetchText, cities, sourceLimit, acceptsLegacyOffer) },
 ];
 const unknownSources = effectiveSources.filter((source) => !jobs.some((job) => job.sources.includes(source)));

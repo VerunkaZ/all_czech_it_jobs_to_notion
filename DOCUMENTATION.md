@@ -29,6 +29,10 @@ The full tracked catalogue is [sources-list.md](sources-list.md). Inwork and Tip
 
 A nonempty authorized Indeed export activates a distinct manual import path (no Indeed or other source crawler). It requires Czech country code, title and an eligible Indeed job URL; optional company, location and salary are mapped. It previews filtered results in the parent dataset unless `indeedExportWriteToNotion` is explicitly enabled. No public job-feed API is claimed.
 
+### Candidate source (not default)
+
+Atmoskop native links can be collected from the public job overview and bounded pagination. The proposed adapter accepts the observed native detail markup or an unambiguous JobPosting record and requires eligible description, title, employer and location, then uses shared filters and the existing Notion writer. No external careers or Jobs.cz links are imported in this candidate; no internal GraphQL, proxy or login is used. Synthetic tests validate the pipeline; the browser DOM contract was observed, but direct Actor-style HTTP transport has not been validated, so do not activate by default. Miton is not implemented: its career page is a talent scout and the curated AI links lead to a third-party service whose fallback robots policy disallows scraping.
+
 ### Shared pipeline
 
 1. Read existing exact URL properties from Notion (if credentials/configuration exist). A failed database read stops the run instead of proceeding without this duplicate check.

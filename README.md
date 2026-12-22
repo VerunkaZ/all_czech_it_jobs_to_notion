@@ -15,6 +15,8 @@ The current input form defaults to 22 source selections (21 runner groups, becau
 
 The [source inventory](sources-list.md) also tracks integrations outside the regular defaults. Indeed is a separate, authorized JSON export import, not a crawler. Legacy Inwork and Tip-prace are excluded from the defaults. A listed or implemented source is not proof of access permission, availability or complete retrieval. Confirm permission for the intended collection and storage before running a source.
 
+An unactivated Atmoskop candidate is proposed for explicit selection only; its observed browser markup is supported, but direct Actor-style HTTP retrieval remains unverified before adding it to the default list. See [the proposal checkpoint](PROGRESS.md).
+
 ## How it works
 
 ```mermaid
