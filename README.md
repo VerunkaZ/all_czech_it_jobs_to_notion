@@ -1,103 +1,98 @@
 # Czech IT & Data jobs to Notion (all-czech-it-jobs-to-notion)
 
-This public source snapshot is based on Apify build 0.1.92. Inwork and Profesia.sk are tracked in the source inventory for future access changes, but are not part of this snapshot's default run. No new automated adapter for Profesia.sk is included. The existing Profesia.cz integration and the legacy Inwork files are unchanged.
-
-An Apify Actor that collects new Czech IT and data job offers from job boards, filters them by keyword, and adds each new offer as a page in a Notion database.
-
-For the full history, design decisions and test results, see [DOCUMENTATION.md](DOCUMENTATION.md).
+A TypeScript Apify Actor that collects and normalizes Czech IT and Data job listings, filters them by role and location, deduplicates results, and optionally writes matching offers to Notion. The GitHub source describes the current implementation; deployed Apify builds and live source availability are tracked separately.
 
 ## Sources
 
-| Source | How it is collected |
+The current input form defaults to 22 source selections (21 runner groups, because both Titans selections share one runner and budget).
+
+| Collection method | Selections |
 |---|---|
-| Jobs.cz | Store Actor `shahidirfan/Jobs-cz-Scraper` (child run) |
-| Profesia.cz | Store Actor `unfenced-group/profesia-cz-scraper` (child run) |
-| GetJob.cz | Direct public IT listings; native postings only, with shared filters and deduplication. |
-| junior.guru | Custom parser, `src/sources/junior-guru.ts` |
-| datatalk.cz | Custom parser, `src/sources/datatalk.ts` |
-| titans.cz | Custom parser, `src/sources/titans.ts` (job offers) |
-| join.titans.eu | Custom parser, `src/sources/titans.ts` (freelance projects) |
-| cocuma.cz | Custom parser, `src/sources/cocuma.ts` (searched by phrase; first listing page by default; city filtered by the global `cities` input; salary not shown) |
-| startupjobs.cz | Store Actor `tsutseisoftware/startupjobs-scraper` (child run, salary often empty) |
-| linkedin.com | Store Actor `BHzefUZlZRKWxkTck` (child run; one title/location search per query and city; Czech Republic when no cities are set) |
-| cooljobs.eu | Custom parser, `src/sources/cooljobs.ts` (front page only, about 7 positions; company, location and salary not shown) |
-| jobsik.cz | Custom parser, `src/sources/jobsik.ts` (IT category, all pages; company, city and salary parsed when shown). Included in the input defaults |
-| jobstack.it | Custom parser, `src/sources/jobstack.ts` (IT category pages chosen by query term; company from the logo when it follows the title, location and salary parsed; not yet verified live) |
+| Apify Store Actors | Jobs.cz, Profesia.cz, StartupJobs.cz, LinkedIn |
+| Official API / open data | Jooble, MPSV |
+| Direct native listings | GetJob.cz |
+| Custom parsers | junior.guru, DataTalk, Titans, join.titans.eu, Jobsik, Cocuma, CoolJobs, Jobstack, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace, Hitprace |
 
-See [the source inventory](sources-list.md) for standard sources, disabled integrations and validation status. GetJob.cz is a standard source; the authorized Indeed import is separate.
+The [source inventory](sources-list.md) also tracks integrations outside the regular defaults. Indeed is a separate, authorized JSON export import, not a crawler. Legacy Inwork and Tip-prace are excluded from the defaults; Profesia.sk is tracked for future evaluation and has no current active adapter. A listed or implemented source is not proof of access permission, availability or complete retrieval. Confirm permission for the intended collection and storage before running a source.
 
-Inwork and Profesia.sk stay listed in the [source inventory](sources-list.md) for future evaluation; neither is selected by default.
+## How it works
 
-## What it does
+```mermaid
+flowchart TD
+    A[Source runners] --> B[Normalize, validate and cap unique IDs]
+    B --> C[Shared city filter]
+    C --> D[Seen IDs and existing Notion URLs]
+    D --> E[Title include and exclude filters]
+    E --> F[Parent dataset: metadata]
+    F --> G{Notion configured and not preview?}
+    G -->|Yes| H[Attempt description enrichment]
+    H --> I[Create Notion page]
+    I --> J[Save successfully written IDs]
+    G -->|No| K[Dataset only]
+```
 
-1. Fetches offers from the enabled sources.
-2. Normalizes each offer to one shape: id, title, company, location, salary, URL, source, query.
-3. Removes duplicates, both against earlier runs and across sources. Jobs.cz postings are matched by their posting number on any jobs.cz subdomain (for example o2.jobs.cz/pd/<number>), so the same job reached through prace.cz or another employer subdomain is counted once.
-4. Applies the `cities` filter (if set) to every source's offers. Offers with no location always pass.
-5. Keeps only offers whose title matches an enabled keyword group or a custom keyword, for every source. An offer with no keyword match is dropped, so turning every group off no longer lets all offers through. Drops offers matching an exclude keyword.
-6. Marks as seen only the offers written to Notion. Every enabled source uses the same Notion write path; failed page writes are logged and do not prevent later offers from being attempted. Offers rejected by filters or failed writes are checked again on the next run. For each matching new offer, the Actor attempts to extract a complete description from its public detail page, following at most one redirect to a company career site. It writes the description only when the page can be verified; JavaScript-only or unrecognized pages still get a normal Notion card.
+Source adapters may apply additional filters before the shared pipeline. Missing fields are left empty. Deduplication uses offer IDs (including canonical URLs where supported), exact URLs already in Notion, and a key-value store of up to 20,000 successfully written IDs. Different URLs for the same vacancy can still produce duplicates; this is not semantic matching by employer and title.
 
-## Input
+## Input and defaults
 
 | Field | Purpose |
 |---|---|
-| `sources` | Job boards to crawl. Default: the 22 source selections listed in the input form, including `linkedin.com` |
-| `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Keyword groups to match in the title. Only Data and BI is on by default |
-| `customKeywords` | Extra words to match in the title |
-| `excludeKeywords` | Words that drop an offer when they appear in the title |
-| `maxItemsPerSource` | Upper limit per source, 1 to 500, default 30. LinkedIn receives all titles and locations in one call and uses this value as its results-per-search cap; the integration then caps combined unique offers to this number |
-| `cities` | Keep only offers whose location contains one of these cities (accent and case ignored). Default: Praha, which also matches Prague. Empty means all cities. Offers with no location and remote or home-office offers always pass |
-| `notionDatabaseId` | 32-character ID from the Notion database URL |
+| `sources` | Select sources; the Console schema lists the 22 defaults above. |
+| `searchQueries` | Upstream searches used by relevant adapters. Code defaults: data engineer, data analyst, python, machine learning, bi developer. Supported by the Input type/runtime, but not exposed as a field in the current Console input schema. |
+| `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Title keyword groups; only Data and BI is selected by default in the Console schema. |
+| `customKeywords`, `excludeKeywords` | Additional title include/exclude phrases. A title must match at least one enabled include phrase. |
+| `maxItemsPerSource` | Console range 1–500; default 30. A maximum on retained source offers, not a guarantee of matching or written offers, nor a request-count limit. |
+| `cities` | Console default Praha. Empty means no city restriction. Prague and recognized district aliases match; unknown locations and remote-only locations can pass. A known nonmatching city is not accepted solely because home office is mentioned. |
+| `notionDatabaseId` | Fallback database ID for Notion. |
+| `indeedExport`, `indeedExportWriteToNotion` | Authorized Czech JSON export, preview by default. A nonempty export runs independently of normal sources. |
 
-Notion settings:
+Saved run input overrides defaults. Direct execution with an empty JSON input is different from the Console defaults: no city restriction and no explicitly enabled keyword group, so without custom keywords no title matches. The per-source cap is applied before the shared city and title filters; several adapters also filter internally. The resulting number of offers can therefore be much lower.
 
-- **Token:** only the secret environment variable `NOTION_TOKEN`. It is not an input field.
-- **Database ID:** the environment variable `notion_database_id` first, then the `notionDatabaseId` input.
+LinkedIn's current runner issues one child search per query/location pair, in sequence, with the remaining source budget. With no cities, it uses Czech Republic. This is not a single combined search; the latest implementation has not been verified by a live run in this review.
 
-The LinkedIn child Actor uses the standard Apify `APIFY_TOKEN`; when that is unset, it also accepts the secret environment variable `Apify`. The token is never logged or included in Actor input.
+## Notion and secrets
 
-Notion runs only when both a token and a database ID are found. Otherwise the Notion step is skipped and the log says so. Notion requests are spaced about 350 ms apart and retried up to 5 times on a 429 response (build 0.1.60).
+- Set `NOTION_TOKEN` as a secret environment variable and `notion_database_id` as the database ID (or provide `notionDatabaseId`).
+- Jooble uses `JOOBLE_API_KEY`; Apify uses `APIFY_TOKEN` (legacy `Apify` is accepted when the standard variable is unset).
+- Never store tokens in source, input JSON or documentation.
 
-Every matching new offer is checked for a complete description, using source-provided text when available or fetching its public detail page (and at most one redirect). Recognized JobPosting metadata, known page templates, or a uniquely marked description are supported. A complete description is added as a collapsed toggle on the Notion page; the **Job Description** property links to that page. The original **URL** remains unchanged. Missing, truncated, ambiguous, or unrecognized text is omitted, but the normal offer card is still written. JavaScript-rendered pages are not supported.
+Use [the Notion setup guide](NOTION-PAGE.md) for exact property types and page layout. The parent dataset contains metadata, not description text. When Notion is configured, the Actor attempts to enrich matching new offers with a description, using a recognized source-provided text or a supported public detail page. It can follow at most one HTTP redirect. No browser rendering is implemented. Missing or unverifiable descriptions still allow the normal metadata card to be created; full-text coverage is not guaranteed. Child Actor datasets are independent and may retain their own outputs.
 
-## Notion setup
+The original URL is kept. Open the Name cell's page to view the description toggle. The optional Job Description URL shortcut points to the same Notion page. An existing-URL read failure aborts the run; individual source and page-write failures are logged and later work can continue.
 
-1. Create an integration at notion.so/my-integrations and copy its secret token.
-2. Create a database with these properties (names must match exactly): **Name** (title), **Company** (text), **Location** (text), **Salary** (text), **Source** (text), **URL** (url), **Query** (text), **Scraped** (date), **Job Description** (url).
-3. Share the database with the integration.
-4. Copy the database ID from the database URL.
-5. Set the token as the secret environment variable `NOTION_TOKEN` in Apify Console, and set the database ID as the environment variable `notion_database_id` (or as the `notionDatabaseId` input). Never paste the token into code or chat.
+## Run locally or on Apify
 
-If `NOTION_TOKEN` or the database ID is missing, the Notion step is skipped and the log says so.
+Requirements: Node.js 22 or newer and npm; the repository Dockerfile uses Node.js 24. An Apify account is needed for hosted runs and Store Actors. Notion integration is optional.
 
-## Running
+```sh
+npm install
+npm run build
+npm test
+```
 
-1. Run with a small `maxItemsPerSource` (5 to 10) and one or two keyword groups.
-2. Check the dataset in Apify Console, then the Notion database.
-3. When the output looks right, add a twice-daily schedule.
+Build and tests do not start a live collection run. The test suite contains parser and payload checks; see [PROGRESS.md](PROGRESS.md) for verified historical results and the current review status.
 
-LinkedIn receives the full `searchQueries` list and configured `cities` list in one Actor run, with `rows` set to `maxItemsPerSource`. The scraper can return up to that many results for each title/location search; the integration deduplicates and caps the combined offers at `maxItemsPerSource`, matching the overall per-source cap. To collect more than one LinkedIn offer, make sure `linkedin.com` is enabled and set `maxItemsPerSource` to at least 2 (default 30). Saved Apify run input overrides code defaults. Search terms, selected cities, filters, and LinkedIn's available results can still reduce the final count.
-
-Local tests: `npm install`, then `npm test`. The tests use saved HTML and do not depend on live sites.
+For an authorized live smoke test, use a small cap (5–10), explicitly select sources, cities and title groups, then inspect the parent dataset, source-quality logs and (if enabled) Notion cards. Scheduling is configured separately in Apify; the source itself does not establish a twice-daily schedule.
 
 ## Project structure
 
-| File | Purpose |
+| Path | Responsibility |
 |---|---|
-| `src/main.ts` | Orchestrator: runs the sources, then dedup, filter, dataset and Notion push |
-| `src/sources.ts` | Calls the Store Actors and maps their output to `JobOffer` |
-| `src/sources/` | Custom parsers (junior.guru, datatalk.cz, Titans) and the shared fetch helper |
-| `src/types.ts` | Shared `JobOffer` and `Input` types |
-| `src/canonical.ts` | Stable cross-source id for each offer |
-| `src/dedup.ts` | Remembers seen ids in a key-value store, capped at 20,000 |
-| `src/filters.ts` | Keyword include and exclude matching on the title |
-| `src/description.ts` | Completeness checks and the collapsed Job Description toggle |
-| `src/page-description.ts` | Extracts descriptions from public detail pages |
-| `src/page-redirect.ts` | Follows at most one redirect for detail-page extraction |
-| `src/notion.ts` | Creates one Notion page per new offer and sets its Job Description link |
-| `.actor/` | Actor metadata and input schema |
-| `test/` | Tests against saved HTML |
+| `src/main.ts` | Source dispatch, shared pipeline, manual Indeed import, quality reports |
+| `src/sources.ts` | Store Actor adapters and description enrichment |
+| `src/sources/` | Custom source adapters and fetch helpers |
+| `src/types.ts`, `src/offer-fields.ts` | Input/offer contracts and normalized fields |
+| `src/canonical.ts`, `src/dedup.ts`, `src/filters.ts` | Identity, seen IDs, city and title filters |
+| `src/description.ts`, `src/page-description.ts`, `src/page-redirect.ts` | Description eligibility, extraction and controlled redirect handling |
+| `src/notion.ts` | Database URL read, page create and optional description shortcut |
+| `.actor/`, `Dockerfile`, `package.json`, `tsconfig.json` | Runtime and input configuration |
+| `test/` | Parser, description, offer-field and integration-payload tests |
 
-## Status
+## Documentation
 
-Cocuma and Jobstack descriptions were verified against captured public HTML in the Apify source (4,487 and 1,361 characters). The resolver also keeps offer descriptions out of the parent Apify dataset. Pages that require JavaScript rendering are not yet supported; there is no end-to-end live Notion verification for this snapshot.
+- [Technical documentation](DOCUMENTATION.md): architecture, source behavior, limitations and engineering history.
+- [Notion setup](NOTION-PAGE.md): database mapping and description layout.
+- [Progress and verification](PROGRESS.md): dated checkpoints and unresolved items.
+- [Source inventory](sources-list.md): tracked source catalogue.
+
+The 20 December 2026 Apify build 0.1.92 is a historical checkpoint, not a claim that the latest GitHub revision has been deployed or validated live.

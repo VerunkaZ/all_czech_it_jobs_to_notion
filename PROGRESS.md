@@ -1,30 +1,44 @@
-# all-czech-it-jobs-to-notion: progress (23 Nov 2026)
+# all-czech-it-jobs-to-notion: progress and verification
 
-This public source snapshot is based on Apify build 0.1.92. Inwork and Profesia.sk are tracked in the source inventory for future access changes, but are not part of this snapshot's default run. No new automated adapter for Profesia.sk is included. The existing Profesia.cz integration and the legacy Inwork files are unchanged.
+## Current source review — 22 December 2026
 
-## 20 December 2026: public checkpoint
+Reviewed GitHub main revision [`7f61f44`](https://github.com/VerunkaZ/all_czech_it_jobs_to_notion/commit/7f61f446ed36aa580fefd76e71d6ed616abba907). The LinkedIn runner changed from a bundled search to sequential query/location pairs with a remaining result budget and a Czech Republic fallback. The implementation, input schema, pipeline, Notion mapping and project structure have now been reconciled in the documentation.
 
-Cocuma and Jobstack descriptions were verified against captured public HTML in the Apify source (4,487 and 1,361 characters). The resolver also keeps offer descriptions out of the parent Apify dataset. Pages that require JavaScript rendering are not yet supported; there is no end-to-end live Notion verification for this snapshot.
+This was a static repository review, not a test execution or an Apify deployment. There are 11 test files with 48 declared test cases; two LinkedIn assertions still expect the earlier bundled call. No GitHub Actions workflow/run is present for the reviewed revision. The full suite and live behavior of this revision are therefore not verified.
 
-### Verification of the public snapshot
+### Current implementation versus remaining verification
 
-TypeScript compiled and all 11 targeted description and offer-field tests passed. The full suite reported 28 passed and 8 failed; remaining failures cover older source tests, a Titans ID mismatch and an MPSV timeout. No live collection or Notion write was run.
-
-## Goal
-Collect Czech IT and data job offers twice a day and push new ones to a Notion database.
-
-## Status
-
-| Source | How | Status |
+| Area | Implementation | Remaining verification or limitation |
 |---|---|---|
-| Jobs.cz | Store Actor `shahidirfan/Jobs-cz-Scraper` (replaced `memo23`) | Tested live: 2 to 19 items per run. Company, location and salary often empty. Shared description extraction is implemented but not verified live |
-| Profesia.cz | Store Actor `unfenced-group/profesia-cz-scraper` | Tested live: 1 item in Notion. Zero hits for "bi developer" and "machine learning" on 19 Nov |
-| junior.guru | Custom parser `src/sources/junior-guru.ts` | Live in the 19 Nov Notion run (6 rows in the database). Some postings link to other platforms (LinkedIn, profesia.sk) |
-| datatalk.cz | Custom parser `src/sources/datatalk.ts` | Live in the 19 Nov Notion run (9 rows in the database) |
-| Other portals | Not started | See `sources-list.md` |
+| Sources | 22 standard selections; Titans aliases share a runner. Manual authorized Indeed export is separate. | Source-by-source access, availability and coverage depend on the actual run. |
+| Filtering | Shared city/title filters and runner caps; some internal prefiltering. | Console defaults differ from a direct empty JSON input; searchQueries is not a Console schema field. |
+| Deduplication | IDs, prior successful writes and exact existing Notion URLs. | Different URLs can still duplicate; overlapping runs are not protected atomically. |
+| Descriptions | Shared enrichment, one redirect, metadata-only parent dataset, Notion page toggle. | Not every source/detail returns a verifiable description; child datasets are independent. |
+| Notion | Page creation and optional description URL shortcut. | Latest live target database schema, full descriptions and shortcut readback are unverified. |
+| Maintenance | TypeScript project, Vitest test suite, npm scripts. | Stale test assertions, no lockfile, CI workflow, standalone LICENSE file or lint configuration. |
 
-## Done
-- 21 Dec 2026: shared description extraction now runs for every new matching offer, supports one redirect to a company career page, and preserves verified source-provided text. The Notion Source property is written as text, page-create failures are logged without stopping later offers, and the default source list and per-source cap are 22 sources and 30 offers. Focused tests and TypeScript build pass; full suite still has 8 unrelated existing failures. No live collection or Notion write was run.
+### Next verification milestones
+
+1. Reconcile stale tests and run the complete local suite; record exact revision, commands and results.
+2. Test source-level failures, shared filtering and metadata projection, detail-resolver safeguards, existing-URL pagination and Notion rate limiting independently of live writes.
+3. Run a small authorized sample, compare original postings with Notion descriptions, record per-source coverage and inspect both metadata and child-storage behavior.
+4. Enable regular scheduling only after the actual run configuration and output are validated.
+
+## 21 December 2026 — recorded implementation update
+
+The shared description step, retained source-provided text, rich-text Notion Source property, per-page failure handling, 22 standard source selections and default cap of 30 were documented in this checkpoint. The historical entry reported focused test and TypeScript build success, with eight existing full-suite failures. No live collection or Notion write was run. Those results are not fresh evidence for the 22 December revision.
+
+## 20 December 2026 — Apify build 0.1.92 public checkpoint
+
+- Captured Cocuma and Jobstack HTML recovered 4,487 and 1,361 characters respectively.
+- TypeScript compiled and all 11 targeted description and offer-field tests passed.
+- Full suite: 28 passed, 8 failed, including older source tests, a Titans ID mismatch and MPSV timeout.
+- No live collection or Notion write occurred in this verification. JavaScript-only details remained unsupported; full description coverage was unresolved.
+
+## Earlier historical milestones (November–December 2026)
+
+The following notes retain the statuses as they were recorded at the time; terms such as "pending" do not necessarily describe the current revision.
+
 - Build 0.1.80 (19 Dec 2026, ID ePczMqZXjGGZ5mLQ1, not tagged latest): cocuma.cz city handling moved to the global `cities` filter; `cocumaCities` ignored with a warning. Mocked tests passed in a sandbox copy. Live run not started (see DOCUMENTATION.md).
 - Pending build 0.1.47 (4 Dec 2026, revision 964c6fd46b5ed093): jobsik.cz parser reads company, city and salary from `div.job-item` cards, follows `?paginator-page=N` until no next page (the old page-1 limit is removed; a 100-page guard stops a broken loop), and jobsik.cz is added to the `sources` default and prefill in the input schema. Not built or tested yet.
 - Source change (4 Dec 2026, not built yet): startupjobs.cz added to the `sources` schema default and prefill. cooljobs.eu parser written in `src/sources/cooljobs.ts` (front page only; feed items with data-code `p<number>`, title in h1, URL `cooljobs.eu/<number>`, company, location and salary null). Wired into `src/main.ts` and `src/types.ts`. Needs a build and a live test; the URL form `cooljobs.eu/<number>` is unverified.
@@ -41,19 +55,13 @@ Collect Czech IT and data job offers twice a day and push new ones to a Notion d
 - Notion code reads the token from `NOTION_TOKEN`.
 - Build 0.1.4 failed on a TypeScript error (`fetchText` not defined in `src/main.ts`). Fixed in build 0.1.5.
 
-## Not verified yet
-- Blank company and location on several Jobs.cz and datatalk rows; duplicates across sources (ACEMA, Mercedes-Benz, FLO).
-- Parser selectors are checked only against saved HTML and could break if the sites change.
-- Profesia returns few IT titles per query; recall beyond a small sample is unknown.
-- The Notion token was shared in chat earlier; rotate it, then store the new one as `NOTION_TOKEN` in Apify Console only.
 
-## Next steps
-1. Run all sources live with 5 items each and check the dataset.
-2. Confirm the wider Titans scan (pages 1 to 8) finds offers that match a keyword group. Confirm join.titans.eu produces an open project.
-3. Work through the remaining portals in `sources-list.md`.
-4. Add the twice-daily schedule after a successful end-to-end run.
+### Earlier live observations
 
-## Files
-Project: `all-czech-it-jobs-to-notion` (Apify Actor `zpevakova.vero/all-czech-it-jobs-to-notion`)
-Portal list: `sources-list.md`
-Full documentation: `DOCUMENTATION.md`
+- Jobs.cz was tested live with 2–19 items per run; company, location and salary were frequently empty.
+- Profesia.cz wrote one item to Notion; no hits for "bi developer" or "machine learning" were reported on 19 November.
+- The 19 November Notion run included six junior.guru and nine DataTalk rows.
+- Several early records had incomplete fields and examples of apparent cross-source duplication. Open join.titans.eu projects still needed end-to-end verification in the November test; pagination covered only the first eight pages.
+- A credential exposure was recorded in the early project history. Rotate any exposed credential and keep replacement tokens in secret environment variables; never reuse an exposed value.
+
+The detailed incident causes, technical fixes, and build history are preserved in [DOCUMENTATION.md](DOCUMENTATION.md). See the [source inventory](sources-list.md) for tracked portals, and [Notion setup](NOTION-PAGE.md) for the current mapping.

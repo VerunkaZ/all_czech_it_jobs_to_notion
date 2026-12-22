@@ -1,54 +1,49 @@
-# Apify: Czech IT and data job collector
+# Notion setup: Czech IT and Data job collector
 
-This public source snapshot is based on Apify build 0.1.92. Inwork and Profesia.sk are tracked in the source inventory for future access changes, but are not part of this snapshot's default run. No new automated adapter for Profesia.sk is included. The existing Profesia.cz integration and the legacy Inwork files are unchanged.
+The Actor creates one database page per matching new offer. This guide describes the current repository mapping, not a verification of any particular live Notion workspace.
 
-## 20 December 2026: public checkpoint
+## Configure the database
 
-Cocuma and Jobstack descriptions were verified against captured public HTML in the Apify source (4,487 and 1,361 characters). The resolver also keeps offer descriptions out of the parent Apify dataset. Pages that require JavaScript rendering are not yet supported; there is no end-to-end live Notion verification for this snapshot.
+1. Create a Notion integration via [My integrations](https://www.notion.so/my-integrations).
+2. Connect the integration to the target database, with permission to read and insert pages (and update pages if the description shortcut is needed).
+3. Create the following properties. Names and types must match:
 
-## Historical status (10 Dec 2026)
+| Property | Type | Purpose |
+|---|---|---|
+| Name | Title | Offer title; opens the individual offer page |
+| Company | Text | Employer |
+| Location | Text | Reported location |
+| Salary | Text | Reported salary, if available |
+| Source | Text | Source name as rich text, not a select |
+| URL | URL | Original offer link |
+| Query | Text | Source query |
+| Scraped | Date | Capture timestamp |
+| Job Description | URL (optional) | Shortcut to that same Notion page when a description was written |
 
-- Goal: collect Czech IT and data job offers twice a day into a Notion database.
-- Working live: Jobs.cz (Store Actor shahidirfan/Jobs-cz-Scraper), Profesia.cz (Store Actor unfenced-group/profesia-cz-scraper), junior.guru and datatalk.cz (custom parsers). Both custom parsers are active in the default sources.
-- Not yet working: join.titans.eu. Parser is in place, but no open project has been returned by a live run.
-- Not yet done: the twice-daily schedule. It should stay off until the project is ready.
-- Not started: the remaining portals listed in sources-list.md.
+4. Copy the database ID from its URL. Set the secret environment variable `NOTION_TOKEN` in Apify; set `notion_database_id` in the environment or supply the fallback `notionDatabaseId` input. Do not copy the token into code, input JSON, screenshots or chat.
 
-## Design
+## Review offers without expanding table rows
 
-- Reuse Store Actors for Jobs.cz and Profesia.cz instead of writing our own scrapers.
-- Write our own parsers for sites with no Czech Store Actor (datatalk.cz, junior.guru, titans.cz, join.titans.eu).
-- One shared pipeline: build sources, normalize to one JobOffer shape, dedup, filter by keywords, store, push to Notion.
-- The Notion token is a secret and is never pasted into chat. The code reads NOTION_TOKEN from the environment.
+Open the individual page from the **Name** cell (hover and choose **Open**). When a usable description is found, the page body contains a collapsed **Job Description** toggle with the text, original URL and capture time. The table properties are separate from the page body. You can hide the optional Job Description URL shortcut from a database view without deleting it. The Actor currently still attempts to populate that shortcut; removing the mapping would require a separate code change.
 
-## Pipeline steps
+Application statuses and other manually maintained workflow properties are not set by the Actor. They can be used independently of the fields listed above.
 
-1. Build sources: one Jobs.cz search per query, one Profesia run per query, and one fetch each of datatalk.cz, junior.guru, and the Titans listings.
-2. Normalize each item to JobOffer (id, source, title, company, location, salary, url, query, scrapedAt).
-3. Dedup against SEEN_JOB_IDS in the Actor key-value store (capped at 20,000 ids). Only offers written to Notion are stored, so offers rejected by filters or failed in the Notion push are checked again next run.
-4. Filter with include and exclude keywords on the title. Only the Data and BI group is on by default.
-5. Store the results in the dataset and push new offers to Notion. Notion requests are spaced about 350 ms apart and retried on 429 responses (up to 5 attempts).
+Description text is split into rich-text segments within Notion's limits (at most 2,000 UTF-16 code units per segment and 100 child blocks including the URL and capture time). If the payload is not eligible or exceeds the supported limit, the page is created without the description toggle. The Actor does not backfill descriptions on existing pages.
 
-## Files
+## What happens on failure
 
-- src/main.ts: orchestrator and pipeline
-- src/sources.ts: Jobs.cz and Profesia.cz runners
-- src/sources/datatalk.ts, src/sources/junior-guru.ts, src/sources/junior-guru-run.ts, src/sources/titans.ts, src/sources/fetch.ts: custom sources
-- src/canonical.ts: canonical id per posting
-- src/dedup.ts, src/filters.ts, src/notion.ts, src/types.ts
-- .actor/: actor.json, input_schema.json, dataset_schema.json, output_schema.json
-- README.md, sources-list.md, PROGRESS.md, DOCUMENTATION.md
+- The Actor first reads existing URL properties with pagination. If that read fails, it stops rather than risk writing duplicates.
+- A missing token/database ID skips Notion writes. An Indeed export previews by default unless Notion writes are explicitly enabled.
+- New page creation is attempted independently for each matching offer. A rejected page does not prevent later pages from being attempted.
+- The optional shortcut is added in a separate request after page creation. A failed shortcut request leaves the page and its description intact; it does not create another page.
+- Existing cards, comments and user-managed statuses are not updated by this path.
 
-## Notion setup
+The parent dataset receives metadata only. External child Actor storage is separate and is not purged by this integration.
 
-1. Create an integration at notion.so/my-integrations and copy the secret token.
-2. Create a database with the properties: Name (title), Company, Location, Salary, Source, URL, Query, Scraped.
-3. Share the database with the integration (Share menu).
-4. Copy the database ID from its URL. The code reads it from the environment variable notion_database_id; the notionDatabaseId input is a fallback. Store the token as the secret environment variable NOTION_TOKEN.
+## Historical checkpoint and screenshot
 
-## Open items
+![Historical Notion table screenshot from November 2026](docs/notion%20IT%20jobs.png)
 
-- Find an open join.titans.eu project to confirm that parser end to end.
-- Check whether the Titans pagination cap (now pages 1 to 8) should go higher, since it changes run time and cost. join.titans.eu lists 120+ pages, so its coverage is partial.
-- Add the twice-daily schedule after a successful end-to-end run.
-- Work through the remaining portals.
+This screenshot shows the previous layout, including the older Source presentation. It is an illustration of the project's early workflow, not a current database-schema example.
+
+On 20 December 2026, captured HTML tests recovered 4,487 characters from Cocuma and 1,361 from Jobstack. These were local extraction checks, not live coverage across all sources. See [the progress log](PROGRESS.md) for dates and test status and [technical documentation](DOCUMENTATION.md) for the full engineering history.
