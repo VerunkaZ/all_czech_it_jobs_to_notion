@@ -68,8 +68,7 @@
         "lever.co",
         "greenhouse.io",
         "itjobs.cz",
-        "manpowerit.cz",
-        "lever.io"
+        "manpowerit.cz"
       ]
     },
     "descriptionBackfill": {
@@ -162,6 +161,5 @@
       "description": "The 32-character ID from the database URL. The integration must be connected to this database.",
       "editor": "textfield"
     },
-    
-  "required": []
+    "required": []
 }
