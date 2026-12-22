@@ -1,7 +1,7 @@
 export interface JobOffer {
     /** Stable key used for deduplication across runs, e.g. "jobs.cz:https://...". */
     id: string;
-    source: 'jobs.cz' | 'profesia.cz' | 'junior.guru' | 'datatalk.cz' | 'titans.cz' | 'join.titans.eu' | 'cocuma.cz' | 'startupjobs.cz' | 'cooljobs.eu' | 'jobsik.cz' | 'jobstack.it' | 'inwork.cz' | 'prace-brigady.cz' | 'jenfirmy.cz' | 'prace.katalog.cz' | 'tip-prace.cz' | 'cz.jooble.org' | 'asociace.ai' | 'jenprace.cz' | 'dobraprace.cz' | 'mpsv.cz' | 'hitprace.cz' | 'indeed.com' | 'getjob.cz' | 'linkedin.com' | 'atmoskop.cz' | 'contractors.cz' | 'lever.co' | 'greenhouse.io' | 'itjobs.cz' | 'manpowerit.cz';
+    source: 'jobs.cz' | 'profesia.cz' | 'junior.guru' | 'datatalk.cz' | 'titans.cz' | 'join.titans.eu' | 'cocuma.cz' | 'startupjobs.cz' | 'cooljobs.eu' | 'jobsik.cz' | 'jobstack.it' | 'inwork.cz' | 'prace-brigady.cz' | 'jenfirmy.cz' | 'prace.katalog.cz' | 'tip-prace.cz' | 'cz.jooble.org' | 'asociace.ai' | 'jenprace.cz' | 'dobraprace.cz' | 'mpsv.cz' | 'hitprace.cz' | 'indeed.com' | 'getjob.cz' | 'linkedin.com' | 'glassdoor.com' | 'atmoskop.cz' | 'contractors.cz' | 'lever.co' | 'greenhouse.io' | 'itjobs.cz' | 'manpowerit.cz';
     title: string;
     company: string | null;
     location: string | null;

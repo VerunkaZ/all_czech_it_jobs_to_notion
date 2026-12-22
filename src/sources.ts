@@ -11,6 +11,7 @@ const JOBS_CZ_ACTOR = 'shahidirfan/Jobs-cz-Scraper';
 const PROFESIA_CZ_ACTOR = 'unfenced-group/profesia-cz-scraper';
 const STARTUPJOBS_CZ_ACTOR = 'tsutseisoftware/startupjobs-scraper';
 const LINKEDIN_JOBS_ACTOR = 'BHzefUZlZRKWxkTck';
+const GLASSDOOR_JOBS_ACTOR = 't2FNNV3J6mvckgV2g';
 
 /**
  * Jobs.cz takes one keyword per run, so run it once per query.
@@ -105,6 +106,46 @@ export async function runLinkedInJobs(queries: string[], maxItems: number, citie
     return offers;
 }
 
+/**
+ * Glassdoor's Store Actor accepts one keyword and location per run.
+ */
+export async function runGlassdoorJobs(queries: string[], maxItems: number, cities: string[]): Promise<JobOffer[]> {
+    const offers: JobOffer[] = [];
+    const locations = cities.length > 0 ? cities : ['Czech Republic'];
+
+    for (const query of queries) {
+        for (const location of locations) {
+            const remaining = maxItems - offers.length;
+            if (remaining <= 0) return offers;
+            const run = await Actor.call(GLASSDOOR_JOBS_ACTOR, {
+                keyword: query,
+                maxItems: remaining,
+                baseUrl: 'https://www.glassdoor.com',
+                location,
+            });
+            const items = await readDataset(run.defaultDatasetId);
+            log.info(`glassdoor.com "${query}" in "${location}": ${items.length} items from ${GLASSDOOR_JOBS_ACTOR}`);
+            for (const item of items) {
+                const offer = toGlassdoorOffer(item, query);
+                if (offer.url && !offers.some((existing) => existing.id === offer.id)) offers.push(offer);
+                if (offers.length >= maxItems) return offers;
+            }
+        }
+    }
+
+    return offers;
+}
+
+function toGlassdoorOffer(item: any, query: string): JobOffer {
+    return toOffer('glassdoor.com', {
+        ...item,
+        title: item.title ?? item.jobTitle ?? item.position ?? item.name,
+        company: item.company ?? item.companyName ?? item.employer ?? item.employerName,
+        location: item.location ?? item.city ?? item.locationName,
+        salary: item.salary ?? item.salaryText,
+    }, item.url ?? item.jobUrl ?? item.link ?? '', query);
+}
+
 function toStartupOffer(item: any, fallbackQuery: string): JobOffer {
     const url: string = String(item.url ?? item.jobUrl ?? item.link ?? '');
     const text = (v: unknown): string | null => {
@@ -184,7 +225,7 @@ export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffe
     const validUrl = (u: URL): boolean => u.protocol === 'https:' && !u.port &&
         !u.username && !u.password && u.hostname.includes('.') && !u.hostname.endsWith('.') &&
         !isIP(u.hostname) && !u.hostname.startsWith('[') &&
-        !/(?:^|\.)(?:indeed\.com|linkedin\.com|inwork\.cz|tip-prace\.cz|hitprace\.cz)$/i.test(u.hostname) &&
+        !/(?:^|\.)(?:indeed\.com|linkedin\.com|glassdoor\.com|inwork\.cz|tip-prace\.cz|hitprace\.cz)$/i.test(u.hostname) &&
         !/\.(?:localhost|local|internal|onion|test|invalid)$/.test(u.hostname);
 
     function resolvePublic(host: string) {
@@ -249,7 +290,7 @@ export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffe
             results[index] = copy;
             // A source-native description needs no second source-page request. Manual imports and restricted origins are never probed here.
             if (copy.descriptionText) { counts.complete++; continue; }
-            if (['indeed.com', 'linkedin.com', 'inwork.cz', 'tip-prace.cz', 'hitprace.cz'].includes(offer.source)) { counts.missing++; continue; }
+            if (['indeed.com', 'linkedin.com', 'glassdoor.com', 'inwork.cz', 'tip-prace.cz', 'hitprace.cz'].includes(offer.source)) { counts.missing++; continue; }
             try {
                 let url = new URL(offer.url);
                 if (offer.source === 'jobs.cz' && ['www.jobs.cz', 'jobs.cz'].includes(url.hostname) &&

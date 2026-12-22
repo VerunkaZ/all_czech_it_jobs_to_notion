@@ -4,7 +4,7 @@ import { Actor, log } from 'apify';
 import { loadSeenIds, saveSeenIds, filterNew, deduplicateOffers } from './dedup.js';
 import { pushToNotion, loadExistingPages, backfillDescription } from './notion.js';
 import { matchesFilters, matchesCity, activeKeywords, KEYWORD_GROUPS } from './filters.js';
-import { runJobsCz, runProfesiaCz, runStartupJobs, runLinkedInJobs } from './sources.js';
+import { runJobsCz, runProfesiaCz, runStartupJobs, runLinkedInJobs, runGlassdoorJobs } from './sources.js';
 import { runDatatalk } from './sources/datatalk.js';
 import { runJuniorGuru } from './sources/junior-guru-run.js';
 import { runTitans } from './sources/titans.js';
@@ -71,7 +71,7 @@ const {
     searchQueries = ['data engineer', 'data analyst', 'python', 'machine learning', 'bi developer'],
     sources = [
         'jobs.cz', 'profesia.cz', 'getjob.cz', 'junior.guru', 'datatalk.cz', 'titans.cz', 'join.titans.eu',
-        'startupjobs.cz', 'linkedin.com', 'jobsik.cz', 'cocuma.cz', 'cooljobs.eu', 'jobstack.it',
+        'startupjobs.cz', 'linkedin.com', 'glassdoor.com', 'jobsik.cz', 'cocuma.cz', 'cooljobs.eu', 'jobstack.it',
         'prace-brigady.cz', 'jenfirmy.cz', 'prace.katalog.cz', 'cz.jooble.org', 'asociace.ai', 'jenprace.cz',
         'dobraprace.cz', 'mpsv.cz', 'hitprace.cz', 'lever.co', 'greenhouse.io', 'itjobs.cz', 'manpowerit.cz',
     ],
@@ -120,6 +120,7 @@ const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () 
     { sources: ['titans.cz', 'join.titans.eu'], run: () => runTitans(sourceLimit, shouldBackfill ? new Set() : existingNotionUrls) },
     { sources: ['startupjobs.cz'], run: () => runStartupJobs(searchQueries, sourceLimit) },
     { sources: ['linkedin.com'], run: () => runLinkedInJobs(searchQueries, sourceLimit, cities) },
+    { sources: ['glassdoor.com'], run: () => runGlassdoorJobs(searchQueries, sourceLimit, cities) },
     { sources: ['cooljobs.eu'], run: () => runCooljobs(sourceLimit) },
     { sources: ['jobsik.cz'], run: () => runJobsik(sourceLimit) },
     { sources: ['jobstack.it'], run: () => runJobstack(searchQueries, sourceLimit) },

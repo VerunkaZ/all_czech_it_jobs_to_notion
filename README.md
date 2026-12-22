@@ -4,11 +4,11 @@ A TypeScript Apify Actor that collects and normalizes Czech IT and Data job list
 
 ## Sources
 
-The repository input schema defaults to 26 source selections (25 runner groups, because both Titans selections share one runner and budget).
+The repository input schema defaults to 27 source selections (26 runner groups, because both Titans selections share one runner and budget).
 
 | Collection method | Selections |
 |---|---|
-| Apify Store Actors | Jobs.cz, Profesia.cz, StartupJobs.cz, LinkedIn |
+| Apify Store Actors | Jobs.cz, Profesia.cz, StartupJobs.cz, LinkedIn, Glassdoor |
 | Official API / open data | Jooble, MPSV, Lever and Greenhouse (five configured employer boards each) |
 | Public RSS and native detail | ITjobs.cz |
 | Direct native listings | GetJob.cz, Manpower IT |
@@ -59,7 +59,7 @@ Source adapters may apply additional filters before the shared pipeline. Missing
 
 Saved run input overrides defaults. Direct execution with an empty JSON input is different from the Console defaults: no city restriction and no explicitly enabled keyword group, so without custom keywords no title matches. The per-source cap is applied before the shared city and title filters; several adapters also filter internally. The resulting number of offers can therefore be much lower.
 
-LinkedIn's current runner issues one child search per query/location pair, in sequence, with the remaining source budget. With no cities, it uses Czech Republic. This is not a single combined search; the latest implementation has not been verified by a live run in this review.
+LinkedIn and Glassdoor issue one child search per query/location pair, in sequence, with the remaining source budget. With no cities, they use Czech Republic. These are not single combined searches; the integrations have not been verified by a live run in this review. Glassdoor is intended only for the internally authorized use described by the operator.
 
 ## Notion and secrets
 
