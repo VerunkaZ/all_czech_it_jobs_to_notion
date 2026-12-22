@@ -74,14 +74,13 @@ export async function runJobsik(maxItems: number): Promise<JobOffer[]> {
   let url: string | null = JOBSIK_URL;
   let page = 1;
 
-  // maxItems caps the total, like every other source.
+  // Limit page discovery, but pass the entire last page to the shared filters.
   while (url && page <= MAX_PAGES_GUARD && all.length < maxItems) {
     const html = await fetchText(url);
     const pageOffers = parseJobsikListing(html, 'jobsik.cz/it');
     if (pageOffers.length === 0) break;
 
     for (const offer of pageOffers) {
-      if (all.length >= maxItems) break;
       if (seen.has(offer.url)) continue;
       seen.add(offer.url);
       all.push(offer);

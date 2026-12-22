@@ -67,7 +67,7 @@ export function cocumaListingUrl(query: string, page: number): string {
 /**
  * Reads cocuma listing pages for each query. Pages 1 to maxPages are read per query,
  * and each offer is checked with the shared matchesCity filter before it counts
- * toward maxItems, so offers outside the chosen cities cannot use up the cap.
+ * toward the page discovery threshold. The parent filters the entire last page.
  * Duplicates are dropped by URL within each query. Reading stops at an empty page.
  */
 export async function runCocuma(
@@ -89,7 +89,6 @@ export async function runCocuma(
         seenUrls.add(offer.url);
         if (!matchesCity(offer, cities)) continue;
         perQuery.push(offer);
-        if (perQuery.length >= maxItems) break;
       }
     }
     all.push(...perQuery);

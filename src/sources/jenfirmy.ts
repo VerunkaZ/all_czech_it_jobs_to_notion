@@ -47,9 +47,7 @@ export function parseJenFirmyListing(html: string): JobOffer[] {
 }
 
 export async function runJenFirmy(
-    maxItems: number,
     fetchHtml: (url: string) => Promise<string> = fetchText,
 ): Promise<JobOffer[]> {
-    if (!Number.isFinite(maxItems) || maxItems < 1) return [];
-    return parseJenFirmyListing(await fetchHtml(JEN_FIRMY_URL)).slice(0, maxItems);
+    return parseJenFirmyListing(await fetchHtml(JEN_FIRMY_URL));
 }

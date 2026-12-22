@@ -62,9 +62,9 @@ Contractors publishes a six-card page with explicit next-page links. The candida
 ### Shared pipeline
 
 1. Read existing exact URL properties from Notion (if credentials/configuration exist). A failed database read stops the run instead of proceeding without this duplicate check.
-2. Run selected sources. Invalid ID/title/URL records are dropped; duplicate IDs within each runner are removed. A retained-offer cap is applied per runner, not per search term; some adapters filter before this stage. Unknown source selections cause an error.
+2. Run selected sources. Invalid ID/title/URL records are dropped; duplicate IDs within each runner are removed. Some adapters have their own discovery limits. Unknown source selections cause an error.
 3. Apply the shared city filter. The matching rules normalize accents and case, support Prague aliases/districts and allow unknown locations and remote-only locations. A known nonmatching city is not allowed solely for mentioning home office.
-4. Remove seen IDs and exact URLs already present in Notion, then apply inclusive and exclusive title keywords. At least one enabled include phrase is necessary. A source may generate fewer matching offers than the configured cap.
+4. Remove seen IDs and exact URLs already present in Notion, then apply inclusive and exclusive title keywords. At least one enabled include phrase is necessary. Apply the retained-offer cap per runner after these checks. Existing discovery budgets may yield fewer matches.
 5. Save matching metadata to the parent dataset. `descriptionText` is explicitly omitted, before Notion enrichment.
 6. If Notion writing is enabled and configured, enrich matching offers and attempt page creation. Update the in-memory seen-ID set only for successfully created pages, then persist up to 20,000 IDs (not in Indeed preview mode).
 

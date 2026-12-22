@@ -73,7 +73,7 @@ export function parseJobstackListing(html: string, query: string): JobOffer[] {
  * labels its offers. Later terms that map to the same category are skipped and logged,
  * because they would only repeat the same offers. Terms with no mapping are logged as skipped too.
  */
-export async function runJobstack(queries: string[], maxItems: number): Promise<JobOffer[]> {
+export async function runJobstack(queries: string[]): Promise<JobOffer[]> {
   const all: JobOffer[] = [];
   const seen = new Set<string>();
   const labelByCategory = new Map<string, string>();
@@ -105,7 +105,7 @@ export async function runJobstack(queries: string[], maxItems: number): Promise<
       categoryOffers.push(...pageOffers);
     }
 
-    for (const offer of categoryOffers.slice(0, maxItems)) {
+    for (const offer of categoryOffers) {
       if (seen.has(offer.url)) continue;
       seen.add(offer.url);
       all.push(offer);

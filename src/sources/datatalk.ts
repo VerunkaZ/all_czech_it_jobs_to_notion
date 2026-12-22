@@ -71,7 +71,6 @@ export function parseDatatalkListing(html: string, query: string): JobOffer[] {
 export async function runDatatalk(
   fetchHtml: (url: string) => Promise<string>,
   queries: string[],
-  maxItems: number,
 ): Promise<JobOffer[]> {
   const html = await fetchHtml(DATATALK_URL);
   const all: JobOffer[] = [];
@@ -80,7 +79,7 @@ export async function runDatatalk(
     const matches = parseDatatalkListing(html, query).filter((o) =>
       [o.title, o.company ?? '', o.location ?? ''].some((v) => v.toLowerCase().includes(needle)),
     );
-    all.push(...matches.slice(0, maxItems));
+    all.push(...matches);
   }
   return all;
 }

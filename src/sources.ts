@@ -29,7 +29,6 @@ export async function runJobsCz(queries: string[], maxItems: number): Promise<Jo
         for (const item of items) {
             const offer = toOffer('jobs.cz', item, item.url ?? '', query);
             if (offer.url && !offers.some((existing) => existing.id === offer.id)) offers.push(offer);
-            if (offers.length >= maxItems) break;
         }
     }
 
@@ -51,7 +50,6 @@ export async function runProfesiaCz(queries: string[], maxItems: number): Promis
         for (const item of items) {
             const offer = toOffer('profesia.cz', item, '', query);
             if (offer.url && !offers.some((existing) => existing.id === offer.id)) offers.push(offer);
-            if (offers.length >= maxItems) break;
         }
     }
 

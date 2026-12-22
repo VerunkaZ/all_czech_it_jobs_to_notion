@@ -48,9 +48,7 @@ export function parsePraceBrigadyListing(html: string): JobOffer[] {
 }
 
 export async function runPraceBrigady(
-    maxItems: number,
     fetchHtml: (url: string) => Promise<string> = fetchText,
 ): Promise<JobOffer[]> {
-    if (!Number.isFinite(maxItems) || maxItems < 1) return [];
-    return parsePraceBrigadyListing(await fetchHtml(PRACE_BRIGADY_IT_URL)).slice(0, maxItems);
+    return parsePraceBrigadyListing(await fetchHtml(PRACE_BRIGADY_IT_URL));
 }
