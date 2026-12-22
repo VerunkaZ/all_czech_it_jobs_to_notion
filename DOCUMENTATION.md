@@ -25,7 +25,7 @@ The Notion token is read from the secret `NOTION_TOKEN`. Database ID resolution 
 | MPSV | Open-data adapter using recent vacancy data and municipality mapping. |
 | Other standard custom adapters | junior.guru, DataTalk, Jobsik, CoolJobs, Jobstack, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace and Hitprace. |
 
-The full tracked catalogue is [sources-list.md](sources-list.md). Inwork and Tip-prace are legacy code excluded from default selection; they require an appropriate access path and should not be treated as verified live integrations. Profesia.sk has no active adapter. Glassdoor and Contractors.cz remain candidates. Inclusion in the catalogue does not establish permission to collect data.
+The full tracked catalogue is [sources-list.md](sources-list.md). Inwork and Tip-prace are legacy code excluded from default selection; they require an appropriate access path and should not be treated as verified live integrations. Glassdoor and Contractors.cz remain candidates. Inclusion in the catalogue does not establish permission to collect data.
 
 A nonempty authorized Indeed export activates a distinct manual import path (no Indeed or other source crawler). It requires Czech country code, title and an eligible Indeed job URL; optional company, location and salary are mapped. It previews filtered results in the parent dataset unless `indeedExportWriteToNotion` is explicitly enabled. No public job-feed API is claimed.
 

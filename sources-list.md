@@ -1,6 +1,6 @@
 # Job board sources — audited against Actor dispatch
 
-This public source snapshot is based on Apify build 0.1.92. Inwork and Profesia.sk are tracked in the source inventory for future access changes, but are not part of this snapshot's default run. No new automated adapter for Profesia.sk is included. The existing Profesia.cz integration and the legacy Inwork files are unchanged.
+This public source snapshot is based on Apify build 0.1.92. Inwork is tracked in the source inventory for future access changes, but is not part of this snapshot's default run. The existing Profesia.cz integration and the legacy Inwork files are unchanged.
 
 This list distinguishes live sources, inactive code, manual import and candidates. The saved regular input has 22 source selections, including the two Titans aliases handled by one adapter. A listing here does not grant rights to reuse third-party data.
 
@@ -42,15 +42,13 @@ LinkedIn uses the Store Actor with one title search, a location, and a per-run r
 - **tip-prace.cz**: src/sources/tip-prace.ts exists; live source disabled after HTTP 403. No bypass or public feed verified.
 - **Indeed Czechia**: implemented as manual authorized JSON export only; no crawler or external fetch. The normalized input fields are countryCode, title and url, with optional company, location and salary. The manual path runs independently, uses the shared city/keyword filters, deduplication and limit, and previews in the dataset unless Notion writes are explicitly enabled. [Job Sync](https://docs.indeed.com/job-sync-api/) is for employers' postings, not an export feed. [Indeed terms](https://www.indeed.com/legal).
 
-## No parser or approved live adapter (10)
+## No parser or approved live adapter (9)
 
 - **miton.cz** — no individual job listings found in prior review.
 - **atmoskop.cz**, **volnamista.cz**, **pracezarohem.cz**, **gigaprace.cz**, **prace.centrum.cz**, **prace.kurzy.cz** — not implemented. Verify a permitted, useful source before reconsidering.
-- **prace.cz** — not implemented; previously excluded due to overlap with Jobs.cz.
 - **Contractors.cz** — [Czech IT listings](https://www.contractors.cz/cz/nabizene-pozice); no approved feed for this integration verified.
 - **Glassdoor** — requires an authorized route for automated collection and the destination. [Terms](https://www.glassdoor.com/about/terms-2025-11-19/) · [API terms](https://www.glassdoor.com/crs/api/glassdoor-public-api-terms.pdf).
 
 ## Tracked for future evaluation
 
-- **Profesia.sk** ([website](https://www.profesia.sk/)): retained in the inventory; no active adapter in this public snapshot. Revisit when a supported access path is available.
 - **Inwork.cz** ([website](https://www.inwork.cz/)): retained in the inventory. The existing repository files stay unchanged and it is not selected by default.

@@ -13,7 +13,7 @@ The current input form defaults to 22 source selections (21 runner groups, becau
 | Direct native listings | GetJob.cz |
 | Custom parsers | junior.guru, DataTalk, Titans, join.titans.eu, Jobsik, Cocuma, CoolJobs, Jobstack, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace, Hitprace |
 
-The [source inventory](sources-list.md) also tracks integrations outside the regular defaults. Indeed is a separate, authorized JSON export import, not a crawler. Legacy Inwork and Tip-prace are excluded from the defaults; Profesia.sk is tracked for future evaluation and has no current active adapter. A listed or implemented source is not proof of access permission, availability or complete retrieval. Confirm permission for the intended collection and storage before running a source.
+The [source inventory](sources-list.md) also tracks integrations outside the regular defaults. Indeed is a separate, authorized JSON export import, not a crawler. Legacy Inwork and Tip-prace are excluded from the defaults. A listed or implemented source is not proof of access permission, availability or complete retrieval. Confirm permission for the intended collection and storage before running a source.
 
 ## How it works
 

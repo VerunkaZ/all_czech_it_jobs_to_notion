@@ -1,5 +1,9 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Source inventory cleanup — 22 December 2026
+
+Profesia.sk and Prace.cz were explicitly retired from the tracked source inventory. Neither was an active adapter, dispatch entry, or default input selection before this cleanup. Profesia.sk had previously been retained for future evaluation; Prace.cz had previously been excluded because of overlap with Jobs.cz. Their current catalogue references and the Prace.cz example in the canonical-ID comment were removed. The Czech Profesia.cz integration, Jobs.cz and all other source selections remain unchanged (22 standard selections). No parser behavior, Actor configuration, or tests were changed; no build or live run was performed.
+
 ## Current source review — 22 December 2026
 
 Reviewed GitHub main revision [`7f61f44`](https://github.com/VerunkaZ/all_czech_it_jobs_to_notion/commit/7f61f446ed36aa580fefd76e71d6ed616abba907). The LinkedIn runner changed from a bundled search to sequential query/location pairs with a remaining result budget and a Czech Republic fallback. The implementation, input schema, pipeline, Notion mapping and project structure have now been reconciled in the documentation.
