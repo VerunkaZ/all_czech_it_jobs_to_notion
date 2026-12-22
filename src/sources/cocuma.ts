@@ -21,33 +21,33 @@ export const COCUMA_URL = 'https://www.cocuma.cz/jobs/';
 const COCUMA_BASE = 'https://www.cocuma.cz';
 
 export function parseCocumaListing(html: string, query: string): JobOffer[] {
-  const $ = cheerio.load(html);
-  const offers: JobOffer[] = [];
+    const $ = cheerio.load(html);
+    const offers: JobOffer[] = [];
 
-  $('a.job-thumbnail').each((_, el) => {
-    const $el = $(el);
-    const href = $el.attr('href');
-    const title = $el.find('.job-thumbnail-title').first().text().replace(/\s+/g, ' ').trim();
-    if (!title || !href) return;
+    $('a.job-thumbnail').each((_, el) => {
+        const $el = $(el);
+        const href = $el.attr('href');
+        const title = $el.find('.job-thumbnail-title').first().text().replace(/\s+/g, ' ').trim();
+        if (!title || !href) return;
 
-    const url = new URL(href, COCUMA_BASE).toString();
-    const company = $el.find('.job-thumbnail-company').first().text().replace(/\s+/g, ' ').trim();
-    const location = $el.find('.job-thumbnail-city').first().text().replace(/\s+/g, ' ').trim();
+        const url = new URL(href, COCUMA_BASE).toString();
+        const company = $el.find('.job-thumbnail-company').first().text().replace(/\s+/g, ' ').trim();
+        const location = $el.find('.job-thumbnail-city').first().text().replace(/\s+/g, ' ').trim();
 
-    offers.push({
-      id: canonicalId(url),
-      title,
-      company: company || null,
-      location: location || null,
-      salary: null,
-      url,
-      source: 'cocuma.cz',
-      query,
-      scrapedAt: new Date().toISOString(),
+        offers.push({
+            id: canonicalId(url),
+            title,
+            company: company || null,
+            location: location || null,
+            salary: null,
+            url,
+            source: 'cocuma.cz',
+            query,
+            scrapedAt: new Date().toISOString(),
+        });
     });
-  });
 
-  return offers;
+    return offers;
 }
 
 /**
@@ -56,12 +56,12 @@ export function parseCocumaListing(html: string, query: string): JobOffer[] {
  * which is how the site links its own pagination. No city parameter is sent.
  */
 export function cocumaListingUrl(query: string, page: number): string {
-  const params = new URLSearchParams();
-  if (query) params.set('q', query);
-  if (page === 1) {
-    return `${COCUMA_URL}?${params.toString()}`;
-  }
-  return `${COCUMA_BASE}/jobs/page/${page}/?${params.toString()}`;
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    if (page === 1) {
+        return `${COCUMA_URL}?${params.toString()}`;
+    }
+    return `${COCUMA_BASE}/jobs/page/${page}/?${params.toString()}`;
 }
 
 /**
@@ -71,28 +71,28 @@ export function cocumaListingUrl(query: string, page: number): string {
  * Duplicates are dropped by URL within each query. Reading stops at an empty page.
  */
 export async function runCocuma(
-  queries: string[],
-  maxPages: number,
-  maxItems: number,
-  cities: string[],
+    queries: string[],
+    maxPages: number,
+    maxItems: number,
+    cities: string[],
 ): Promise<JobOffer[]> {
-  const all: JobOffer[] = [];
-  for (const query of queries) {
-    const seenUrls = new Set<string>();
-    const perQuery: JobOffer[] = [];
-    for (let page = 1; page <= maxPages && perQuery.length < maxItems; page++) {
-      const html = await fetchText(cocumaListingUrl(query, page));
-      const offers = parseCocumaListing(html, query);
-      if (offers.length === 0) break;
-      for (const offer of offers) {
-        if (seenUrls.has(offer.url)) continue;
-        seenUrls.add(offer.url);
-        if (!matchesCity(offer, cities)) continue;
-        perQuery.push(offer);
-        if (perQuery.length >= maxItems) break;
-      }
+    const all: JobOffer[] = [];
+    for (const query of queries) {
+        const seenUrls = new Set<string>();
+        const perQuery: JobOffer[] = [];
+        for (let page = 1; page <= maxPages && perQuery.length < maxItems; page++) {
+            const html = await fetchText(cocumaListingUrl(query, page));
+            const offers = parseCocumaListing(html, query);
+            if (offers.length === 0) break;
+            for (const offer of offers) {
+                if (seenUrls.has(offer.url)) continue;
+                seenUrls.add(offer.url);
+                if (!matchesCity(offer, cities)) continue;
+                perQuery.push(offer);
+                if (perQuery.length >= maxItems) break;
+            }
+        }
+        all.push(...perQuery);
     }
-    all.push(...perQuery);
-  }
-  return all;
+    return all;
 }

@@ -24,8 +24,14 @@ export function parseJenPraceListing(html: string): JobOffer[] {
         } catch {
             return;
         }
-        if (destination.protocol !== 'https:' || !['jenprace.cz', 'www.jenprace.cz'].includes(destination.hostname)
-            || destination.username || destination.password || destination.port) return;
+        if (
+            destination.protocol !== 'https:' ||
+            !['jenprace.cz', 'www.jenprace.cz'].includes(destination.hostname) ||
+            destination.username ||
+            destination.password ||
+            destination.port
+        )
+            return;
         const code = OFFER_PATH.exec(destination.pathname)?.[1];
         if (!code) return;
         destination.search = '';

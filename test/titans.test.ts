@@ -11,7 +11,11 @@ const DETAIL_HTML = `<html><head><script type="application/ld+json">${JSON.strin
     identifier: { '@type': 'PropertyValue', value: '261014DCZ' },
     datePosted: '2026-10-14 12:29:55',
     jobLocation: { '@type': 'Place', address: { addressLocality: 'Prague' } },
-    baseSalary: { '@type': 'MonetaryAmount', currency: 'CZK', value: { minValue: 100000, maxValue: 120000, unitText: 'DAY' } },
+    baseSalary: {
+        '@type': 'MonetaryAmount',
+        currency: 'CZK',
+        value: { minValue: 100000, maxValue: 120000, unitText: 'DAY' },
+    },
     hiringOrganization: { '@type': 'Organization', name: 'TITANS' },
 })}</script></head><body></body></html>`;
 

@@ -1,7 +1,8 @@
 import type { JobOffer } from '../types.js';
 
 const ENDPOINT = 'https://cz.jooble.org/api/';
-const clean = (value: unknown): string => typeof value === 'string' ? value.replace(/\s+/gu, ' ').trim() : '';
+const clean = (value: unknown): string =>
+    typeof value === 'string' ? value.replace(/\s+/gu, ' ').trim() : '';
 
 export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
     const jobs = (value as { jobs?: unknown } | null)?.jobs;
@@ -11,7 +12,8 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
     for (const raw of jobs) {
         if (!raw || typeof raw !== 'object') continue;
         const row = raw as Record<string, unknown>;
-        const code = typeof row.id === 'number' && Number.isSafeInteger(row.id) ? String(row.id) : clean(row.id);
+        const code =
+            typeof row.id === 'number' && Number.isSafeInteger(row.id) ? String(row.id) : clean(row.id);
         const title = clean(row.title);
         const link = clean(row.link);
         if (!/^[1-9]\d*$/u.test(code) || !title || !link) continue;
@@ -21,8 +23,14 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
         } catch {
             continue;
         }
-        if (url.protocol !== 'https:' || !['cz.jooble.org', 'jooble.org', 'www.jooble.org'].includes(url.hostname) ||
-            url.username || url.password || url.port) continue;
+        if (
+            url.protocol !== 'https:' ||
+            !['cz.jooble.org', 'jooble.org', 'www.jooble.org'].includes(url.hostname) ||
+            url.username ||
+            url.password ||
+            url.port
+        )
+            continue;
         const id = `cz.jooble.org:${code}`;
         if (offers.has(id)) continue;
         offers.set(id, {

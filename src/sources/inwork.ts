@@ -26,58 +26,58 @@ const MAX_TITLE_WORDS = 12;
 const clean = (s: string | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
 
 export function parseInworkListing(html: string, query: string): JobOffer[] {
-  const $ = cheerio.load(html);
-  const offers: JobOffer[] = [];
-  const seen = new Set<string>();
+    const $ = cheerio.load(html);
+    const offers: JobOffer[] = [];
+    const seen = new Set<string>();
 
-  $('a[href]').each((_, a) => {
-    const href = $(a).attr('href') ?? '';
-    let abs: URL;
-    try {
-      abs = new URL(href, INWORK_BASE);
-    } catch {
-      return;
-    }
-    const match = DETAIL_PATH_RE.exec(abs.pathname);
-    if (!match) return;
+    $('a[href]').each((_, a) => {
+        const href = $(a).attr('href') ?? '';
+        let abs: URL;
+        try {
+            abs = new URL(href, INWORK_BASE);
+        } catch {
+            return;
+        }
+        const match = DETAIL_PATH_RE.exec(abs.pathname);
+        if (!match) return;
 
-    const url = abs.toString();
-    if (seen.has(url)) return;
-    seen.add(url);
+        const url = abs.toString();
+        if (seen.has(url)) return;
+        seen.add(url);
 
-    // Title: first words of the link text, the same approach as jobstack.ts.
-    const words = clean($(a).text()).split(' ').filter(Boolean);
-    const title = words.slice(0, MAX_TITLE_WORDS).join(' ');
-    if (!title) return;
+        // Title: first words of the link text, the same approach as jobstack.ts.
+        const words = clean($(a).text()).split(' ').filter(Boolean);
+        const title = words.slice(0, MAX_TITLE_WORDS).join(' ');
+        if (!title) return;
 
-    const company = clean($(a).find('strong, b').first().text()) || null;
+        const company = clean($(a).find('strong, b').first().text()) || null;
 
-    // Path segments: [kraj, okres, city, id-slug]
-    const segments = abs.pathname.split('/').filter(Boolean);
-    const citySlug = segments[3] ?? segments[2];
-    const location = citySlug ? citySlug.replace(/-/g, ' ') : null;
+        // Path segments: [kraj, okres, city, id-slug]
+        const segments = abs.pathname.split('/').filter(Boolean);
+        const citySlug = segments[3] ?? segments[2];
+        const location = citySlug ? citySlug.replace(/-/g, ' ') : null;
 
-    const salaryMatch = /(\d[\d\s.,-]*\s*(?:Kč|CZK)[^\n]*)/i.exec(clean($(a).text()));
-    const salary = salaryMatch ? clean(salaryMatch[1]).slice(0, 60) : null;
+        const salaryMatch = /(\d[\d\s.,-]*\s*(?:Kč|CZK)[^\n]*)/i.exec(clean($(a).text()));
+        const salary = salaryMatch ? clean(salaryMatch[1]).slice(0, 60) : null;
 
-    offers.push({
-      id: canonicalId(url),
-      title,
-      company,
-      location,
-      salary,
-      url,
-      source: 'inwork.cz',
-      query,
-      scrapedAt: new Date().toISOString(),
+        offers.push({
+            id: canonicalId(url),
+            title,
+            company,
+            location,
+            salary,
+            url,
+            source: 'inwork.cz',
+            query,
+            scrapedAt: new Date().toISOString(),
+        });
     });
-  });
 
-  return offers;
+    return offers;
 }
 
 export async function runInwork(): Promise<JobOffer[]> {
-  // Direct requests get HTTP 403 from inwork.cz, so the page is fetched through the Apify proxy.
-  const html = await fetchTextViaProxy(INWORK_URL);
-  return parseInworkListing(html, 'inwork.cz/it');
+    // Direct requests get HTTP 403 from inwork.cz, so the page is fetched through the Apify proxy.
+    const html = await fetchTextViaProxy(INWORK_URL);
+    return parseInworkListing(html, 'inwork.cz/it');
 }

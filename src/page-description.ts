@@ -1,7 +1,13 @@
 import { load } from 'cheerio';
 import { readFullDescription } from './description.js';
 
-const titleKey = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const titleKey = (text: string) =>
+    text
+        .normalize('NFKD')
+        .replace(/\p{M}/gu, '')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .trim();
 
 function sameTitle(a: string, b: string): boolean {
     const first = titleKey(a);
@@ -15,7 +21,11 @@ function asText(body: ReturnType<ReturnType<typeof load>>) {
     body.find('li').prepend('• ');
     body.find('p, li, ul, ol, div, h2, h3, h4').append('\n');
     return readFullDescription({
-        description_text: body.text().replace(/[\t\r ]*\n[\t\r ]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim(),
+        description_text: body
+            .text()
+            .replace(/[\t\r ]*\n[\t\r ]*/g, '\n')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim(),
     });
 }
 
@@ -36,9 +46,12 @@ export function extractPageDescription(html: string, url: URL, title: string): s
                 if (!value || typeof value !== 'object') continue;
                 const entry = value as Record<string, unknown>;
                 const types = Array.isArray(entry['@type']) ? entry['@type'] : [entry['@type']];
-                if (types.some((type) => typeof type === 'string' && /(?:^|\/)JobPosting$/.test(type)) &&
-                    typeof entry.title === 'string' && sameTitle(entry.title, title) &&
-                    typeof entry.description === 'string') {
+                if (
+                    types.some((type) => typeof type === 'string' && /(?:^|\/)JobPosting$/.test(type)) &&
+                    typeof entry.title === 'string' &&
+                    sameTitle(entry.title, title) &&
+                    typeof entry.description === 'string'
+                ) {
                     const fragment = load(entry.description);
                     const text = asText(fragment('body'));
                     if (text) structured.add(text);
@@ -61,13 +74,16 @@ export function extractPageDescription(html: string, url: URL, title: string): s
     if (matchingHeading) {
         const marked = $(
             '[itemtype$="/JobPosting"] [itemprop="description"], [itemprop="description"], ' +
-            '#job-description, #jobDescriptionText, [id*="job-description"], [class*="job-description"], ' +
-            '[data-automation-id="jobPostingDescription"], [data-testid*="description"]',
+                '#job-description, #jobDescriptionText, [id*="job-description"], [class*="job-description"], ' +
+                '[data-automation-id="jobPostingDescription"], [data-testid*="description"]',
         );
         if (marked.length === 1) return asText(marked);
     }
 
-    if (['www.cocuma.cz', 'cocuma.cz'].includes(url.hostname) && /^\/job\/[^/]+\/\d+\/?$/.test(url.pathname)) {
+    if (
+        ['www.cocuma.cz', 'cocuma.cz'].includes(url.hostname) &&
+        /^\/job\/[^/]+\/\d+\/?$/.test(url.pathname)
+    ) {
         const scope = $('#jobDetail .col-lg-8').filter((_, element) => {
             const heading = $(element).children('h1.job-title');
             return heading.length === 1 && sameTitle(heading.text(), title);
@@ -83,18 +99,29 @@ export function extractPageDescription(html: string, url: URL, title: string): s
         }
     }
 
-    if (['www.jobstack.it', 'jobstack.it'].includes(url.hostname) && /^\/it-job\/[^/]+\/[a-z0-9]+\/?$/i.test(url.pathname)) {
+    if (
+        ['www.jobstack.it', 'jobstack.it'].includes(url.hostname) &&
+        /^\/it-job\/[^/]+\/[a-z0-9]+\/?$/i.test(url.pathname)
+    ) {
         const scope = $('#jobpost.jobpost-2023');
         const heading = scope.find('h1.jobpost-h1-2023');
         const detailTitle = titleKey(heading.text());
         const listingTitle = titleKey(title);
-        if (scope.length === 1 && heading.length === 1 && detailTitle.length >= 12 &&
-            (listingTitle === detailTitle || listingTitle.startsWith(detailTitle + ' '))) {
+        if (
+            scope.length === 1 &&
+            heading.length === 1 &&
+            detailTitle.length >= 12 &&
+            (listingTitle === detailTitle || listingTitle.startsWith(detailTitle + ' '))
+        ) {
             const intro = scope.find('.jobpost-description-2023 > .wysiwyg-content');
             const requirements = scope.find('.jobpost-2023-requirements');
             const benefits = scope.find('.jobpost-2023-benefits');
             if (intro.length === 1 && requirements.length <= 1 && benefits.length <= 1) {
-                const content = $('<div></div>').append(intro.clone(), requirements.clone(), benefits.clone());
+                const content = $('<div></div>').append(
+                    intro.clone(),
+                    requirements.clone(),
+                    benefits.clone(),
+                );
                 content.find('button, a[href^="mailto:"], a[href^="tel:"], [role="button"], .btn').remove();
                 return asText(content);
             }
@@ -102,8 +129,10 @@ export function extractPageDescription(html: string, url: URL, title: string): s
     }
 
     if (['www.jobs.cz', 'jobs.cz'].includes(url.hostname) && /^\/rpd\/\d+\/$/.test(url.pathname)) {
-        const rich = $('.RichContent').filter((_, element) =>
-            $(element).prev().find('.JobDescriptionHeading').addBack('.JobDescriptionHeading').length > 0);
+        const rich = $('.RichContent').filter(
+            (_, element) =>
+                $(element).prev().find('.JobDescriptionHeading').addBack('.JobDescriptionHeading').length > 0,
+        );
         const body = rich.length === 0 && $('.JobDescriptionHeading').length > 0 ? $('.RichContent') : rich;
         if (body.length === 1 && body.is('div')) return asText(body);
     }
@@ -115,17 +144,37 @@ export function extractPageDescription(html: string, url: URL, title: string): s
  * Do not follow generic career, home, application, or ambiguous links. */
 export function extractEmployerDetailLink(html: string, url: URL, title: string): URL | null {
     const $ = load(html);
-    if (!$('h1, [itemprop="title"]').toArray().some(e => sameTitle($(e).text(), title))) return null;
+    if (
+        !$('h1, [itemprop="title"]')
+            .toArray()
+            .some((e) => sameTitle($(e).text(), title))
+    )
+        return null;
     const links = new Map<string, URL>();
     $('a[href]').each((_, anchor) => {
         const a = $(anchor);
         const label = titleKey(a.text());
-        if (!/^(?:detail (?:nabidky|pozice) na webu zamestnavatele|job details on employer website|view job on company website|original job posting)$/.test(label)) return;
+        if (
+            !/^(?:detail (?:nabidky|pozice) na webu zamestnavatele|job details on employer website|view job on company website|original job posting)$/.test(
+                label,
+            )
+        )
+            return;
         try {
             const target = new URL(a.attr('href')!, url);
-            if (target.protocol !== 'https:' || target.origin === url.origin || target.username || target.password || target.port || target.pathname === '/') return;
+            if (
+                target.protocol !== 'https:' ||
+                target.origin === url.origin ||
+                target.username ||
+                target.password ||
+                target.port ||
+                target.pathname === '/'
+            )
+                return;
             links.set(target.href, target);
-        } catch { /* malformed link */ }
+        } catch {
+            /* malformed link */
+        }
     });
     return links.size === 1 ? [...links.values()][0] : null;
 }

@@ -15,11 +15,11 @@ import { fetchText } from './fetch.js';
  * Pages are read with ?page=N, up to MAX_PAGES_PER_CATEGORY per search term.
  */
 export const JOBSTACK_CATEGORY_BY_QUERY: Record<string, string> = {
-  'data engineer': 'specialista-data-bi-dwh-bigdata',
-  'data analyst': 'analytik',
-  'bi developer': 'specialista-data-bi-dwh-bigdata',
-  'machine learning': 'specialista-data-bi-dwh-bigdata',
-  python: 'python-developer',
+    'data engineer': 'specialista-data-bi-dwh-bigdata',
+    'data analyst': 'analytik',
+    'bi developer': 'specialista-data-bi-dwh-bigdata',
+    'machine learning': 'specialista-data-bi-dwh-bigdata',
+    python: 'python-developer',
 };
 const JOBSTACK_BASE = 'https://www.jobstack.it';
 const MAX_PAGES_PER_CATEGORY = 2;
@@ -29,43 +29,46 @@ const SALARY_RE = /(až\s+[\d\s]+Kč\s*\/\s*měsíc|[\d\s]+Kč\s*\/\s*měsíc|Na
 const clean = (s: string | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
 
 export function parseJobstackListing(html: string, query: string): JobOffer[] {
-  const $ = cheerio.load(html);
-  const offers: JobOffer[] = [];
+    const $ = cheerio.load(html);
+    const offers: JobOffer[] = [];
 
-  $('a[href*="/it-job/"]').each((_, el) => {
-    const href = $(el).attr('href');
-    const linkText = clean($(el).text());
-    const title = linkText.split(' ').slice(0, 12).join(' ');
-    if (!href || !title) return;
+    $('a[href*="/it-job/"]').each((_, el) => {
+        const href = $(el).attr('href');
+        const linkText = clean($(el).text());
+        const title = linkText.split(' ').slice(0, 12).join(' ');
+        if (!href || !title) return;
 
-    const salaryMatch = linkText.match(SALARY_RE);
-    const salary = salaryMatch && salaryMatch.index !== undefined ? salaryMatch[0] : null;
-    const beforeSalary = salaryMatch && salaryMatch.index !== undefined ? linkText.slice(0, salaryMatch.index).trim() : linkText;
+        const salaryMatch = linkText.match(SALARY_RE);
+        const salary = salaryMatch && salaryMatch.index !== undefined ? salaryMatch[0] : null;
+        const beforeSalary =
+            salaryMatch && salaryMatch.index !== undefined
+                ? linkText.slice(0, salaryMatch.index).trim()
+                : linkText;
 
-    // The logo alt text is the company only when it appears after the title.
-    // Some cards use the title as alt text, which starts the link text and is rejected here.
-    const alt = clean($(el).find('img').first().attr('alt'));
-    const logoIsCompany = alt !== '' && !linkText.startsWith(alt) && beforeSalary.includes(alt);
-    const company = logoIsCompany ? alt : null;
-    const location = logoIsCompany
-      ? clean(beforeSalary.slice(beforeSalary.indexOf(alt) + alt.length)) || null
-      : null;
+        // The logo alt text is the company only when it appears after the title.
+        // Some cards use the title as alt text, which starts the link text and is rejected here.
+        const alt = clean($(el).find('img').first().attr('alt'));
+        const logoIsCompany = alt !== '' && !linkText.startsWith(alt) && beforeSalary.includes(alt);
+        const company = logoIsCompany ? alt : null;
+        const location = logoIsCompany
+            ? clean(beforeSalary.slice(beforeSalary.indexOf(alt) + alt.length)) || null
+            : null;
 
-    const url = new URL(href, JOBSTACK_BASE).toString();
-    offers.push({
-      id: canonicalId(url),
-      title,
-      company,
-      location,
-      salary,
-      url,
-      source: 'jobstack.it',
-      query,
-      scrapedAt: new Date().toISOString(),
+        const url = new URL(href, JOBSTACK_BASE).toString();
+        offers.push({
+            id: canonicalId(url),
+            title,
+            company,
+            location,
+            salary,
+            url,
+            source: 'jobstack.it',
+            query,
+            scrapedAt: new Date().toISOString(),
+        });
     });
-  });
 
-  return offers;
+    return offers;
 }
 
 /**
@@ -74,43 +77,45 @@ export function parseJobstackListing(html: string, query: string): JobOffer[] {
  * because they would only repeat the same offers. Terms with no mapping are logged as skipped too.
  */
 export async function runJobstack(queries: string[], maxItems: number): Promise<JobOffer[]> {
-  const all: JobOffer[] = [];
-  const seen = new Set<string>();
-  const labelByCategory = new Map<string, string>();
+    const all: JobOffer[] = [];
+    const seen = new Set<string>();
+    const labelByCategory = new Map<string, string>();
 
-  for (const query of queries) {
-    const key = query.toLowerCase().trim();
-    const category = JOBSTACK_CATEGORY_BY_QUERY[key];
-    if (!category) {
-      log.info(`jobstack.it: no category for "${query}", skipped.`);
-      continue;
-    }
-    if (labelByCategory.has(category)) {
-      log.info(`jobstack.it: "${query}" shares category ${category} with "${labelByCategory.get(category)}", skipped.`);
-      continue;
-    }
-    labelByCategory.set(category, query);
+    for (const query of queries) {
+        const key = query.toLowerCase().trim();
+        const category = JOBSTACK_CATEGORY_BY_QUERY[key];
+        if (!category) {
+            log.info(`jobstack.it: no category for "${query}", skipped.`);
+            continue;
+        }
+        if (labelByCategory.has(category)) {
+            log.info(
+                `jobstack.it: "${query}" shares category ${category} with "${labelByCategory.get(category)}", skipped.`,
+            );
+            continue;
+        }
+        labelByCategory.set(category, query);
 
-    const categoryOffers: JobOffer[] = [];
-    for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page++) {
-      const url = `${JOBSTACK_BASE}/it-jobs/${category}${page > 1 ? `?page=${page}` : ''}`;
-      let html: string;
-      try {
-        html = await fetchText(url);
-      } catch {
-        break;
-      }
-      const pageOffers = parseJobstackListing(html, query);
-      if (pageOffers.length === 0) break;
-      categoryOffers.push(...pageOffers);
+        const categoryOffers: JobOffer[] = [];
+        for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page++) {
+            const url = `${JOBSTACK_BASE}/it-jobs/${category}${page > 1 ? `?page=${page}` : ''}`;
+            let html: string;
+            try {
+                html = await fetchText(url);
+            } catch {
+                break;
+            }
+            const pageOffers = parseJobstackListing(html, query);
+            if (pageOffers.length === 0) break;
+            categoryOffers.push(...pageOffers);
+        }
+
+        for (const offer of categoryOffers.slice(0, maxItems)) {
+            if (seen.has(offer.url)) continue;
+            seen.add(offer.url);
+            all.push(offer);
+        }
     }
 
-    for (const offer of categoryOffers.slice(0, maxItems)) {
-      if (seen.has(offer.url)) continue;
-      seen.add(offer.url);
-      all.push(offer);
-    }
-  }
-
-  return all;
+    return all;
 }

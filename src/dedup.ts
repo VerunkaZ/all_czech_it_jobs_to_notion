@@ -22,13 +22,22 @@ export async function saveSeenIds(ids: Set<string>): Promise<void> {
 export function deduplicateOffers(offers: JobOffer[]): JobOffer[] {
     const groups: JobOffer[] = [];
     const aliases = new Map<string, number>();
-    const keys = (o: JobOffer) => [canonicalId(o.id), canonicalId(o.url), ...(o.resolvedUrl ? [canonicalId(o.resolvedUrl)] : [])];
+    const keys = (o: JobOffer) => [
+        canonicalId(o.id),
+        canonicalId(o.url),
+        ...(o.resolvedUrl ? [canonicalId(o.resolvedUrl)] : []),
+    ];
     const full = (o: JobOffer) => !!o.descriptionText && isCompleteText(o.descriptionText);
     for (const offer of offers) {
         const keysForOffer = keys(offer);
-        const indexes = [...new Set(keysForOffer.map(k => aliases.get(k)).filter((v): v is number => v !== undefined))];
+        const indexes = [
+            ...new Set(keysForOffer.map((k) => aliases.get(k)).filter((v): v is number => v !== undefined)),
+        ];
         // Conflicting links/IDs need human review rather than merging unrelated vacancies.
-        if (indexes.length > 1) { groups.push(offer); continue; }
+        if (indexes.length > 1) {
+            groups.push(offer);
+            continue;
+        }
         const index = indexes[0] ?? groups.length;
         if (index === groups.length) groups.push(offer);
         else if (full(offer) && !full(groups[index])) groups[index] = offer;
@@ -38,5 +47,10 @@ export function deduplicateOffers(offers: JobOffer[]): JobOffer[] {
 }
 
 export function filterNew(offers: JobOffer[], seen: Set<string>): JobOffer[] {
-    return deduplicateOffers(offers).filter(o => !seen.has(o.id) && !seen.has(canonicalId(o.url)) && !(o.resolvedUrl && seen.has(canonicalId(o.resolvedUrl))));
+    return deduplicateOffers(offers).filter(
+        (o) =>
+            !seen.has(o.id) &&
+            !seen.has(canonicalId(o.url)) &&
+            !(o.resolvedUrl && seen.has(canonicalId(o.resolvedUrl))),
+    );
 }

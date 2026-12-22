@@ -12,59 +12,117 @@ const clean = (x: string) => x.replace(/\s+/gu, ' ').trim();
 function nativeUrl(href: string): URL | null {
     try {
         const u = new URL(href, ORIGIN);
-        return u.origin === ORIGIN && !u.username && !u.password && !u.search && !u.hash && DETAIL.test(u.pathname) ? u : null;
-    } catch { return null; }
+        return u.origin === ORIGIN &&
+            !u.username &&
+            !u.password &&
+            !u.search &&
+            !u.hash &&
+            DETAIL.test(u.pathname)
+            ? u
+            : null;
+    } catch {
+        return null;
+    }
 }
 const idOf = (url: URL) => url.pathname.match(DETAIL)?.[1];
 export function parseItjobsRss(xml: string): Candidate[] {
     const $ = load(xml, { xml: true });
-    if ($('rss > channel').length !== 1 || clean($('rss > channel > title').text()).toLowerCase() !== 'itjobs.cz') throw new Error('Unrecognized ITjobs RSS');
-    const seen = new Set<string>(), candidates: Candidate[] = [];
+    if (
+        $('rss > channel').length !== 1 ||
+        clean($('rss > channel > title').text()).toLowerCase() !== 'itjobs.cz'
+    )
+        throw new Error('Unrecognized ITjobs RSS');
+    const seen = new Set<string>(),
+        candidates: Candidate[] = [];
     for (const item of $('rss > channel > item').toArray()) {
-        const all = $(item), url = nativeUrl(clean(all.children('link').text()));
-        const guid = clean(all.children('guid').text()), title = clean(all.children('title').text());
+        const all = $(item),
+            url = nativeUrl(clean(all.children('link').text()));
+        const guid = clean(all.children('guid').text()),
+            title = clean(all.children('title').text());
         if (!url || idOf(url) !== guid || !title || seen.has(guid)) continue;
-        seen.add(guid); candidates.push({ id: guid, title, url: url.href });
+        seen.add(guid);
+        candidates.push({ id: guid, title, url: url.href });
     }
     return candidates;
 }
 
 export function parseItjobsDetail(html: string, candidate: Candidate, finalUrl: string): JobOffer | null {
-    const url = nativeUrl(finalUrl), requested = nativeUrl(candidate.url);
+    const url = nativeUrl(finalUrl),
+        requested = nativeUrl(candidate.url);
     if (!url || !requested || idOf(url) !== candidate.id || idOf(requested) !== candidate.id) return null;
     const $ = load(html);
     const heading = $('h1 > span');
-    if (heading.length !== 1 || clean(heading.text()) !== candidate.title || clean($('#job-refnum > strong').text()) !== candidate.id) return null;
+    if (
+        heading.length !== 1 ||
+        clean(heading.text()) !== candidate.title ||
+        clean($('#job-refnum > strong').text()) !== candidate.id
+    )
+        return null;
     const sections = $('.job-texts').toArray();
-    const headings = sections.map(el => clean($(el).find('h2').text()));
+    const headings = sections.map((el) => clean($(el).find('h2').text()));
     if (sections.length !== 3 || headings.join('|') !== 'Popis|Požadavky|Nabídka') return null;
-    if (sections.some(el => !clean($(el).find('p,li').text()) || $(el).find('form').length > 0)) return null;
+    if (sections.some((el) => !clean($(el).find('p,li').text()) || $(el).find('form').length > 0))
+        return null;
     // The operator repeats the same metadata table in responsive layouts. Use only a consistent explicit location.
-    const locations = $('table.nostyle tr').toArray().flatMap(el => {
-        const cells = $(el).children('td');
-        return cells.length === 2 && clean(cells.first().text()) === 'Lokalita' ? [clean(cells.last().text())] : [];
-    }).filter(Boolean);
+    const locations = $('table.nostyle tr')
+        .toArray()
+        .flatMap((el) => {
+            const cells = $(el).children('td');
+            return cells.length === 2 && clean(cells.first().text()) === 'Lokalita'
+                ? [clean(cells.last().text())]
+                : [];
+        })
+        .filter(Boolean);
     const unique = [...new Set(locations)];
     if (unique.length !== 1) return null;
-    const content = $('<div/>').append($('#kpopis').clone(), ...sections.map(el => $(el).clone()));
-    content.find('script,style,noscript,nav,[hidden],[aria-hidden=true],form,button,a[href^="mailto:"],a[href^="tel:"]').remove();
+    const content = $('<div/>').append($('#kpopis').clone(), ...sections.map((el) => $(el).clone()));
+    content
+        .find(
+            'script,style,noscript,nav,[hidden],[aria-hidden=true],form,button,a[href^="mailto:"],a[href^="tel:"]',
+        )
+        .remove();
     content.find('br').replaceWith('\n');
     content.find('li').prepend('• ');
     content.find('p,h2,h3,h4,li,ul,ol').append('\n');
-    const descriptionText = readFullDescription({ description_text: content.text().replace(/\r\n?/g, '\n')
-        .replace(/[\t ]+/g, ' ').replace(/[\t ]*\n[\t ]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim() });
+    const descriptionText = readFullDescription({
+        description_text: content
+            .text()
+            .replace(/\r\n?/g, '\n')
+            .replace(/[\t ]+/g, ' ')
+            .replace(/[\t ]*\n[\t ]*/g, '\n')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim(),
+    });
     if (!descriptionText) return null;
-    return { id: 'itjobs.cz:' + candidate.id, source: 'itjobs.cz', title: candidate.title,
-        company: 'ITjobs (recruitment agency)', location: unique[0], salary: null,
-        url: url.href, query: '', scrapedAt: new Date().toISOString(), descriptionText };
+    return {
+        id: 'itjobs.cz:' + candidate.id,
+        source: 'itjobs.cz',
+        title: candidate.title,
+        company: 'ITjobs (recruitment agency)',
+        location: unique[0],
+        salary: null,
+        url: url.href,
+        query: '',
+        scrapedAt: new Date().toISOString(),
+        descriptionText,
+    };
 }
 
-export const readItjobs: PublicReader = url => readPublicPage(url, u => u.href === FEED || !!nativeUrl(u.href),
-    url === FEED ? /(?:xml|rss\+xml)/i : /text\/html/i,
-    (from, to) => !!nativeUrl(from.href) && !!nativeUrl(to.href) && idOf(from) === idOf(to));
+export const readItjobs: PublicReader = (url) =>
+    readPublicPage(
+        url,
+        (u) => u.href === FEED || !!nativeUrl(u.href),
+        url === FEED ? /(?:xml|rss\+xml)/i : /text\/html/i,
+        (from, to) => !!nativeUrl(from.href) && !!nativeUrl(to.href) && idOf(from) === idOf(to),
+    );
 
-export async function runItjobs(maxItems: number, accepts: (offer: JobOffer)=>boolean, read: PublicReader = readItjobs): Promise<JobOffer[]> {
-    const cap = Math.max(0, Math.min(500, maxItems)), offers: JobOffer[] = [];
+export async function runItjobs(
+    maxItems: number,
+    accepts: (offer: JobOffer) => boolean,
+    read: PublicReader = readItjobs,
+): Promise<JobOffer[]> {
+    const cap = Math.max(0, Math.min(500, maxItems)),
+        offers: JobOffer[] = [];
     if (!cap) return offers;
     const feed = await read(FEED);
     if (feed.url !== FEED) throw new Error('Unexpected ITjobs RSS URL');

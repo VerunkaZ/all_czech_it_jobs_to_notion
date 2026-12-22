@@ -7,29 +7,30 @@ describe('extractPageDescription', () => {
             {"@type":"JobPosting","title":"Data Engineer","description":"<p>Build reliable data pipelines.</p><ul><li>Use Python</li></ul>"}
         </script>`;
 
-        expect(extractPageDescription(
-            html,
-            new URL('https://careers.example.com/jobs/123'),
-            'Data Engineer',
-        )).toContain('Build reliable data pipelines.');
+        expect(
+            extractPageDescription(html, new URL('https://careers.example.com/jobs/123'), 'Data Engineer'),
+        ).toContain('Build reliable data pipelines.');
     });
 
     it('uses a marked description when the page heading matches the offer', () => {
-        const html = '<h1>Data Engineer</h1><section id="job-description"><p>Design and build data systems.</p></section>';
+        const html =
+            '<h1>Data Engineer</h1><section id="job-description"><p>Design and build data systems.</p></section>';
 
-        expect(extractPageDescription(
-            html,
-            new URL('https://jobs.example.com/123'),
-            'Data Engineer',
-        )).toBe('Design and build data systems.');
+        expect(extractPageDescription(html, new URL('https://jobs.example.com/123'), 'Data Engineer')).toBe(
+            'Design and build data systems.',
+        );
     });
 
     it('rejects unrelated titles and truncated descriptions', () => {
         const unrelated = '<h1>Data Analyst</h1><section id="job-description">Analyze reports.</section>';
         const truncated = '<h1>Data Engineer</h1><section id="job-description">Build pipelines...</section>';
 
-        expect(extractPageDescription(unrelated, new URL('https://jobs.example.com/1'), 'Data Engineer')).toBeNull();
-        expect(extractPageDescription(truncated, new URL('https://jobs.example.com/2'), 'Data Engineer')).toBeNull();
+        expect(
+            extractPageDescription(unrelated, new URL('https://jobs.example.com/1'), 'Data Engineer'),
+        ).toBeNull();
+        expect(
+            extractPageDescription(truncated, new URL('https://jobs.example.com/2'), 'Data Engineer'),
+        ).toBeNull();
     });
 
     it('keeps the existing Cocuma detail-page extraction', () => {
@@ -39,11 +40,13 @@ describe('extractPageDescription', () => {
             <div class="company-profile-row"><p>Use Python and SQL.</p></div>
         </div></main>`;
 
-        expect(extractPageDescription(
-            html,
-            new URL('https://www.cocuma.cz/job/data-engineer/123'),
-            'Data Engineer',
-        )).toContain('Use Python and SQL.');
+        expect(
+            extractPageDescription(
+                html,
+                new URL('https://www.cocuma.cz/job/data-engineer/123'),
+                'Data Engineer',
+            ),
+        ).toContain('Use Python and SQL.');
     });
 
     it('keeps the existing Jobstack detail-page extraction', () => {
@@ -53,20 +56,37 @@ describe('extractPageDescription', () => {
             <section class="jobpost-2023-requirements"><p>Python experience.</p></section>
         </article>`;
 
-        expect(extractPageDescription(
-            html,
-            new URL('https://www.jobstack.it/it-job/data-engineer/abc123'),
-            'Data Engineer',
-        )).toContain('Python experience.');
+        expect(
+            extractPageDescription(
+                html,
+                new URL('https://www.jobstack.it/it-job/data-engineer/abc123'),
+                'Data Engineer',
+            ),
+        ).toContain('Python experience.');
     });
 });
 
 import { extractEmployerDetailLink } from '../src/page-description.js';
-it('follows only a unique explicit external employer detail link on matching vacancy',()=>{
- const url=new URL('https://portal.example.org/jobs/42');
- const html='<h1>Data Engineer</h1><a href="https://employer.example.org/careers/42">Detail nabídky na webu zaměstnavatele</a>';
- expect(extractEmployerDetailLink(html,url,'Data Engineer')?.href).toBe('https://employer.example.org/careers/42');
- expect(extractEmployerDetailLink(html,url,'Different title')).toBeNull();
- expect(extractEmployerDetailLink(html+'<a href="https://other.example.org/job/9">Original job posting</a>',url,'Data Engineer')).toBeNull();
- expect(extractEmployerDetailLink('<h1>Data Engineer</h1><a href="https://employer.example.org/">Original job posting</a>',url,'Data Engineer')).toBeNull();
+it('follows only a unique explicit external employer detail link on matching vacancy', () => {
+    const url = new URL('https://portal.example.org/jobs/42');
+    const html =
+        '<h1>Data Engineer</h1><a href="https://employer.example.org/careers/42">Detail nabídky na webu zaměstnavatele</a>';
+    expect(extractEmployerDetailLink(html, url, 'Data Engineer')?.href).toBe(
+        'https://employer.example.org/careers/42',
+    );
+    expect(extractEmployerDetailLink(html, url, 'Different title')).toBeNull();
+    expect(
+        extractEmployerDetailLink(
+            html + '<a href="https://other.example.org/job/9">Original job posting</a>',
+            url,
+            'Data Engineer',
+        ),
+    ).toBeNull();
+    expect(
+        extractEmployerDetailLink(
+            '<h1>Data Engineer</h1><a href="https://employer.example.org/">Original job posting</a>',
+            url,
+            'Data Engineer',
+        ),
+    ).toBeNull();
 });

@@ -9,8 +9,8 @@ const MAX_BYTES = 20 * 1024 * 1024;
 const DAY_MS = 86_400_000;
 
 type Obj = Record<string, unknown>;
-const obj = (x: unknown): Obj => x !== null && typeof x === 'object' && !Array.isArray(x) ? x as Obj : {};
-const str = (x: unknown): string => typeof x === 'string' ? x.replace(/\s+/gu, ' ').trim() : '';
+const obj = (x: unknown): Obj => (x !== null && typeof x === 'object' && !Array.isArray(x) ? (x as Obj) : {});
+const str = (x: unknown): string => (typeof x === 'string' ? x.replace(/\s+/gu, ' ').trim() : '');
 function rows(x: unknown): Obj[] {
     const list = obj(x).polozky;
     if (!Array.isArray(list)) throw new Error('MPSV data do not contain a polozky array.');
@@ -28,7 +28,10 @@ export function recentMpsvFiles(html: string, now: Date): string[] {
         if (match && match[1] >= cutoff && match[1] <= today) names.add(name);
     });
     // Oldest to newest so equal timestamps can be resolved using the later export.
-    return [...names].sort().slice(-3).map((name) => new URL(name, MPSV_INDEX).href);
+    return [...names]
+        .sort()
+        .slice(-3)
+        .map((name) => new URL(name, MPSV_INDEX).href);
 }
 
 export function parseMpsvCities(json: unknown): Map<string, string> {
@@ -51,7 +54,7 @@ function locationOf(place: Obj, names: ReadonlyMap<string, string>): string | nu
 }
 
 function salaryOf(row: Obj): string | null {
-    const amount = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null;
+    const amount = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null);
     const min = amount(row.mesicniMzdaOd);
     const max = amount(row.mesicniMzdaDo);
     const fmt = (n: number) => n.toLocaleString('cs-CZ');
@@ -65,8 +68,12 @@ function salaryOf(row: Obj): string | null {
 function isIctOrData(row: Obj, title: string): boolean {
     const occupation = str(obj(row.profeseCzIsco).id);
     const folded = title.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-    return /^CzIsco\/25\d{0,3}$/.test(occupation)
-        || /\b(?:data (?:analyst|engineer|scientist)|datov[a-z]* (?:analytik|analyticka|inzenyr)[a-z]*|bi analyst|power bi|dwh)\b/.test(folded);
+    return (
+        /^CzIsco\/25\d{0,3}$/.test(occupation) ||
+        /\b(?:data (?:analyst|engineer|scientist)|datov[a-z]* (?:analytik|analyticka|inzenyr)[a-z]*|bi analyst|power bi|dwh)\b/.test(
+            folded,
+        )
+    );
 }
 
 export function parseMpsvVacancies(
@@ -79,34 +86,47 @@ export function parseMpsvVacancies(
         for (const row of rows(batch)) {
             const id = row.portalId;
             const updated = Date.parse(str(row.datumZmeny));
-            if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || !Number.isFinite(updated)) continue;
+            if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || !Number.isFinite(updated))
+                continue;
             const previous = latest.get(id);
             if (!previous || previous.updated <= updated) latest.set(id, { row, updated });
         }
     }
 
-    return [...latest.entries()].sort(([, a], [, b]) => b.updated - a.updated).flatMap(([id, { row }]): JobOffer[] => {
-        const state = str(obj(row.typZmenyOpenData).id);
-        const visibility = str(obj(row.zverejnovat).id);
-        const end = Date.parse(str(row.expirace));
-        if (!['TypyZmenOpenData/novy', 'TypyZmenOpenData/zmeneny'].includes(state)
-            || !['ZverejnovatVpm/ano', 'ZverejnovatVpm/anoeu'].includes(visibility)
-            || typeof row.pocetMist !== 'number' || row.pocetMist <= 0
-            || (Number.isFinite(end) && end <= now.getTime())) return [];
-        const title = str(obj(row.pozadovanaProfese).cs);
-        if (!title || !isIctOrData(row, title)) return [];
+    return [...latest.entries()]
+        .sort(([, a], [, b]) => b.updated - a.updated)
+        .flatMap(([id, { row }]): JobOffer[] => {
+            const state = str(obj(row.typZmenyOpenData).id);
+            const visibility = str(obj(row.zverejnovat).id);
+            const end = Date.parse(str(row.expirace));
+            if (
+                !['TypyZmenOpenData/novy', 'TypyZmenOpenData/zmeneny'].includes(state) ||
+                !['ZverejnovatVpm/ano', 'ZverejnovatVpm/anoeu'].includes(visibility) ||
+                typeof row.pocetMist !== 'number' ||
+                row.pocetMist <= 0 ||
+                (Number.isFinite(end) && end <= now.getTime())
+            )
+                return [];
+            const title = str(obj(row.pozadovanaProfese).cs);
+            if (!title || !isIctOrData(row, title)) return [];
 
-        return [{
-            id: `mpsv.cz:${id}`, source: 'mpsv.cz', title,
-            company: str(obj(row.zamestnavatel).nazev) || null,
-            location: locationOf(obj(row.mistoVykonuPrace), cities),
-            salary: salaryOf(row),
-            url: `${MPSV_DETAIL}${id}`,
-            query: 'ICT / Data',
-            descriptionText: readFullDescription({ description_text: obj(row.upresnujiciInformace).cs }),
-            scrapedAt: now.toISOString(),
-        }];
-    });
+            return [
+                {
+                    id: `mpsv.cz:${id}`,
+                    source: 'mpsv.cz',
+                    title,
+                    company: str(obj(row.zamestnavatel).nazev) || null,
+                    location: locationOf(obj(row.mistoVykonuPrace), cities),
+                    salary: salaryOf(row),
+                    url: `${MPSV_DETAIL}${id}`,
+                    query: 'ICT / Data',
+                    descriptionText: readFullDescription({
+                        description_text: obj(row.upresnujiciInformace).cs,
+                    }),
+                    scrapedAt: now.toISOString(),
+                },
+            ];
+        });
 }
 
 async function fetchBoundedText(url: string): Promise<string> {

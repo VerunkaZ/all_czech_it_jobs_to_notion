@@ -73,7 +73,12 @@ export function buildDescriptionToggle(offer: JobOffer): Record<string, unknown>
     if (pieces.length + 1 > NOTION_CHILD_LIMIT) return null;
 
     const children: Record<string, unknown>[] = pieces.map((piece) => paragraphBlock([plainRichText(piece)]));
-    children.push(paragraphBlock([plainRichText('Original URL: '), plainRichText(offer.url.slice(0, NOTION_TEXT_LIMIT), offer.url)]));
+    children.push(
+        paragraphBlock([
+            plainRichText('Original URL: '),
+            plainRichText(offer.url.slice(0, NOTION_TEXT_LIMIT), offer.url),
+        ]),
+    );
 
     return {
         object: 'block',

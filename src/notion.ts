@@ -41,7 +41,9 @@ async function notionRequest(url: string, method: string, token: string, body: u
 
         const retryAfter = Number(res.headers.get('retry-after'));
         const delayMs = retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt;
-        log.warning(`Notion rate limit hit; retrying in ${delayMs} ms (attempt ${attempt} of ${MAX_ATTEMPTS}).`);
+        log.warning(
+            `Notion rate limit hit; retrying in ${delayMs} ms (attempt ${attempt} of ${MAX_ATTEMPTS}).`,
+        );
         await sleep(delayMs);
     }
 }
@@ -90,7 +92,6 @@ export async function pushToNotion(
                 continue;
             }
             written.push(offer);
-
         } catch (error) {
             failed++;
             const message = error instanceof Error ? error.message : String(error);
@@ -102,7 +103,11 @@ export async function pushToNotion(
 }
 
 /** Backfill only an empty existing page, never change its properties or manual content. */
-export async function backfillDescription(offer: JobOffer, pageId: string, token: string): Promise<'written' | 'missing' | 'nonempty' | 'generated-only-review' | 'failed'> {
+export async function backfillDescription(
+    offer: JobOffer,
+    pageId: string,
+    token: string,
+): Promise<'written' | 'missing' | 'nonempty' | 'generated-only-review' | 'failed'> {
     const description = buildDescriptionToggle(offer);
     if (!description) return 'missing';
     // Real Notion page IDs are UUIDs; do not allow arbitrary path construction.
@@ -111,29 +116,55 @@ export async function backfillDescription(offer: JobOffer, pageId: string, token
     try {
         const initial = await notionRequest(endpoint + '?page_size=100', 'GET', token, undefined);
         if (!initial.ok) return 'failed';
-        const data = await initial.json() as { results?: unknown[]; has_more?: boolean };
+        const data = (await initial.json()) as { results?: unknown[]; has_more?: boolean };
         if (!Array.isArray(data.results)) return 'failed';
         if (data.results.length || data.has_more) {
             // Legacy generated-only placeholders must be reviewed separately. Never archive or replace a block here.
             const old = data.results as any[];
-            const strings = (b: any) => b.paragraph?.rich_text?.map((t:any) => t.text?.content ?? '').join('') ?? '';
-            if (!data.has_more && old.length > 0 && old.every(b => b.type === 'paragraph' &&
-                (strings(b) === 'Original URL: ' + offer.url || /^Captured: \d{4}-\d{2}-\d{2}T[0-9:.]+Z$/.test(strings(b))))) return 'generated-only-review';
+            const strings = (b: any) =>
+                b.paragraph?.rich_text?.map((t: any) => t.text?.content ?? '').join('') ?? '';
+            if (
+                !data.has_more &&
+                old.length > 0 &&
+                old.every(
+                    (b) =>
+                        b.type === 'paragraph' &&
+                        (strings(b) === 'Original URL: ' + offer.url ||
+                            /^Captured: \d{4}-\d{2}-\d{2}T[0-9:.]+Z$/.test(strings(b))),
+                )
+            )
+                return 'generated-only-review';
             return 'nonempty';
         }
         const response = await notionRequest(endpoint, 'PATCH', token, { children: [description] });
         if (!response.ok) return 'failed';
-        const appended = await response.json() as { results?: {id?: string; type?: string}[] };
+        const appended = (await response.json()) as { results?: { id?: string; type?: string }[] };
         const block = appended.results?.[0];
         if (block?.type !== 'toggle' || !block.id || !/^[0-9a-f-]{36}$/i.test(block.id)) return 'failed';
-        const readback = await notionRequest(`${NOTION_API}/blocks/${block.id}/children?page_size=100`, 'GET', token, undefined);
+        const readback = await notionRequest(
+            `${NOTION_API}/blocks/${block.id}/children?page_size=100`,
+            'GET',
+            token,
+            undefined,
+        );
         if (!readback.ok) return 'failed';
-        const actual = await readback.json() as { results?: any[]; has_more?: boolean };
-        const expected = (description.toggle as {children: any[]}).children;
-        const text = (b: any) => b.paragraph?.rich_text?.map((t:any) => ({content:t.text?.content, link:t.text?.link?.url ?? null}));
-        if (actual.has_more || !Array.isArray(actual.results) || JSON.stringify(actual.results.map(text)) !== JSON.stringify(expected.map(text))) return 'failed';
+        const actual = (await readback.json()) as { results?: any[]; has_more?: boolean };
+        const expected = (description.toggle as { children: any[] }).children;
+        const text = (b: any) =>
+            b.paragraph?.rich_text?.map((t: any) => ({
+                content: t.text?.content,
+                link: t.text?.link?.url ?? null,
+            }));
+        if (
+            actual.has_more ||
+            !Array.isArray(actual.results) ||
+            JSON.stringify(actual.results.map(text)) !== JSON.stringify(expected.map(text))
+        )
+            return 'failed';
         return 'written';
-    } catch { return 'failed'; }
+    } catch {
+        return 'failed';
+    }
 }
 
 /**
@@ -146,12 +177,10 @@ export async function loadExistingPages(token: string, databaseId: string): Prom
     let cursor: string | undefined;
 
     do {
-        const res = await notionRequest(
-            `${NOTION_API}/databases/${databaseId}/query`,
-            'POST',
-            token,
-            { page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) },
-        );
+        const res = await notionRequest(`${NOTION_API}/databases/${databaseId}/query`, 'POST', token, {
+            page_size: 100,
+            ...(cursor ? { start_cursor: cursor } : {}),
+        });
         if (!res.ok) {
             throw new Error(`Notion database query failed: ${res.status} ${await res.text()}`);
         }
