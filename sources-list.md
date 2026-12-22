@@ -2,7 +2,7 @@
 
 This public source snapshot is based on Apify build 0.1.92. Inwork is tracked in the source inventory for future access changes, but is not part of this snapshot's default run. The existing Profesia.cz integration and the legacy Inwork files are unchanged.
 
-This list distinguishes live sources, inactive code, manual import and candidates. The saved regular input has 22 source selections, including the two Titans aliases handled by one adapter. A listing here does not grant rights to reuse third-party data.
+This list distinguishes configured sources, inactive code, manual import and candidates from their access-policy status. The saved regular input has 22 source selections, including the two Titans aliases handled by one adapter. A listing or working adapter is not proof of permission to collect or reuse third-party data. This inventory-only policy review (22 December 2026) does not modify the runtime configuration.
 
 ## Working source changes
 
@@ -15,8 +15,8 @@ This list distinguishes live sources, inactive code, manual import and candidate
 | jobs.cz | External Apify Store Actor, called through src/sources.ts |
 | profesia.cz | External Apify Store Actor, called through src/sources.ts |
 | getjob.cz | Direct public IT listings; native postings only, shared filters and one source cap. |
-| startupjobs.cz | External Apify Store Actor, called through src/sources.ts |
-| linkedin.com | External Apify Store Actor `BHzefUZlZRKWxkTck`, called through src/sources.ts |
+| startupjobs.cz | External Apify Store Actor, called through src/sources.ts; see scope-specific restrictions below |
+| linkedin.com | External Apify Store Actor `BHzefUZlZRKWxkTck`, called through src/sources.ts; see restricted sources below |
 | jobstack.it | Own src/sources/jobstack.ts |
 | cocuma.cz | Own src/sources/cocuma.ts |
 | cooljobs.eu | Own src/sources/cooljobs.ts; matched detail supplies the location |
@@ -27,7 +27,7 @@ This list distinguishes live sources, inactive code, manual import and candidate
 | titans.cz | Own src/sources/titans.ts; join.titans.eu is an alias, not a second source |
 | cz.jooble.org | Own src/sources/jooble.ts adapter to the official API |
 | dobraprace.cz | Own src/sources/dobraprace.ts |
-| hitprace.cz | Own src/sources/hitprace.ts |
+| hitprace.cz | Own src/sources/hitprace.ts; see restricted sources below |
 | jenprace.cz | Own src/sources/jenprace.ts |
 | prace-brigady.cz | Own src/sources/prace-brigady.ts |
 | prace.katalog.cz | Own src/sources/prace-katalog.ts |
@@ -40,18 +40,43 @@ LinkedIn uses the Store Actor with one title search, a location, and a per-run r
 
 - **inwork.cz**: src/sources/inwork.ts exists; live source disabled after access refused.
 - **tip-prace.cz**: src/sources/tip-prace.ts exists; live source disabled after HTTP 403. No bypass or public feed verified.
-- **Indeed Czechia**: implemented as manual authorized JSON export only; no crawler or external fetch. The normalized input fields are countryCode, title and url, with optional company, location and salary. The manual path runs independently, uses the shared city/keyword filters, deduplication and limit, and previews in the dataset unless Notion writes are explicitly enabled. [Job Sync](https://docs.indeed.com/job-sync-api/) is for employers' postings, not an export feed. [Indeed terms](https://www.indeed.com/legal).
 
-- **atmoskop.cz** — conservative candidate adapter for explicit selection in this proposal; not default; current native browser DOM observed, direct Actor-style HTTP transport unverified.
+- **atmoskop.cz** — conservative candidate adapter for explicit selection; not default; current native browser DOM observed, direct Actor-style HTTP transport unverified.
 
-## No parser or approved live adapter (9)
+## Restricted sources — automated collection not permitted by default
 
-- **miton.cz** — careers page is a talent scout; official [Miton AI page](https://www.miton.cz/en/ai/) links to the [curated Miton AI roles on Linktree](https://linktr.ee/mitonai), a manual discovery resource whose robots.txt disallows fallback-agent scraping. Individual roles must be verified before use. No approved automated feed or enabled scraper.
+The following sources have an explicit operator restriction relevant to automated collection. This is a source-policy inventory, not a legal determination or an assertion about any individual user's permissions. Any separately authorized API, export, or partner agreement must be assessed within its own scope.
+
+- **LinkedIn** — the [User Agreement, section 8.2](https://www.linkedin.com/legal/user-agreement) restricts scraping/copying and unauthorized automated access unless separately permitted in writing. Existing Store Actor configuration is retained above; no independently authorized general job-listings read feed was verified in this review.
+- **Indeed Czechia** — [Terms of Service](https://www.indeed.com/legal?hl=en) restrict automated access and extraction to expressly permitted uses, with a limited robots.txt crawling exception. The Actor implements this source as manual authorized JSON export only; no crawler or external fetch. The normalized input fields are countryCode, title and url, with optional company, location and salary. The manual path runs independently, uses the shared city/keyword filters, deduplication and limit, and previews in the dataset unless Notion writes are explicitly enabled. [Job Sync](https://docs.indeed.com/job-sync-api/) is for employers' postings, not an export feed.
+- **Glassdoor** — the [Terms of Use](https://www.glassdoor.com/about/terms) restrict automated agents and extraction without express written permission. An [API agreement](https://www.glassdoor.com/crs/api/glassdoor-public-api-terms.pdf) would have its own access scope; no authorized integration verified.
 - **Welcome to the Jungle** — [job listings](https://www.welcometothejungle.com/en/jobs), manual discovery only. Individual Czech vacancies are visible on the global platform. The [Terms of Use, version 27 April 2026](https://www.welcometothejungle.com/en/pages/terms) prohibit automated scraping and copying outside the stated public-search-engine exception. No authorized read feed, enabled crawler or verified parser.
 - **volnamista.cz** — [Czech job listings](https://www.volnamista.cz/), manual discovery only. Public search and detail pages are visible, but [robots.txt](https://www.volnamista.cz/robots.txt) disallows access for the wildcard user agent. [Terms, Article 4.24](https://napoveda.volnamista.cz/smluvni-podminky/smluvni-podminky-platne-od-17-2-2024/) distinguish personal backup copies from other reproduction requiring prior written consent. No authorized read feed, enabled crawler or verified parser.
+- **Miton AI Linktree** — the [Linktree Terms, effective 5 July 2026](https://linktr.ee/s/terms), restrict automated collection from profiles and the platform; [robots.txt](https://linktr.ee/robots.txt) also disallows the fallback agent. The [Miton AI page](https://www.miton.cz/en/ai/) links to [curated Miton AI roles](https://linktr.ee/mitonai) for manual discovery. Individual roles must be verified before use. This restriction applies to Linktree, not a blanket claim about Miton or linked employer websites.
+
+- **HitPrace.cz** — the [Terms, sections 9.3–9.4 (effective 20 December 2026)](https://www.hitprace.cz/obchodni-podminky/) restrict bulk downloading, copying and redistribution including automated collection without prior consent; ordinary search engines and purpose-published interfaces are exceptions. The configured adapter remains in the inventory; a separate authorization was not verified.
+
+### Scope-specific restrictions
+
+- **StartupJobs.cz** — the [B2B terms, section 10.2](https://www.startupjobs.cz/vop) restrict database extraction and reuse, whereas the public [robots.txt](https://www.startupjobs.cz/robots.txt) permits general-agent crawling outside specified admin paths. The B2C terms have a different scope. The applicable permission for this integration is not verified; the configured Store Actor remains in the inventory.
+- **Jobs.cz** — [robots.txt](https://www.jobs.cz/robots.txt) disallows particular paths, including API paths; it is not a site-wide crawling prohibition or a data reuse license. Existing Store Actor configuration is retained.
+- **Atmoskop.cz** — the previously checked [robots.txt](https://www.atmoskop.cz/robots.txt) restricts selected paths and a named crawler, rather than all general-agent public listings. The candidate is not in the default selection and Actor-style HTTP transport is still unverified.
+
+### Technical access refused — not a finding of a site-wide prohibition
+
+- **Inwork.cz** — direct access refused in earlier testing; not selected by default.
+- **Tip-prace.cz** — HTTP 403 in earlier testing; not selected by default. No verified alternative feed.
+
+### Permission not verified
+
+For all other sources listed here, this review did not establish a general permission or prohibition. An inaccessible or unavailable robots.txt lookup is not evidence that the site forbids scraping. Existing configuration and successful collection are not proof of permission. Jooble uses its official API; its own access terms apply. Review specific intended paths, agreements and destination rights before live use.
+
+- **Miton.cz** — its [careers page](https://www.miton.cz/kariera/) is a talent scout rather than a verified structured vacancy feed. See the separate Linktree restriction above. No approved automated feed or enabled scraper.
+
+## Other sources without a verified live adapter
+
 - **pracezarohem.cz**, **gigaprace.cz**, **prace.centrum.cz**, **prace.kurzy.cz** — not implemented. Verify a permitted, useful source before reconsidering.
 - **Contractors.cz** — [Czech IT listings](https://www.contractors.cz/cz/nabizene-pozice); no approved feed for this integration verified.
-- **Glassdoor** — requires an authorized route for automated collection and the destination. [Terms](https://www.glassdoor.com/about/terms-2025-11-19/) · [API terms](https://www.glassdoor.com/crs/api/glassdoor-public-api-terms.pdf).
 
 ## Tracked for future evaluation
 
