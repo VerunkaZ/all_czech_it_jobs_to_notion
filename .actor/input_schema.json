@@ -7,7 +7,7 @@
     "sources": {
       "title": "Job boards",
       "type": "array",
-      "description": "One ID per source. Lever (lever.co) and Greenhouse (greenhouse.io) use built-in employer lists. Use titans.cz for Titans.",
+      "description": "Job sources included in this run.",
       "editor": "json",
       "items": {
         "type": "string"
@@ -160,7 +160,7 @@
     "cities": {
       "title": "Cities",
       "type": "array",
-      "description": "Keep only offers located in these cities (e.g. Praha, Brno). Praha also matches Prague. Offers with no known location and remote or home-office offers are always kept. Leave empty for no city filter.",
+      "description": "Filter offers by city (e.g. Praha, Brno). Unknown and remote-only locations may pass. Home office does not override a known nonmatching location. Leave empty for no city filter.",
       "editor": "stringList",
       "prefill": ["Praha"],
       "default": ["Praha"]

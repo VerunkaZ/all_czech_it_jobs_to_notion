@@ -61,12 +61,11 @@ Contractors publishes a six-card page with explicit next-page links. The candida
 
 ### Shared pipeline
 
-1. Read existing exact URL properties from Notion (if credentials/configuration exist). A failed database read stops the run instead of proceeding without this duplicate check.
-2. Run selected sources. Invalid ID/title/URL records are dropped; duplicate IDs within each runner are removed. A retained-offer cap is applied per runner, not per search term; some adapters filter before this stage. Unknown source selections cause an error.
-3. Apply the shared city filter. The matching rules normalize accents and case, support Prague aliases/districts and allow unknown locations and remote-only locations. A known nonmatching city is not allowed solely for mentioning home office.
-4. Remove seen IDs and exact URLs already present in Notion, then apply inclusive and exclusive title keywords. At least one enabled include phrase is necessary. A source may generate fewer matching offers than the configured cap.
-5. Save matching metadata to the parent dataset. `descriptionText` is explicitly omitted, before Notion enrichment.
-6. If Notion writing is enabled and configured, enrich matching offers and attempt page creation. Update the in-memory seen-ID set only for successfully created pages, then persist up to 20,000 IDs (not in Indeed preview mode).
+1. Validate input and source selections, load seen IDs and existing Notion URLs when configured. An invalid selection or failed database read stops the run.
+2. Run selected sources within their discovery bounds. Reject invalid offer records and apply shared city, title and identity filters before the retained-offer cap. Location names use whole-word matching and normalized aliases; unknown and remote-only locations may pass, but home office does not override a known nonmatching city.
+3. Deduplicate relevant records within each source and interleave available search groups before retaining at most the configured source limit. A discovery/request limit may still yield fewer relevant records. Then deduplicate across sources. Opt-in backfill candidates remain limited to uniquely identified existing cards.
+4. With Notion configured and writing enabled, attempt description enrichment and recheck identity. Save ready metadata to the parent dataset; `descriptionText` is explicitly omitted.
+5. Create Notion pages and persist seen IDs of successfully created pages with an accepted description (up to 20,000 IDs, not in Indeed preview mode). A duplicate, failed or incomplete page is not proof of a fully written description.
 
 Canonical identities recognize Jobs.cz posting IDs across Jobs.cz subdomains, and Titans uses a reference code where available. Other adapters use canonical URLs or source-specific IDs. Alternate URLs and source-specific IDs can identify the same vacancy differently; query-string stripping can also collapse different deep links. There is no semantic employer/title matching and no atomic cross-run reservation of an ID. Avoid overlapping runs if duplicate protection matters.
 
@@ -89,7 +88,7 @@ See [NOTION-PAGE.md](NOTION-PAGE.md) for the actual property mapping. A usable d
 | Signal | Interpretation |
 |---|---|
 | `SOURCE_RESULT` | Runner returned and kept counts, or reported failure (including available HTTP status). A runner may succeed with zero offers. |
-| `SOURCE_QUALITY` | returned, valid, duplicates, kept, outsideCity, filteredOut, matched, written, status. Counts describe the records returned by that runner, not every page or candidate internally discarded. Titans aliases are grouped. |
+| `SOURCE_QUALITY` | returned, valid, duplicates, kept, outsideCity, filteredOut, matched, written, status. Instrumented discovery adapters also report discovery status, request count and dataset reads where applicable; legacy adapters report unknown discovery coverage. Counts describe returned records, not every candidate discarded upstream. |
 | `NOTION_DESCRIPTION` | Aggregate complete, missing, redirects, secondRedirect and refused counts. "Complete" means accepted by the extractor; it does not prove that the entire original page was reproduced. |
 | `NOTION_SYNC` | written, partial, failed, preview_only, skipped_missing_config or skipped_no_matches. A page may succeed without a description or optional shortcut. |
 

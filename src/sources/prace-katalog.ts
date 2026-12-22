@@ -53,9 +53,7 @@ export function parsePraceKatalogListing(html: string): JobOffer[] {
 }
 
 export async function runPraceKatalog(
-    maxItems: number,
     fetchHtml: (url: string) => Promise<string> = fetchText,
 ): Promise<JobOffer[]> {
-    if (!Number.isFinite(maxItems) || maxItems < 1) return [];
-    return parsePraceKatalogListing(await fetchHtml(PRACE_KATALOG_URL)).slice(0, maxItems);
+    return parsePraceKatalogListing(await fetchHtml(PRACE_KATALOG_URL));
 }

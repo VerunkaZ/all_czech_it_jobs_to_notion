@@ -1,3 +1,4 @@
+import type { Discovery } from '../discovery.js';
 import * as cheerio from 'cheerio';
 import { log } from 'apify';
 import type { JobOffer } from '../types.js';
@@ -76,9 +77,11 @@ export function parseJobstackListing(html: string, query: string): JobOffer[] {
  * labels its offers. Later terms that map to the same category are skipped and logged,
  * because they would only repeat the same offers. Terms with no mapping are logged as skipped too.
  */
-export async function runJobstack(queries: string[], maxItems: number): Promise<JobOffer[]> {
+export async function runJobstack(queries: string[]): Promise<Discovery> {
     const all: JobOffer[] = [];
-    const seen = new Set<string>();
+    let requests = 0,
+        failed = false,
+        capped = false;
     const labelByCategory = new Map<string, string>();
 
     for (const query of queries) {
@@ -96,26 +99,32 @@ export async function runJobstack(queries: string[], maxItems: number): Promise<
         }
         labelByCategory.set(category, query);
 
-        const categoryOffers: JobOffer[] = [];
         for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page++) {
             const url = `${JOBSTACK_BASE}/it-jobs/${category}${page > 1 ? `?page=${page}` : ''}`;
             let html: string;
             try {
+                requests++;
                 html = await fetchText(url);
             } catch {
+                failed = true;
                 break;
             }
             const pageOffers = parseJobstackListing(html, query);
             if (pageOffers.length === 0) break;
-            categoryOffers.push(...pageOffers);
-        }
-
-        for (const offer of categoryOffers.slice(0, maxItems)) {
-            if (seen.has(offer.url)) continue;
-            seen.add(offer.url);
-            all.push(offer);
+            all.push(...pageOffers);
+            if (page === MAX_PAGES_PER_CATEGORY) capped = true;
         }
     }
-
-    return all;
+    const discovery = !requests
+        ? 'no_queries'
+        : failed
+          ? all.length
+              ? 'partial_error'
+              : 'failed'
+          : capped
+            ? 'budget_exhausted'
+            : all.length
+              ? 'complete'
+              : 'unrecognized';
+    return { offers: all, requests, discovery };
 }

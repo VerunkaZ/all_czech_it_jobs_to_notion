@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import type { JobOffer } from '../types.js';
 import { canonicalId } from '../canonical.js';
-import { matchesCity } from '../filters.js';
+import type { Discovery } from '../discovery.js';
 import { fetchText } from './fetch.js';
 
 /**
@@ -30,7 +30,12 @@ export function parseCocumaListing(html: string, query: string): JobOffer[] {
         const title = $el.find('.job-thumbnail-title').first().text().replace(/\s+/g, ' ').trim();
         if (!title || !href) return;
 
-        const url = new URL(href, COCUMA_BASE).toString();
+        let url: string;
+        try {
+            url = new URL(href, COCUMA_BASE).toString();
+        } catch {
+            return;
+        }
         const company = $el.find('.job-thumbnail-company').first().text().replace(/\s+/g, ' ').trim();
         const location = $el.find('.job-thumbnail-city').first().text().replace(/\s+/g, ' ').trim();
 
@@ -64,35 +69,41 @@ export function cocumaListingUrl(query: string, page: number): string {
     return `${COCUMA_BASE}/jobs/page/${page}/?${params.toString()}`;
 }
 
-/**
- * Reads cocuma listing pages for each query. Pages 1 to maxPages are read per query,
- * and each offer is checked with the shared matchesCity filter before it counts
- * toward maxItems, so offers outside the chosen cities cannot use up the cap.
- * Duplicates are dropped by URL within each query. Reading stops at an empty page.
- */
-export async function runCocuma(
-    queries: string[],
-    maxPages: number,
-    maxItems: number,
-    cities: string[],
-): Promise<JobOffer[]> {
-    const all: JobOffer[] = [];
-    for (const query of queries) {
-        const seenUrls = new Set<string>();
-        const perQuery: JobOffer[] = [];
-        for (let page = 1; page <= maxPages && perQuery.length < maxItems; page++) {
-            const html = await fetchText(cocumaListingUrl(query, page));
-            const offers = parseCocumaListing(html, query);
-            if (offers.length === 0) break;
-            for (const offer of offers) {
-                if (seenUrls.has(offer.url)) continue;
-                seenUrls.add(offer.url);
-                if (!matchesCity(offer, cities)) continue;
-                perQuery.push(offer);
-                if (perQuery.length >= maxItems) break;
+/** Inspect every card on the configured pages without spending retained slots. */
+export async function runCocuma(queries: string[], maxPages: number): Promise<Discovery> {
+    const offers: JobOffer[] = [];
+    let requests = 0,
+        failures = 0,
+        capped = false,
+        unknown = false;
+    for (const query of new Set(queries)) {
+        for (let page = 1; page <= maxPages; page++) {
+            requests++;
+            try {
+                const html = await fetchText(cocumaListingUrl(query, page));
+                const rows = parseCocumaListing(html, query);
+                if (!rows.length) {
+                    unknown = true;
+                    break;
+                }
+                offers.push(...rows);
+                if (page === maxPages) capped = true;
+            } catch {
+                failures++;
+                break;
             }
         }
-        all.push(...perQuery);
     }
-    return all;
+    const discovery = !requests
+        ? 'no_queries'
+        : failures
+          ? offers.length
+              ? 'partial_error'
+              : 'failed'
+          : unknown
+            ? 'unrecognized'
+            : capped
+              ? 'budget_exhausted'
+              : 'complete';
+    return { offers, requests, discovery };
 }

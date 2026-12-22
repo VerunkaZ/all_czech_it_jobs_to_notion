@@ -28,15 +28,15 @@ ITjobs uses the operator's [public RSS feed](https://www.itjobs.cz/cz/rss/) for 
 
 ```mermaid
 flowchart TD
-    A[Source runners] --> B[Normalize, validate and cap unique IDs]
-    B --> C[Shared city filter]
-    C --> D[Seen IDs and existing Notion URLs]
-    D --> E[Title include and exclude filters]
-    E --> F[Parent dataset: metadata]
-    F --> G{Notion configured and not preview?}
-    G -->|Yes| H[Attempt description enrichment]
-    H --> I[Create Notion page]
-    I --> J[Save successfully written IDs]
+    A[Source discovery] --> B[Normalize and validate]
+    B --> C[Shared location, title and identity filters]
+    C --> D[Deduplicate and cap relevant offers per source]
+    D --> E[Cross-source identity checks]
+    E --> G{Notion configured and not preview?}
+    G -->|Yes| H[Attempt description enrichment and recheck identity]
+    H --> F[Parent dataset: metadata]
+    F --> I[Create Notion page]
+    I --> J[Persist fully described successful IDs]
     G -->|No| K[Dataset only]
 ```
 
@@ -57,7 +57,7 @@ Source adapters may apply additional filters before the shared pipeline. Missing
 | `notionDatabaseId` | Fallback database ID for Notion. |
 | `indeedExport`, `indeedExportWriteToNotion` | Authorized Czech JSON export, preview by default. A nonempty export runs independently of normal sources. |
 
-Console and local runs read the same defaults from `.actor/input_schema.json`. Explicit saved values take precedence, including false and empty lists. A build does not rewrite saved task inputs. Review them before a run. See [Apify input defaults and prefill](https://docs.apify.com/actors/development/actor-definition/input-schema/specification/v1). The per-source cap is applied before the shared city and title filters; several adapters also filter internally. The resulting number of offers can therefore be much lower.
+Console and local runs read the same defaults from `.actor/input_schema.json`. Explicit saved values take precedence, including false and empty lists. A build does not rewrite saved task inputs. Review them before a run. See [Apify input defaults and prefill](https://docs.apify.com/actors/development/actor-definition/input-schema/specification/v1). The shared retained-offer cap is applied after validation, location and title filtering, and identity checks. Adapters still have their own bounded request and discovery limits. A source may return fewer matching offers than the configured cap; the discovery status distinguishes bounded or incomplete results from confirmed empty results where the adapter reports it.
 
 LinkedIn and Glassdoor issue one child search per query/location pair, in sequence, with the remaining source budget. With no cities, they use Czech Republic. These are not single combined searches; the integrations have not been verified by a live run in this review. Glassdoor is intended only for the internally authorized use described by the operator.
 

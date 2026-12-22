@@ -1,3 +1,4 @@
+import type { Discovery } from './discovery.js';
 import { Actor, log } from 'apify';
 import type { JobOffer } from './types.js';
 import { canonicalId } from './canonical.js';
@@ -13,68 +14,104 @@ const STARTUPJOBS_CZ_ACTOR = 'tsutseisoftware/startupjobs-scraper';
 const LINKEDIN_JOBS_ACTOR = 'BHzefUZlZRKWxkTck';
 const GLASSDOOR_JOBS_ACTOR = 't2FNNV3J6mvckgV2g';
 
-/**
- * Jobs.cz takes one keyword per run, so run it once per query.
- * Results are mapped into our common JobOffer shape.
- */
-export async function runJobsCz(queries: string[], maxItems: number): Promise<JobOffer[]> {
-    const offers: JobOffer[] = [];
-
-    for (const query of queries) {
-        const remaining = maxItems - offers.length;
-        if (remaining <= 0) break;
-        const run = await Actor.call(JOBS_CZ_ACTOR, { keyword: query, results_wanted: remaining, collectDetails: false });
-        const items = await readDataset(run.defaultDatasetId);
-        log.info(`jobs.cz "${query}": ${items.length} items from ${JOBS_CZ_ACTOR}`);
-        for (const item of items) {
-            const offer = toOffer('jobs.cz', item, item.url ?? '', query);
-            if (offer.url && !offers.some((existing) => existing.id === offer.id)) offers.push(offer);
-            if (offers.length >= maxItems) break;
+/** Each child result is read with an explicit row and dataset-page budget. */
+async function readSearch(
+    actor: string, input: Record<string, unknown>, rows: number, pages: number,
+    result: Discovery, map: (row: Record<string, unknown>) => JobOffer,
+) {
+    result.requests++;
+    const run = await Actor.call(actor, input);
+    if (run.status !== 'SUCCEEDED' || !run.defaultDatasetId) throw new Error('Child failed');
+    const dataset = Actor.apifyClient.dataset(run.defaultDatasetId);
+    let offset = 0;
+    for (let page = 0; page < pages && offset < rows; page++) {
+        const limit = rows - offset;
+        result.datasetReads = (result.datasetReads ?? 0) + 1;
+        const { items, total } = await dataset.listItems({ offset, limit });
+        if (!Array.isArray(items) || (!items.length && total > offset)) throw new Error('Invalid dataset page');
+        for (const item of items.slice(0, limit)) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) {
+                result.discovery = 'unrecognized';
+                continue;
+            }
+            try {
+                result.offers.push(map(item));
+            } catch {
+                result.discovery = 'unrecognized';
+            }
         }
+        offset += Math.min(limit, items.length);
+        if (items.length > limit || offset === rows) return true;
+        if (total === undefined || offset >= total) return false;
     }
-
-    return offers;
+    return true;
 }
 
-/**
- * Profesia.cz takes one keyword per run, so run it once per query.
- */
-export async function runProfesiaCz(queries: string[], maxItems: number): Promise<JobOffer[]> {
-    const offers: JobOffer[] = [];
-
-    for (const query of queries) {
-        const remaining = maxItems - offers.length;
-        if (remaining <= 0) break;
-        const run = await Actor.call(PROFESIA_CZ_ACTOR, { searchQuery: query, maxItems: remaining });
-        const items = await readDataset(run.defaultDatasetId);
-        log.info(`profesia.cz "${query}": ${items.length} items`);
-        for (const item of items) {
-            const offer = toOffer('profesia.cz', item, '', query);
-            if (offer.url && !offers.some((existing) => existing.id === offer.id)) offers.push(offer);
-            if (offers.length >= maxItems) break;
+async function searchSeparately(source: 'jobs.cz' | 'profesia.cz', queries: string[], maxItems: number): Promise<Discovery> {
+    const terms = [...new Set(queries)];
+    const result: Discovery = {offers:[],requests:0,datasetReads:0,discovery:'no_queries'};
+    // Reserve one row per query when there are more searches than retained slots.
+    let remaining = Math.max(maxItems, terms.length);
+    let failed = false, capped = false;
+    for (const [index, query] of terms.entries()) {
+        const share = Math.ceil(remaining / (terms.length - index));
+        const before = result.offers.length;
+        const jobs = source === 'jobs.cz';
+        try {
+            const limited = await readSearch(
+                jobs ? JOBS_CZ_ACTOR : PROFESIA_CZ_ACTOR,
+                jobs ? {keyword:query,results_wanted:share,collectDetails:false} : {searchQuery:query,maxItems:share},
+                share, 1, result, item => ({...toOffer(source,item,'',query),query}),
+            );
+            remaining -= limited ? share : result.offers.length - before;
+            if (limited) capped = true;
+        } catch {
+            remaining -= share;
+            failed = true;
         }
     }
-
-    return offers;
+    if (terms.length && result.discovery !== 'unrecognized') result.discovery = failed ? (result.offers.length ? 'partial_error' : 'failed')
+        : capped ? 'budget_exhausted' : result.offers.length ? 'complete' : 'empty';
+    return result;
 }
 
-/**
- * StartupJobs.cz takes all keywords in one run; maxItemsPerSearch caps each keyword.
- * Details are off to keep the run cheap; the listing fields are enough for Notion.
- */
-export async function runStartupJobs(queries: string[], maxItems: number): Promise<JobOffer[]> {
-    const run = await Actor.call(STARTUPJOBS_CZ_ACTOR, {
-        searchQueries: queries,
-        maxItemsPerSearch: maxItems,
-        includeDetails: false,
-        includeCompanyInfo: false,
-        includeEmployerRating: false,
-        marketOverview: false,
-        sendErrorReports: false,
-    });
-    const items = await readDataset(run.defaultDatasetId);
-    log.info(`startupjobs.cz: ${items.length} items from ${STARTUPJOBS_CZ_ACTOR}`);
-    return items.map((item: any) => toStartupOffer(item, queries.join(', ')));
+export function runJobsCz(queries: string[], maxItems: number) {
+    return searchSeparately('jobs.cz', queries, maxItems);
+}
+
+export function runProfesiaCz(queries: string[], maxItems: number) {
+    return searchSeparately('profesia.cz', queries, maxItems);
+}
+
+export async function runStartupJobs(queries: string[], maxItems: number): Promise<Discovery> {
+    const terms = [...new Set(queries)];
+    const result: Discovery = {offers:[],requests:0,datasetReads:0,discovery:'no_queries'};
+    if (!terms.length) return result;
+    try {
+        const capped = await readSearch(STARTUPJOBS_CZ_ACTOR, {
+            searchQueries: terms, maxItemsPerSearch: maxItems,
+            includeDetails: false, includeCompanyInfo: false, includeEmployerRating: false,
+            marketOverview: false, sendErrorReports: false,
+        }, terms.length * maxItems, terms.length, result, item => {
+            const url = item.url ?? item.jobUrl ?? item.link;
+            const title = item.title ?? item.position ?? item.name;
+            if (typeof url !== 'string' || !url.trim() || typeof title !== 'string' || !title.trim()) {
+                throw new Error('Unrecognized StartupJobs row');
+            }
+            const offer = toStartupOffer(item, terms.join(', '));
+            // Without a recognized term, per-query completeness cannot be proved.
+            if (!terms.includes(offer.query)) result.discovery = 'unrecognized';
+            return offer;
+        });
+        if (result.discovery === 'unrecognized') return result;
+        const counts = new Map<string,number>();
+        for (const offer of result.offers) counts.set(offer.query,(counts.get(offer.query) ?? 0)+1);
+        result.discovery = capped || [...counts.values()].some(n => n >= maxItems)
+            ? 'budget_exhausted' : result.offers.length ? 'complete' : 'empty';
+    } catch {
+        result.discovery = result.offers.length ? 'partial_error' : 'failed';
+    }
+    return result;
 }
 
 /**
