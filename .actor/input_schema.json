@@ -160,6 +160,6 @@
       "type": "string",
       "description": "The 32-character ID from the database URL. The integration must be connected to this database.",
       "editor": "textfield"
-    },
-    "required": []
+    }
+  }
 }
