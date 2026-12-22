@@ -1,5 +1,12 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Remaining source inventory review — 22 December 2026
+
+Prace.centrum.cz was removed from the current source inventory at the owner's request: a direct request to the root returned HTTP 302 to the general Centrum.cz homepage, the current Prague regional endpoint timed out, and the cached regional listing showed 20 of 20 job links leading to Prace.cz (no native detail). This is a duplicate/unavailable source finding, not a scraping prohibition. Prace.cz had already been retired. No source adapter or selection was affected.
+
+GigaPráce remains restricted by its visitor terms section 3; Práce za rohem remains manual discovery pending a permitted public read feed or agreement. Its public native postings can contain complete descriptions, but Alma's job-board interfaces cover employer publication and client-specific exports, not an unrestricted public job search. No parser was added for either.
+
+
 ## Proposed Contractors adapter — 22 December 2026 (not activated)
 
 Verified the public listing page and a native detail by ordinary browser. The wildcard robots policy disallows internal paths including /api/ but not /cz/nabizene-pozice. The published service terms did not provide an explicit automated-data license; review intended reuse before activation. Observed pagination uses a labelled next-page link with ?start=6. The job detail contains a dedicated contract-inner block with the introductory description, responsibilities, requirements, pay and benefits, while the application form is separate. The candidate requires active status and matching heading, location and full description. No default selection or Console enum is changed. TypeScript check and five targeted synthetic tests passed (including the actual main entry point with simulated storage and Notion endpoints). A direct raw HTML listing response showed six cards and the expected next-page aria label. A subsequent direct listing request timed out; the real native detail parsed successfully from raw HTTP HTML (2,588 description characters, requirements included, application form excluded). Hosted Actor fetch reliability remains unverified. No live Actor or Notion write was run.

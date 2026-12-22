@@ -72,13 +72,11 @@ The following sources have an explicit operator restriction relevant to automate
 
 ### Permission not verified
 
+- **Práce za rohem (pracezarohem.cz)** — public native postings include full detail text (e.g. [BearingPoint Data Scientist & Senior Data Analyst](https://www.pracezarohem.cz/dl/jd/PZRG-f3cd42e9-9fec-4d31-9668-a65c977646df)), while some other listings originate from the labour office and can duplicate MPSV. Alma's [Czech job-board integration](https://integrations.almacareer.com/job-boards/czechia-job-ads-import-api/) publishes employer adverts; its [Teamio vacancy export](https://integrations.almacareer.com/teamio/vacancies-export-api/description-of-interface/) requires client-specific credentials and is not an open search feed. Current [general user terms](https://almacareer.com/legal/cz/podminky-pouzivani) were not readable through the review tool; no approved general-purpose listings read feed or reuse permission was established. Manual discovery retained; no parser or default activation. This is an unverified permission status, not a confirmed site-wide scraping prohibition.
+
 For all other sources listed here, this review did not establish a general permission or prohibition. An inaccessible or unavailable robots.txt lookup is not evidence that the site forbids scraping. Existing configuration and successful collection are not proof of permission. Jooble uses its official API; its own access terms apply. Review specific intended paths, agreements and destination rights before live use.
 
 - **Miton.cz** — its [careers page](https://www.miton.cz/kariera/) is a talent scout rather than a verified structured vacancy feed. See the separate Linktree restriction above. No approved automated feed or enabled scraper.
-
-## Other sources without a verified live adapter
-
-- **pracezarohem.cz**, **prace.centrum.cz** — not implemented. Verify a permitted, useful source before reconsidering.
 
 ## Tracked for future evaluation
 
