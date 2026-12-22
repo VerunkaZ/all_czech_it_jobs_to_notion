@@ -77,31 +77,32 @@ export async function runStartupJobs(queries: string[], maxItems: number): Promi
 }
 
 /**
- * LinkedIn's Store Actor accepts title and location arrays and a result cap
- * per search. Collect the combined results, then enforce the shared source cap.
+ * LinkedIn's Store Actor accepts one title and location per run, so run each
+ * query in each configured city. With no cities, search across Czech Republic.
  */
 export async function runLinkedInJobs(queries: string[], maxItems: number, cities: string[]): Promise<JobOffer[]> {
-    if (maxItems <= 0 || queries.length === 0) return [];
-
+    const offers: JobOffer[] = [];
     const locations = cities.length > 0 ? cities : ['Czech Republic'];
-    const run = await Actor.call(LINKEDIN_JOBS_ACTOR, {
-        titles: queries,
-        locations,
-        rows: maxItems,
-    },
-    { timeout: 1200 },
-);
-    const items = await readDataset(run.defaultDatasetId);
-    log.info(`linkedin.com: ${items.length} items across ${queries.length} titles and ${locations.length} locations from ${LINKEDIN_JOBS_ACTOR}`);
 
-    const offers = new Map<string, JobOffer>();
-    for (const item of items) {
-        const offer = toOffer('linkedin.com', item, '', queries.join(', '));
-        if (offer.url && !offers.has(offer.id)) offers.set(offer.id, offer);
-        if (offers.size >= maxItems) break;
+    for (const query of queries) {
+        for (const location of locations) {
+            const remaining = maxItems - offers.length;
+            if (remaining <= 0) return offers;
+            const run = await Actor.call(LINKEDIN_JOBS_ACTOR, {
+                titles: [query], locations: [location], rows: remaining,
+                companyProfile: false, enrichCompany: false,
+            });
+            const items = await readDataset(run.defaultDatasetId);
+            log.info(`linkedin.com "${query}" in "${location}": ${items.length} items from ${LINKEDIN_JOBS_ACTOR}`);
+            for (const item of items) {
+                const offer = toOffer('linkedin.com', item, '', query);
+                if (offer.url && !offers.some((existing) => existing.id === offer.id)) offers.push(offer);
+                if (offers.length >= maxItems) return offers;
+            }
+        }
     }
 
-    return [...offers.values()];
+    return offers;
 }
 
 function toStartupOffer(item: any, fallbackQuery: string): JobOffer {
