@@ -112,7 +112,6 @@ if (existingNotionUrls.size > 0) {
 
 // Enforce a single result budget per parser, not per search term.
 const sourceLimit = Number.isSafeInteger(maxItemsPerSource) && maxItemsPerSource > 0 ? maxItemsPerSource : 5;
-const collected: JobOffer[] = [];
 const manualIndeed = Array.isArray(input.indeedExport) && input.indeedExport.length > 0;
 const effectiveSources: JobOffer['source'][] = manualIndeed ? ['indeed.com'] : [...new Set<JobOffer['source']>(sources)];
 const indeedPreview = manualIndeed && input.indeedExportWriteToNotion !== true;
@@ -190,9 +189,7 @@ function isValidOffer(offer: JobOffer): boolean {
         return false;
     }
 }
-for (const job of jobs) {
-    const source = job.sources.find((key) => effectiveSources.includes(key));
-    if (!source) continue;
+async function collectSource(job: typeof jobs[number], source: JobOffer['source']): Promise<JobOffer[]> {
     const report = reportFor(source);
     const started = performance.now();
     try {
@@ -207,16 +204,31 @@ for (const job of jobs) {
         if (report.reason) report.status = 'partial';
         report.returned += offers.length;
         report.valid += valid.length;
-        collected.push(...relevant);
         log.info('SOURCE_RESULT ' + source + ': returned=' + offers.length + ', relevant=' + relevant.length + ', limit=' + sourceLimit);
+        return relevant;
     } catch (error) {
         report.status = 'failed';
         report.reason ??= failureReason(error);
         log.warning('SOURCE_RESULT ' + source + ': failed ' + report.reason);
+        return [];
     } finally {
         report.collectionMs = Math.round(performance.now() - started);
     }
 }
+
+// Two workers share a queue. Completion order must not decide which source wins a duplicate.
+const bySource: JobOffer[][] = [];
+let nextSource = 0;
+async function collectNext() {
+    while (nextSource < jobs.length) {
+        const index = nextSource++;
+        const job = jobs[index];
+        const source = job.sources.find(key => effectiveSources.includes(key));
+        if (source) bySource[index] = await collectSource(job, source);
+    }
+}
+await Promise.all([collectNext(), collectNext()]);
+const collected = bySource.flat();
 
 // A vacancy may appear under several queries or sources. Spend one slot per eligible identity.
 const fresh = new Set(filterNew(collected, seen));

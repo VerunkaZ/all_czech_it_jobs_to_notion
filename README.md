@@ -28,7 +28,7 @@ ITjobs uses the operator's [public RSS feed](https://www.itjobs.cz/cz/rss/) for 
 
 ```mermaid
 flowchart TD
-    A[Run selected sources sequentially] --> B[Validate and apply shared city/title filters]
+    A[Run up to two selected sources at a time] --> B[Validate and apply shared city/title filters]
     B --> C[Cross-source identity dedupe]
     C --> D[Skip seen and existing Notion URLs]
     D --> E[Apply per-source retained-offer cap]

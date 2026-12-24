@@ -76,13 +76,19 @@ test("child cost coverage distinguishes missing prices from free runs and counts
     ["data", "python", "sql"],
   );
   io.items.mockResolvedValue({ items: [] });
-  io.call.mockImplementation(async () => {
-    clock += 7;
-    const n = io.call.mock.calls.length;
-    if (n === 4) throw Error("HTTP 503");
+  const prices = new Map([
+    ["data", 0.125],
+    ["python", null],
+    ["sql", 0.25],
+  ]);
+  io.call.mockImplementation(async (_actor, params) => {
+    // Both first calls take seven wall-clock milliseconds in parallel.
+    await Promise.resolve();
+    if (params.searchQuery) throw Error("HTTP 503");
+    if (params.results_wanted) clock += 7;
     return {
       defaultDatasetId: "fixture",
-      usageTotalUsd: [0.125, null, 0.25, null, 0][n - 1],
+      usageTotalUsd: params.searchQueries ? 0 : prices.get(params.keyword),
     };
   });
   await import("../src/main.js");
@@ -109,10 +115,11 @@ test("child cost coverage distinguishes missing prices from free runs and counts
 
 test("a failed source request is counted and never charged to a later source", async () => {
   input(["cocuma.cz", "jobsik.cz"]);
-  io.request.mockImplementation(async () => {
-    clock += 4;
+  io.request.mockImplementation(async (url) => {
+    await Promise.resolve();
+    clock = 4;
     return new Response("", {
-      status: io.request.mock.calls.length === 1 ? 503 : 200,
+      status: new URL(url).hostname.endsWith("jobsik.cz") ? 503 : 200,
     });
   });
   await import("../src/main.js");
