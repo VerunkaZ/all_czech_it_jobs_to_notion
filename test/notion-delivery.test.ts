@@ -214,3 +214,104 @@ test('the existing 429 retry appends only the missing batch once', async () => {
     expect(mock.requests.filter((s) => s === 'PATCH /v1/blocks/' + toggle + '/children')).toHaveLength(2);
     checkBody(mock.saved, long);
 });
+
+function configureLookup() {
+    vi.stubEnv('NOTION_TOKEN', 'synthetic');
+    vi.stubEnv('notion_database_id', 'fixture');
+    io.input.mockReturnValue({
+        sources: ['lever.co'], cities: ['Brno'], groupDataBi: true,
+        leverBoards: [{ site: 'fixture', company: 'Fixture', region: 'global' }],
+    });
+}
+
+test.each([
+    ['no cursor', { has_more: true, next_cursor: null }],
+    ['blank cursor', { has_more: true, next_cursor: ' ' }],
+    ['non-string cursor', { has_more: true, next_cursor: 17 }],
+    ['missing completion flag', {}],
+    ['cursor on a final page', { has_more: false, next_cursor: 'private-cursor' }],
+    ['invalid results', { results: {}, has_more: false }],
+])('Actor stops before collecting on incomplete Notion URL lookup: %s', async (_label, fields) => {
+    configureLookup();
+    const fetcher = vi.fn(async () => Response.json({ results: [], has_more: false }));
+    // A finite second response also prevents an unguarded cursor loop in the baseline.
+    fetcher.mockImplementationOnce(async () => Response.json({ results: [], ...fields }));
+    vi.stubGlobal('fetch', fetcher);
+    await expect(import('../src/main.js')).rejects.toThrow('Invalid Notion database pagination');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(io.data).not.toHaveBeenCalled();
+    expect(io.seen).not.toHaveBeenCalled();
+});
+
+test('Actor detects a cycle in Notion cursors without logging their values', async () => {
+    configureLookup();
+    const cursors = ['private-a', 'private-b', 'private-a'];
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', async (input: string) => {
+        requests.push(input);
+        const next = cursors.shift();
+        return Response.json({ results: [], has_more: !!next, next_cursor: next ?? null });
+    });
+    await expect(import('../src/main.js')).rejects.toThrow('Invalid Notion database pagination');
+    expect(requests).toEqual(Array(3).fill('https://api.notion.com/v1/databases/fixture/query'));
+    expect(JSON.stringify(io.warn.mock.calls)).not.toContain('private-');
+    expect(io.data).not.toHaveBeenCalled();
+    expect(io.seen).not.toHaveBeenCalled();
+});
+
+test('a later URL page prevents a duplicate even after an empty first page', async () => {
+    configureLookup();
+    const mock = endpoint();
+    const original = globalThis.fetch;
+    const queries: unknown[] = [];
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+        if (!input.endsWith('/query')) return original(input, init);
+        queries.push(JSON.parse(String(init.body)));
+        return Response.json(queries.length === 1
+            ? { results: [], has_more: true, next_cursor: 'opaque+token/=' }
+            : { results: [{ id: page, properties: { URL: { url } } }], has_more: false, next_cursor: null });
+    });
+    await import('../src/main.js');
+    expect(queries).toEqual([{ page_size: 100 }, { page_size: 100, start_cursor: 'opaque+token/=' }]);
+    expect(mock.created).toBe(0);
+    expect(io.data).not.toHaveBeenCalled();
+});
+
+test.each([{}, { has_more: false, next_cursor: 'unexpected' }])(
+    'opt-in backfill requires a confirmed empty page before appending: %j', async fields => {
+        const calls: string[] = [];
+        vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+            calls.push(String(init.method));
+            return Response.json({ results: [], ...fields });
+        });
+        expect(await backfillDescription({ ...offer, descriptionText: long }, page, 'synthetic')).toBe('failed');
+        expect(calls).toEqual(['GET']);
+        expect(io.warn).toHaveBeenCalledWith(expect.stringContaining('review'));
+    },
+);
+
+test('Actor reports a contradictory final readback for review without replaying the append', async () => {
+    configureLookup();
+    const mock = endpoint();
+    const original = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+        const response = await original(input, init);
+        if (init.method !== 'GET') return response;
+        const data = await response.json();
+        if (data.has_more === false) data.next_cursor = 'unexpected';
+        return Response.json(data);
+    });
+    await import('../src/main.js');
+    expect(mock.created).toBe(1);
+    expect(mock.requests.filter(s => s.startsWith('PATCH'))).toHaveLength(2);
+    expect(io.seen).toHaveBeenCalledExactlyOnceWith('SEEN_JOB_IDS', []);
+    expect(io.warn).toHaveBeenCalledWith(expect.stringContaining('review'));
+});
+
+test('Actor reports invalid lookup JSON without exposing the response body', async () => {
+    configureLookup();
+    vi.stubGlobal('fetch', async () => new Response('private-response-marker'));
+    await expect(import('../src/main.js')).rejects.toThrow(/^Notion database query failed: unexpected_format$/);
+    expect(io.data).not.toHaveBeenCalled();
+    expect(io.seen).not.toHaveBeenCalled();
+});

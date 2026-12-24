@@ -60,6 +60,19 @@ function paragraphContent(block: TextBlock) {
     return block.paragraph?.rich_text?.map(({ text }) => [text?.content, text?.link?.url ?? null]);
 }
 
+// A short or empty page is not proof that the list is complete.
+function nextCursor(data: { results?: unknown; has_more?: unknown; next_cursor?: unknown }, seen?: Set<string>) {
+    if (Array.isArray(data?.results)) {
+        const next = data.next_cursor;
+        if (data.has_more === false && next == null) return undefined;
+        if (data.has_more === true && typeof next === 'string' && next.trim() && !seen?.has(next)) {
+            seen?.add(next);
+            return next;
+        }
+    }
+    throw new Error('Invalid Notion database pagination');
+}
+
 /** Append only to the toggle returned by this write. Never replay an ambiguous append. */
 async function appendAndVerify(pageId: string, description: Description, token: string): Promise<boolean> {
     if (!blockId.test(pageId)) return false;
@@ -94,16 +107,15 @@ async function appendAndVerify(pageId: string, description: Description, token: 
         const read = await notionRequest(`${NOTION_API}/blocks/${toggleId}/children?${params}`, 'GET', token, undefined);
         if (!read.ok) return false;
         const data = await read.json() as { results?: TextBlock[]; has_more?: boolean; next_cursor?: string };
-        if (!Array.isArray(data.results) || !data.results.length) return false;
+        cursor = nextCursor(data, cursors);
+        if (!data.results?.length) return false;
         for (const block of data.results) {
             const original = expected[checked++];
             if (!original || block.type !== 'paragraph' ||
                 JSON.stringify(paragraphContent(block)) !== JSON.stringify(paragraphContent(original))) return false;
         }
-        if (data.has_more === false) return checked === expected.length;
-        if (!data.has_more || checked >= expected.length || !data.next_cursor || cursors.has(data.next_cursor)) return false;
-        cursor = data.next_cursor;
-        cursors.add(cursor);
+        if (!cursor) return checked === expected.length;
+        if (checked >= expected.length) return false;
     }
 }
 
@@ -187,9 +199,9 @@ export async function backfillDescription(offer: JobOffer, pageId: string, token
     try {
         const initial = await notionRequest(endpoint + '?page_size=100', 'GET', token, undefined);
         if (!initial.ok) return 'failed';
-        const data = await initial.json() as { results?: unknown[]; has_more?: boolean };
-        if (!Array.isArray(data.results)) return 'failed';
-        if (data.results.length || data.has_more) {
+        const data = await initial.json() as { results: unknown[]; has_more: boolean; next_cursor?: string };
+        const more = nextCursor(data);
+        if (data.results.length || more) {
             // Legacy generated-only placeholders must be reviewed separately. Never archive or replace a block here.
             const old = data.results as any[];
             const strings = (b: any) => b.paragraph?.rich_text?.map((t:any) => t.text?.content ?? '').join('') ?? '';
@@ -212,6 +224,7 @@ export async function backfillDescription(offer: JobOffer, pageId: string, token
  */
 export async function loadExistingPages(token: string, databaseId: string): Promise<Map<string, string[]>> {
     const urls = new Map<string, string[]>();
+    const cursors = new Set<string>();
     let cursor: string | undefined;
 
     do {
@@ -224,11 +237,14 @@ export async function loadExistingPages(token: string, databaseId: string): Prom
             throw new Error(`Notion database query failed: ${failureReason(error)}`);
         });
         if (!res.ok) throw new Error(`Notion database query failed: ${res.status}`);
-        const data = (await res.json()) as {
+        const data = await res.json().catch((error: unknown) => {
+            throw new Error(`Notion database query failed: ${failureReason(error)}`);
+        }) as {
             results: Array<{ id?: string; properties?: { URL?: { url?: string | null } } }>;
             has_more: boolean;
             next_cursor: string | null;
         };
+        cursor = nextCursor(data, cursors);
         for (const page of data.results) {
             const url = page.properties?.URL?.url;
             if (url && !page.id) throw new Error('Notion query returned an offer URL without its page ID.');
@@ -237,7 +253,6 @@ export async function loadExistingPages(token: string, databaseId: string): Prom
                 urls.set(key, [...new Set([...(urls.get(key) ?? []), page.id])]);
             }
         }
-        cursor = data.has_more && data.next_cursor ? data.next_cursor : undefined;
     } while (cursor);
 
     return urls;

@@ -37,6 +37,7 @@ Descriptions use segments of at most 2,000 UTF-16 units. A short description is 
 - The Actor first reads existing URL properties with pagination. If that read fails, it stops rather than risk writing duplicates.
 - A missing token/database ID skips Notion writes. An Indeed export previews by default unless Notion writes are explicitly enabled.
 - New page creation is attempted independently for each matching offer. A rejected page does not prevent later pages from being attempted.
+- Backfill requires a confirmed empty block list. If the end of the list cannot be verified, the Actor leaves the card unchanged and reports the inconsistent pagination for review.
 - A failed or unverified batch produces a review warning. Inspect that page before any manual repair. The Actor does not replay an ambiguous write or save an extra recovery record.
 - A page can be created with metadata but no description. There is no explicit pending marker, and normal runs skip its existing URL; use opt-in backfill to retry a uniquely matched empty page.
 - Existing cards, comments and user-managed statuses are not updated by this path.

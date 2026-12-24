@@ -1,5 +1,11 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Notion pagination — offline verification
+
+On `f20e792`, 11 new tests failed. An incomplete URL lookup could allow collection to start, an unconfirmed empty card could receive a backfill, and a conflicting last cursor could pass readback. The Actor now rejects invalid pagination, detects repeated cursors and reports invalid lookup JSON without the response body. A valid continuation after an empty query page still finds the duplicate on the next page.
+
+TypeScript, 189 scoped tests, 26 offline replay cases and the compiled 129-block delivery check passed. All endpoints were simulated. Request timing, retry rules, properties and stored state are unchanged.
+
 ## Description coverage — offline verification
 
 On `28312f6`, 13 of 18 new tests failed. The Actor lost the distinction between absent text, previews, oversized responses and failed requests. It missed refusals on linked employer details and rejected a single body marked by two nested selectors. The remaining five tests protected against unrelated, hidden, ambiguous or truncated text.
