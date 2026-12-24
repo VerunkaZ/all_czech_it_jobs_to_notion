@@ -1,5 +1,11 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Automated checks
+
+The previous lint command stopped at a missing ESLint configuration. TypeScript ESLint now checks source and tests, including explicit `any` usage. On the locked install it reported 53 errors for that rule. Prettier reported 73 files. Generated `dist/` is excluded. No bulk formatting was applied.
+
+The workflow uses Node 24, read-only repository permissions and no service credentials. The test process blocks ordinary Node socket connections and global fetch. Local scoped verification passed 189 tests with this guard. CI runs the full test command and reports lint, formatting and audit failures independently. A passing scoped run does not establish a passing workflow.
+
 ## Locked installs — offline verification
 
 On `1e24392`, `npm ci` and `npm audit` failed without a lockfile. A fresh resolution would have changed 25 entries. Resolving against the original installation time preserved every version and path across 520 locked entries, each with a registry URL and SHA-512 integrity value.

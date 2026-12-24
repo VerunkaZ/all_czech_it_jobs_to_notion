@@ -87,7 +87,7 @@ npm run build
 npm test
 ```
 
-Build and tests do not start a live collection run. The test suite contains parser and payload checks; see [PROGRESS.md](PROGRESS.md) for verified historical results and the current review status.
+GitHub Actions runs the build, tests, lint, formatting checks and both production and full dependency audits. To use the CI network guard locally, run `NODE_OPTIONS=--import=./test/offline.mjs npm test` in a POSIX shell. The test suite contains parser and payload checks; see [PROGRESS.md](PROGRESS.md) for verified historical results and the current review status.
 
 Use [the log guide](DOCUMENTATION.md#logs-and-troubleshooting) to compare collection time, request counts, reported child costs and cards with text by source.
 
