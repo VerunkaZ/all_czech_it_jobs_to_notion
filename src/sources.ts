@@ -78,7 +78,7 @@ export async function runProfesiaCz(queries: string[], maxItems: number): Promis
  */
 export async function runStartupJobs(queries: string[], maxItems: number): Promise<JobOffer[]> {
     const run = await callChild(STARTUPJOBS_CZ_ACTOR, {
-        searchQueries: queries,
+        searchQueries: [...new Set(queries)],
         maxItemsPerSearch: maxItems,
         includeDetails: false,
         includeCompanyInfo: false,

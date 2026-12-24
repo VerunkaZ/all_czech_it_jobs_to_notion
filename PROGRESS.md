@@ -1,5 +1,11 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Source work and redundant requests — offline verification
+
+Starting from `f7451d0`, four failing measurement tests passed after adding source counters and delivery timings. Four further regressions reproduced repeated searches and premature detail reads. With a cap of three, the ITjobs and Manpower IT fixtures each made seven detail requests before the change and four afterwards. The final selection contained all three new matching offers. The Cooljobs fixture used its single detail slot for the matching title.
+
+TypeScript built successfully and 131 scoped tests passed. A separate offline replay covered 26 configured IDs, including both Titans aliases. The compiled Actor also ran with local SDK storage, simulated listings and a simulated Notion endpoint. These checks do not measure live speed, charges or coverage. No new spending limits were set.
+
 ## `refactor-reset` branch — offline verification and docs sync
 
 Compared with `main` at `9e9f29e`, `refactor-reset` at `ee405c9` aligns runtime defaults with the Console (Praha, five offers, role defaults), filters and deduplicates before applying its retained-offer cap, applies the same hybrid city rule across locations, and writes the Notion Source property as a Select. Source selection is unchanged. The cap limits retained offers, not source requests or sequential child-Actor/query/detail work, so it does not guarantee a faster run.

@@ -68,7 +68,10 @@ export function parseManpowerDetail(html: string, candidate: Candidate, finalUrl
 }
 
 export const readManpower: PublicReader = url => readPublicPage(url, u => !!detailUrl(u.href) || !!listUrl(u.href), /text\/html/i, detailUrl(url) ? 'detail' : 'listing');
-export async function runManpower(maxItems: number, accepts: (offer: JobOffer)=>boolean, read: PublicReader = readManpower): Promise<JobOffer[]> {
+export async function runManpower(
+    maxItems: number, accepts: (offer: JobOffer) => boolean, read: PublicReader = readManpower,
+    acceptsCandidate?: (candidate: Candidate) => boolean,
+): Promise<JobOffer[]> {
     const cap = Math.max(0, Math.min(500,maxItems)), offers: JobOffer[] = [], seen = new Set<string>(), pages = new Set<string>();
     const pending = [LIST];
     let checked = 0;
@@ -84,6 +87,7 @@ export async function runManpower(maxItems: number, accepts: (offer: JobOffer)=>
             if (seen.has(candidate.id)) continue;
             seen.add(candidate.id);
             if (++checked > 60) return offers;
+            if (acceptsCandidate && !acceptsCandidate({ ...candidate, id: 'manpowerit.cz:' + candidate.id })) continue;
             const detail = await read(candidate.url);
             const offer = parseManpowerDetail(detail.body, candidate, detail.url);
             if (offer && accepts(offer)) offers.push(offer);

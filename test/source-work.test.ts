@@ -248,3 +248,200 @@ test("shared detail attempts are attributed to the originating source, including
   expect(quality("startupjobs.cz").detailRequests).toBe(1);
   expect(record("RUN_TIMING ").enrichmentMs).toBe(18);
 });
+
+test.each(["itjobs.cz", "manpowerit.cz"])(
+  "%s reads only viable details and preserves opt-in backfill",
+  async (source) => {
+    const it = source === "itjobs.cz";
+    const base = it
+      ? "https://www.itjobs.cz/cz/volna-mista-v-it/"
+      : "https://www.manpowerit.cz/hledam-praci/";
+    const listing = it ? "https://www.itjobs.cz/cz/rss/" : base;
+    const url = (id: number) =>
+      base + (it ? id + "/" : "detail-pozice/?id_position=" + id);
+    const title = (id: number) =>
+      id === 1
+        ? "Sales Assistant"
+        : id === 2
+          ? "Senior Data Engineer"
+          : "Data Engineer";
+    const ids = [1, 2, 3, 4, 5, 6, 7, 8];
+    const feed = it
+      ? "<rss><channel><title>ITjobs.cz</title>" +
+        ids
+          .map(
+            (n) =>
+              "<item><title>" +
+              title(n) +
+              "</title><link>" +
+              url(n) +
+              "</link><guid>" +
+              n +
+              "</guid></item>",
+          )
+          .join("") +
+        "</channel></rss>"
+      : "<main><article><p>Nalezeno 8 pracovních nabídek</p>" +
+        ids
+          .map(
+            (n) =>
+              '<div class="vacancies-list-item"><h2><a href="' +
+              url(n) +
+              '">' +
+              title(n) +
+              "</a></h2></div>",
+          )
+          .join("") +
+        "</article></main>";
+    const page = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    vi.stubEnv("NOTION_TOKEN", "synthetic");
+    vi.stubEnv("notion_database_id", "fixture");
+    const details: number[] = [];
+    const cards: string[] = [];
+    const checks: string[] = [];
+    const { Actor } = await import("apify");
+    vi.mocked(Actor.getValue).mockResolvedValue([source + ":4"]);
+    io.request.mockImplementation(async (arg, init) => {
+      const address = String(arg);
+      if (address.endsWith("/query"))
+        return Response.json({
+          results: [{ id: page, properties: { URL: { url: url(3) } } }],
+          has_more: false,
+        });
+      if (address.endsWith("/pages")) {
+        cards.push(JSON.parse(init.body).properties.URL.url);
+        return Response.json({});
+      }
+      if (address.includes("/blocks/")) {
+        checks.push(init.method);
+        return Response.json({
+          results: [{ type: "paragraph" }],
+          has_more: false,
+        });
+      }
+      if (address === listing)
+        return new Response(feed, {
+          headers: { "content-type": it ? "application/rss+xml" : "text/html" },
+        });
+      const n = ids.find((i) => address === url(i))!;
+      details.push(n);
+      const city = n === 5 ? "Praha" : "Brno";
+      const body = it
+        ? '<div id="job-refnum"><strong>' +
+          n +
+          "</strong></div><h1><span>" +
+          title(n) +
+          "</span></h1>" +
+          ["Popis", "Požadavky", "Nabídka"]
+            .map(
+              (h) =>
+                '<div class="job-texts"><h2>' + h + "</h2><p>SQL</p></div>",
+            )
+            .join("") +
+          '<table class="nostyle"><tr><td>Lokalita</td><td>' +
+          city +
+          "</td></tr></table>"
+        : '<main><article><h2 class="profile-title">' +
+          title(n) +
+          '</h2><p class="profile-reference"><a href="/hledam-praci/reakce/?id_position=' +
+          n +
+          '">Apply</a></p>' +
+          '<div class="profile-responsibilities"><p>SQL</p></div><div class="profile-location-wrapper"><li>' +
+          city +
+          "</li></div></article></main>";
+      return new Response(body, { headers: { "content-type": "text/html" } });
+    });
+    const selection = {
+      sources: [source],
+      cities: ["Brno"],
+      groupDataBi: true,
+      excludeKeywords: ["senior"],
+      maxItemsPerSource: 3,
+    };
+    io.input.mockReturnValue(selection);
+    await import("../src/main.js");
+    expect(details).toEqual([5, 6, 7, 8]);
+    expect(quality(source).detailRequests).toBe(4);
+    expect(cards).toEqual([6, 7, 8].map(url));
+    expect(checks).toEqual([]);
+
+    vi.resetModules();
+    details.length = 0;
+    io.input.mockReturnValue({ ...selection, descriptionBackfill: true });
+    await import("../src/main.js");
+    expect(details).toContain(3);
+    expect(checks).toEqual(["GET"]);
+    expect(cards).not.toContain(url(3));
+  },
+);
+
+test("duplicate query and city entries do not repeat child searches or listing reads", async () => {
+  io.input.mockReturnValue({
+    sources: [
+      "jobs.cz",
+      "profesia.cz",
+      "startupjobs.cz",
+      "glassdoor.com",
+      "cocuma.cz",
+    ],
+    searchQueries: ["data", "sql", "data"],
+    cities: ["Brno", "Praha", "Brno"],
+    groupDataBi: true,
+  });
+  io.items.mockResolvedValue({ items: [] });
+  io.call.mockResolvedValue({ defaultDatasetId: "fixture" });
+  io.request.mockImplementation(async () => new Response(""));
+  await import("../src/main.js");
+  const inputs = io.call.mock.calls.map(([, params]) => params);
+  expect
+    .soft(inputs.filter((p) => p.results_wanted).map((p) => p.keyword))
+    .toEqual(["data", "sql"]);
+  expect
+    .soft(inputs.filter((p) => p.searchQuery).map((p) => p.searchQuery))
+    .toEqual(["data", "sql"]);
+  expect
+    .soft(inputs.find((p) => p.searchQueries).searchQueries)
+    .toEqual(["data", "sql"]);
+  expect
+    .soft(inputs.filter((p) => p.location).map((p) => [p.keyword, p.location]))
+    .toEqual([
+      ["data", "Brno"],
+      ["data", "Praha"],
+      ["sql", "Brno"],
+      ["sql", "Praha"],
+    ]);
+  expect.soft(quality("cocuma.cz").listingRequests).toBe(2);
+  expect(io.data).not.toHaveBeenCalled();
+});
+
+test("Cooljobs applies the title filter before allocating a single detail slot", async () => {
+  io.input.mockReturnValue({
+    sources: ["cooljobs.eu"],
+    cities: ["Brno"],
+    groupDataBi: true,
+    maxItemsPerSource: 1,
+  });
+  const card = (n: number, title: string) =>
+    '<content class="feed_item" data-code="p' +
+    n +
+    '"><h1>' +
+    title +
+    '</h1><a href="/cz/job/' +
+    n +
+    '">Detail</a></content>';
+  io.request.mockImplementation(async (arg) => {
+    const url = String(arg);
+    const html = url.endsWith("/cz")
+      ? card(1, "Sales assistant") + card(2, "Data Engineer")
+      : '<h1>Data Engineer (2)</h1><div class="field"><label>Místo</label><div>Brno</div></div>';
+    return new Response(html, { headers: { "content-type": "text/html" } });
+  });
+  await import("../src/main.js");
+  expect(io.request.mock.calls.map(([url]) => url)).toEqual([
+    "https://www.cooljobs.eu/cz",
+    "https://www.cooljobs.eu/cz/job/2",
+  ]);
+  expect(io.data.mock.calls[0][0].map((row) => row.url)).toEqual([
+    "https://www.cooljobs.eu/2",
+  ]);
+});

@@ -91,7 +91,7 @@ export function matchesCity(job: JobOffer, cities: string[]): boolean {
  * and no exclude word appears in the title. Keywords are always required for every source,
  * so an empty keyword list drops every offer instead of letting all of them through.
  */
-export function matchesFilters(job: JobOffer, keywords: string[], excludeKeywords: string[]): boolean {
+export function matchesFilters(job: Pick<JobOffer, 'title'>, keywords: string[], excludeKeywords: string[]): boolean {
     const title = job.title;
     if (excludeKeywords.some((k) => k.trim() && hasWord(title, k.trim()))) return false;
     if (keywords.length === 0) return false;

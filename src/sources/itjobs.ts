@@ -64,12 +64,16 @@ export const readItjobs: PublicReader = url => readPublicPage(url, u => u.href =
     url === FEED ? 'listing' : 'detail',
     (from, to) => !!nativeUrl(from.href) && !!nativeUrl(to.href) && idOf(from) === idOf(to));
 
-export async function runItjobs(maxItems: number, accepts: (offer: JobOffer)=>boolean, read: PublicReader = readItjobs): Promise<JobOffer[]> {
+export async function runItjobs(
+    maxItems: number, accepts: (offer: JobOffer) => boolean, read: PublicReader = readItjobs,
+    acceptsCandidate?: (candidate: Candidate) => boolean,
+): Promise<JobOffer[]> {
     const cap = Math.max(0, Math.min(500, maxItems)), offers: JobOffer[] = [];
     if (!cap) return offers;
     const feed = await read(FEED);
     if (feed.url !== FEED) throw new Error('Unexpected ITjobs RSS URL');
     for (const candidate of parseItjobsRss(feed.body).slice(0, 60)) {
+        if (acceptsCandidate && !acceptsCandidate({ ...candidate, id: 'itjobs.cz:' + candidate.id })) continue;
         const page = await read(candidate.url);
         const offer = parseItjobsDetail(page.body, candidate, page.url);
         if (offer && accepts(offer)) offers.push(offer);

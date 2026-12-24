@@ -62,11 +62,15 @@ Contractors publishes a six-card page with explicit next-page links. The candida
 ### Shared pipeline
 
 1. If Notion credentials and a database ID are configured, read existing URL properties with pagination. A failed read stops the run instead of proceeding without this duplicate check.
-2. Run selected source runners sequentially. Each runner can apply its own query, pagination, request or candidate limits; some child-Actor runners spend their budget on raw results before the shared filters. Unknown source selections cause an error.
+2. Load seen IDs before running the selected sources sequentially. Each runner can apply its own query, pagination, request or candidate limits; some child-Actor runners spend their budget on raw results before the shared filters. Unknown source selections cause an error.
 3. Validate returned offer IDs, titles and HTTP(S) URLs, then apply shared city and title inclusion/exclusion filters. City matching supports Prague aliases/districts; unknown and remote-only locations pass, while hybrid or mixed locations must include a selected city.
 4. Deduplicate across returned sources and queries, remove offers already seen in the key-value store or matched to an existing Notion URL (except unique existing pages explicitly selected for backfill), then apply the per-source retained-offer cap. This cap does not bound HTTP requests, child-Actor calls, pagination, or detail requests, so a low cap does not necessarily make a run fast.
 5. Push matching metadata (never `descriptionText`) to the parent dataset. When Notion writing is configured and not in Indeed preview mode, enrich descriptions and create pages. Small descriptions are included in the page-create request; larger descriptions are appended to a new toggle in bounded batches and read back for verification.
 6. Offers with a verified description are marked seen. A metadata-only Notion page can still be created when its description is missing; that offer is not added to the seen-ID store, but the existing page URL suppresses it from normal runs. The opt-in `descriptionBackfill` path can fill a uniquely matched empty page. The seen-ID store remains bounded to 20,000 IDs.
+
+ITjobs, Manpower IT and Cooljobs check the listing title and known identities before requesting a detail. Location is still checked after the detail. Opt-in backfill keeps known candidates eligible for inspection. ITjobs and Manpower IT still inspect at most 60 candidate positions each, including skipped entries.
+
+Jobs.cz, Profesia, Glassdoor, StartupJobs and Cocuma use each exact search string once, keeping the first occurrence. Glassdoor also skips exact duplicate cities. Different spellings remain distinct.
 
 Canonical identities recognize Jobs.cz posting IDs across Jobs.cz subdomains, and Titans uses a reference code where available. Other adapters use canonical URLs or source-specific IDs. Alternate URLs and source-specific IDs can identify the same vacancy differently; query-string stripping can also collapse different deep links. There is no semantic employer/title matching and no atomic cross-run reservation of an ID. Avoid overlapping runs if duplicate protection matters.
 

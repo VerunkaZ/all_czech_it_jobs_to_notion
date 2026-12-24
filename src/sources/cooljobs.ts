@@ -96,8 +96,11 @@ async function getDetail(url: string): Promise<string> {
   } finally { await reader.cancel().catch(() => undefined); }
 }
 
-export async function runCooljobs(maxItems: number): Promise<JobOffer[]> {
-  const candidates = readCooljobsFeed(await fetchText(COOLJOBS_URL), 'cooljobs.eu/cz').slice(0, maxItems);
+export async function runCooljobs(
+  maxItems: number, acceptsCandidate: (offer: JobOffer) => boolean = () => true,
+): Promise<JobOffer[]> {
+  const candidates = readCooljobsFeed(await fetchText(COOLJOBS_URL), 'cooljobs.eu/cz')
+    .filter(({ offer }) => acceptsCandidate(offer)).slice(0, maxItems);
   const results: JobOffer[] = [];
   for (let i = 0; i < candidates.length; i += 3) {
     const offers = await Promise.all(candidates.slice(i, i + 3).map(async ({ offer, detail, number }, index) => {

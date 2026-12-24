@@ -118,22 +118,31 @@ const effectiveSources: JobOffer['source'][] = manualIndeed ? ['indeed.com'] : [
 const indeedPreview = manualIndeed && input.indeedExportWriteToNotion !== true;
 const acceptsLegacyOffer = (offer: JobOffer) =>
     matchesCity(offer, cities) && matchesFilters(offer, keywords, excludeKeywords) && (shouldBackfill || !existingIds(offer).length);
+// The native listings already supply an exact title and posting identity. Location still needs the detail.
+const seen = await loadSeenIds();
+const acceptsCandidate = (candidate: Pick<JobOffer, 'id' | 'url' | 'title'>) => {
+    if (!matchesFilters(candidate, keywords, excludeKeywords)) return false;
+    if (shouldBackfill) return true;
+    const url = canonicalId(candidate.url);
+    return !seen.has(candidate.id) && !seen.has(url) && !existingNotionUrls.has(url);
+};
+const uniqueQueries = [...new Set(searchQueries)];
 const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () => Promise<JobOffer[]> }> = [
     { sources: ['indeed.com'], run: async () => parseIndeedExport(input.indeedExport ?? [], sourceLimit, acceptsLegacyOffer) },
-    { sources: ['jobs.cz'], run: () => runJobsCz(searchQueries, sourceLimit) },
-    { sources: ['profesia.cz'], run: () => runProfesiaCz(searchQueries, sourceLimit) },
+    { sources: ['jobs.cz'], run: () => runJobsCz(uniqueQueries, sourceLimit) },
+    { sources: ['profesia.cz'], run: () => runProfesiaCz(uniqueQueries, sourceLimit) },
     { sources: ['getjob.cz'], run: () => runGetJob(searchQueries, sourceLimit, acceptsLegacyOffer) },
     { sources: ['junior.guru'], run: () => runJuniorGuru(searchQueries, fetchText) },
     { sources: ['datatalk.cz'], run: () => runDatatalk(fetchText, searchQueries) },
     { sources: ['titans.cz', 'join.titans.eu'], run: () => runTitans(sourceLimit, shouldBackfill ? new Set() : existingNotionUrls) },
     { sources: ['startupjobs.cz'], run: () => runStartupJobs(searchQueries, sourceLimit) },
     { sources: ['linkedin.com'], run: () => runLinkedInJobs(searchQueries, sourceLimit, cities) },
-    { sources: ['glassdoor.com'], run: () => runGlassdoorJobs(searchQueries, sourceLimit, cities) },
-    { sources: ['cooljobs.eu'], run: () => runCooljobs(sourceLimit) },
+    { sources: ['glassdoor.com'], run: () => runGlassdoorJobs(uniqueQueries, sourceLimit, [...new Set(cities)]) },
+    { sources: ['cooljobs.eu'], run: () => runCooljobs(sourceLimit, acceptsCandidate) },
     { sources: ['jobsik.cz'], run: () => runJobsik(sourceLimit) },
     { sources: ['jobstack.it'], run: () => runJobstack(searchQueries) },
     { sources: ['inwork.cz'], run: () => runInwork() },
-    { sources: ['cocuma.cz'], run: () => runCocuma(searchQueries, 1, sourceLimit, cities) },
+    { sources: ['cocuma.cz'], run: () => runCocuma(uniqueQueries, 1, sourceLimit, cities) },
     { sources: ['prace-brigady.cz'], run: () => runPraceBrigady() },
     { sources: ['jenfirmy.cz'], run: () => runJenFirmy() },
     { sources: ['prace.katalog.cz'], run: () => runPraceKatalog() },
@@ -147,8 +156,8 @@ const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () 
     { sources: ['contractors.cz'], run: () => runContractors(sourceLimit, acceptsLegacyOffer) },
     { sources: ['lever.co'], run: () => runLever(sourceLimit, acceptsLegacyOffer, input.leverBoards ?? DEFAULT_LEVER_BOARDS) },
     { sources: ['greenhouse.io'], run: () => runGreenhouse(sourceLimit, acceptsLegacyOffer, input.greenhouseBoards ?? DEFAULT_GREENHOUSE_BOARDS) },
-    { sources: ['itjobs.cz'], run: () => runItjobs(sourceLimit, acceptsLegacyOffer) },
-    { sources: ['manpowerit.cz'], run: () => runManpower(sourceLimit, acceptsLegacyOffer) },
+    { sources: ['itjobs.cz'], run: () => runItjobs(sourceLimit, acceptsLegacyOffer, undefined, acceptsCandidate) },
+    { sources: ['manpowerit.cz'], run: () => runManpower(sourceLimit, acceptsLegacyOffer, undefined, acceptsCandidate) },
     { sources: ['hitprace.cz'], run: () => runHitPrace(fetchText, cities, sourceLimit, acceptsLegacyOffer) },
 ];
 const unknownSources = effectiveSources.filter((source) => !jobs.some((job) => job.sources.includes(source)));
@@ -210,7 +219,6 @@ for (const job of jobs) {
 }
 
 // A vacancy may appear under several queries or sources. Spend one slot per eligible identity.
-const seen = await loadSeenIds();
 const fresh = new Set(filterNew(collected, seen));
 const matching: JobOffer[] = [];
 const candidates: JobOffer[] = [];
