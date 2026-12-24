@@ -2,6 +2,7 @@ import * as cheerio from 'cheerio';
 import { log } from 'apify';
 import type { JobOffer } from '../types.js';
 import { canonicalId } from '../canonical.js';
+import { recordSourceError } from '../source-work.js';
 import { fetchText } from './fetch.js';
 
 /**
@@ -76,6 +77,8 @@ export function parseJobstackListing(html: string, query: string): JobOffer[] {
 export async function runJobstack(queries: string[]): Promise<JobOffer[]> {
   const all: JobOffer[] = [];
   const seen = new Set<string>();
+  let successfulPages = 0;
+  let firstError: unknown;
   const labelByCategory = new Map<string, string>();
 
   for (const query of queries) {
@@ -97,7 +100,10 @@ export async function runJobstack(queries: string[]): Promise<JobOffer[]> {
       let html: string;
       try {
         html = await fetchText(url);
-      } catch {
+        successfulPages++;
+      } catch (error) {
+        firstError ??= error;
+        recordSourceError(error);
         break;
       }
       const pageOffers = parseJobstackListing(html, query);
@@ -112,5 +118,6 @@ export async function runJobstack(queries: string[]): Promise<JobOffer[]> {
     }
   }
 
+  if (!successfulPages && firstError) throw firstError;
   return all;
 }

@@ -1,4 +1,4 @@
-import { sourceWork } from './source-work.js';
+import { sourceWork, failureReason } from './source-work.js';
 import { Actor, log } from 'apify';
 import type { JobOffer } from './types.js';
 import { canonicalId } from './canonical.js';
@@ -334,8 +334,7 @@ export async function enrichOffersForNotion(
                     }
                 }
             } catch (error) {
-                const message = error instanceof Error ? error.message : String(error);
-                log.warning(`NOTION_DESCRIPTION ${offer.source} "${offer.title}": ${message}`);
+                log.warning(`NOTION_DESCRIPTION ${offer.source}: ${failureReason(error)}`);
             }
             if (copy.descriptionText) counts.complete++; else counts.missing++;
         }

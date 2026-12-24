@@ -1,4 +1,4 @@
-import { sourceWork, countRequest, type SourceWork } from './source-work.js';
+import { sourceWork, countRequest, failureReason, type SourceWork } from './source-work.js';
 import process from 'node:process';
 import { Actor, log } from 'apify';
 
@@ -166,7 +166,7 @@ type SourceQuality = SourceWork & {
     collectionMs: number; notionMs: number; writtenWithText: number; writtenWithoutText: number;
     returned: number; valid: number; duplicates: number; kept: number;
     outsideCity: number; filteredOut: number; matched: number; written: number;
-    status: 'ok' | 'failed';
+    status: 'ok' | 'partial' | 'failed';
 };
 const quality = new Map<JobOffer['source'], SourceQuality>();
 const reportFor = (source: JobOffer['source']): SourceQuality => {
@@ -204,15 +204,15 @@ for (const job of jobs) {
             if (!matchesFilters(offer, keywords, excludeKeywords)) { report.filteredOut++; return false; }
             return true;
         });
+        if (report.reason) report.status = 'partial';
         report.returned += offers.length;
         report.valid += valid.length;
         collected.push(...relevant);
         log.info('SOURCE_RESULT ' + source + ': returned=' + offers.length + ', relevant=' + relevant.length + ', limit=' + sourceLimit);
     } catch (error) {
         report.status = 'failed';
-        const message = error instanceof Error ? error.message : String(error);
-        const status = message.match(/HTTP (\d{3})/)?.[1];
-        log.warning('SOURCE_RESULT ' + source + ': failed' + (status ? ' HTTP ' + status : ''));
+        report.reason ??= failureReason(error);
+        log.warning('SOURCE_RESULT ' + source + ': failed ' + report.reason);
     } finally {
         report.collectionMs = Math.round(performance.now() - started);
     }

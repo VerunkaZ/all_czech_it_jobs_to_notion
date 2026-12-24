@@ -1,4 +1,4 @@
-import { countRequest } from '../source-work.js';
+import { countRequest, recordSourceError } from '../source-work.js';
 import { load } from 'cheerio';
 import { log } from 'apify';
 import { canonicalId } from '../canonical.js';
@@ -153,7 +153,7 @@ export async function runLever(maxItems:number,accepts:(offer:JobOffer)=>boolean
                 }
             } catch(error) {
                 state.more=false;state.failed=true;
-                log.warning('Lever board '+state.board.site+' failed: '+(error instanceof Error?error.message:'unknown error'));
+                log.warning('Lever board '+state.board.site+' failed: '+recordSourceError(error));
             }
         }
         if(states.reduce((n,x)=>n+x.offers.length,0)>=cap||!states.some(x=>x.more))break;

@@ -1,3 +1,4 @@
+import { failureReason } from './source-work.js';
 import { log } from 'apify';
 import type { JobOffer } from './types.js';
 import { canonicalId } from './canonical.js';
@@ -150,7 +151,7 @@ export async function pushToNotion(
             const res = await notionRequest(`${NOTION_API}/pages`, 'POST', token, request);
             if (!res.ok) {
                 failed++;
-                log.warning(`Notion rejected "${offer.title}": ${res.status} ${await res.text()}`);
+                log.warning(`Notion rejected a page from ${offer.source}: HTTP ${res.status}`);
                 continue;
             }
             if (description && request === body) {
@@ -166,8 +167,7 @@ export async function pushToNotion(
             if (description && request === body) {
                 log.warning(`Notion description needs review for ${offer.source}, page ${createdId ?? 'unknown'}.`);
             } else {
-                const message = error instanceof Error ? error.message : String(error);
-                log.warning(`Notion could not write "${offer.title}" from ${offer.source}: ${message}`);
+                log.warning(`Notion could not confirm a page from ${offer.source}: ${failureReason(error)}. Check before retrying.`);
             }
         } finally {
             recordWrite?.(offer.source, Math.round(performance.now() - started));
@@ -220,10 +220,10 @@ export async function loadExistingPages(token: string, databaseId: string): Prom
             'POST',
             token,
             { page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) },
-        );
-        if (!res.ok) {
-            throw new Error(`Notion database query failed: ${res.status} ${await res.text()}`);
-        }
+        ).catch((error: unknown) => {
+            throw new Error(`Notion database query failed: ${failureReason(error)}`);
+        });
+        if (!res.ok) throw new Error(`Notion database query failed: ${res.status}`);
         const data = (await res.json()) as {
             results: Array<{ id?: string; properties?: { URL?: { url?: string | null } } }>;
             has_more: boolean;

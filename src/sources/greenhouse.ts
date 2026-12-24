@@ -1,4 +1,4 @@
-import { countRequest } from '../source-work.js';
+import { countRequest, recordSourceError } from '../source-work.js';
 import { load } from 'cheerio';
 import { log } from 'apify';
 import { canonicalId } from '../canonical.js';
@@ -115,7 +115,7 @@ export async function runGreenhouse(maxItems:number,accepts:(offer:JobOffer)=>bo
                 if(offers.length>=cap)break;
             }
         }catch(error){
-            log.warning('Greenhouse board '+board.token+' failed: '+(error instanceof Error?error.message:'unknown error'));
+            log.warning('Greenhouse board '+board.token+' failed: '+recordSourceError(error));
         }
         groups.push(offers);
     }

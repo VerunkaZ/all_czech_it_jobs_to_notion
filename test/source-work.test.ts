@@ -445,3 +445,173 @@ test("Cooljobs applies the title filter before allocating a single detail slot",
     "https://www.cooljobs.eu/2",
   ]);
 });
+
+test("Jobstack reports an unavailable listing instead of a successful empty search", async () => {
+  input(["jobstack.it"], ["python"]);
+  io.request.mockResolvedValue(new Response("", { status: 503 }));
+  await import("../src/main.js");
+  expect(quality("jobstack.it")).toMatchObject({
+    status: "failed",
+    returned: 0,
+    reason: "http_503",
+  });
+  expect(io.data).not.toHaveBeenCalled();
+});
+
+test("Jobstack retains page one and reports incomplete coverage when page two fails", async () => {
+  input(["jobstack.it"], ["data engineer"]);
+  io.request
+    .mockResolvedValueOnce(
+      new Response('<a href="/it-job/data-engineer/123">Data Engineer</a>'),
+    )
+    .mockRejectedValueOnce(
+      new DOMException("private-request-marker", "TimeoutError"),
+    );
+  await import("../src/main.js");
+  expect(io.data.mock.calls[0][0][0].url).toBe(
+    "https://www.jobstack.it/it-job/data-engineer/123",
+  );
+  expect(quality("jobstack.it")).toMatchObject({
+    status: "partial",
+    reason: "timeout",
+    matched: 1,
+  });
+  expect(JSON.stringify(io.warning.mock.calls)).not.toContain(
+    "private-request-marker",
+  );
+});
+
+test("distinguishes a valid empty response, missing configuration and a changed response shape", async () => {
+  input(["getjob.cz", "itjobs.cz", "cz.jooble.org"]);
+  vi.stubEnv("JOOBLE_API_KEY", undefined);
+  io.request.mockImplementation(async (url) =>
+    String(url).endsWith("/rss/")
+      ? new Response("<rss><changed/></rss>", {
+          headers: { "content-type": "application/rss+xml" },
+        })
+      : Response.json({ nabidky: [], ma_dalsi: false }),
+  );
+  await import("../src/main.js");
+  expect(quality("getjob.cz")).toMatchObject({ status: "ok", returned: 0 });
+  expect(quality("getjob.cz")).not.toHaveProperty("reason");
+  expect(quality("itjobs.cz")).toMatchObject({
+    status: "failed",
+    reason: "unexpected_format",
+  });
+  expect(quality("cz.jooble.org")).toMatchObject({
+    status: "failed",
+    reason: "missing_configuration",
+    listingRequests: 0,
+  });
+});
+
+test.each(["lever.co", "greenhouse.io"])(
+  "%s keeps healthy boards and never logs an exception body",
+  async (source) => {
+    const boards = ["broken", "healthy"].map((id) => ({
+      site: id,
+      token: id,
+      region: "global",
+      company: "Fixture",
+    }));
+    io.input.mockReturnValue({
+      sources: [source],
+      groupDataBi: true,
+      leverBoards: boards,
+      greenhouseBoards: boards,
+    });
+    io.request.mockImplementation(async (url) => {
+      if (String(url).includes("broken"))
+        throw TypeError("fetch failed private-request-marker");
+      return Response.json(
+        source === "lever.co" ? [] : { jobs: [], meta: { total: 0 } },
+      );
+    });
+    await import("../src/main.js");
+    expect(io.request).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(io.warning.mock.calls)).not.toContain(
+      "private-request-marker",
+    );
+    expect(quality(source)).toMatchObject({
+      status: "partial",
+      reason: "request_failed",
+      returned: 0,
+    });
+  },
+);
+
+test("Notion rejects and interrupted requests log no payload, job title or raw exception", async () => {
+  input(["startupjobs.cz"]);
+  vi.stubEnv("NOTION_TOKEN", "synthetic");
+  vi.stubEnv("notion_database_id", "fixture");
+  io.call.mockResolvedValue({ defaultDatasetId: "fixture" });
+  io.items.mockResolvedValue({
+    items: [1, 2].map((n) => ({
+      title: "Data Engineer private-title-marker",
+      url: "https://example.invalid/job/" + n,
+      description_text: "Body",
+    })),
+  });
+  io.request
+    .mockResolvedValueOnce(Response.json({ results: [], has_more: false }))
+    .mockResolvedValueOnce(
+      new Response("private-response-marker", { status: 400 }),
+    )
+    .mockRejectedValueOnce(new Error("private-request-marker"));
+  await import("../src/main.js");
+  expect(quality("startupjobs.cz").written).toBe(0);
+  const warnings = JSON.stringify(io.warning.mock.calls);
+  expect(warnings).toContain("400");
+  expect(warnings).not.toContain("private-");
+});
+
+test("a failed URL lookup stops collection without exposing the response body", async () => {
+  input(["startupjobs.cz"]);
+  vi.stubEnv("NOTION_TOKEN", "synthetic");
+  vi.stubEnv("notion_database_id", "fixture");
+  io.request.mockResolvedValue(
+    new Response("private-response-marker", { status: 403 }),
+  );
+  await expect(import("../src/main.js")).rejects.toThrow(
+    /^Notion database query failed: 403$/,
+  );
+  expect(io.call).not.toHaveBeenCalled();
+});
+
+test("shared detail failure does not expose raw errors or listing titles", async () => {
+  input(["jobs.cz"]);
+  vi.stubEnv("NOTION_TOKEN", "synthetic");
+  vi.stubEnv("notion_database_id", "fixture");
+  io.call.mockResolvedValue({ defaultDatasetId: "fixture" });
+  io.items.mockResolvedValue({
+    items: [
+      {
+        title: "Data Engineer private-title-marker",
+        url: "https://www.jobs.cz/rpd/123/",
+      },
+    ],
+  });
+  io.request
+    .mockResolvedValueOnce(Response.json({ results: [], has_more: false }))
+    .mockResolvedValueOnce(Response.json({}));
+  io.detail.mockImplementation(() => {
+    throw TypeError("fetch failed private-request-marker");
+  });
+  await import("../src/main.js");
+  expect(quality("jobs.cz").writtenWithoutText).toBe(1);
+  expect(JSON.stringify(io.warning.mock.calls)).not.toContain("private-");
+  expect(JSON.stringify(io.warning.mock.calls)).toContain("request_failed");
+});
+
+test("a Notion lookup connection error stops before any source and omits the original exception", async () => {
+  input(["jobs.cz"]);
+  vi.stubEnv("NOTION_TOKEN", "synthetic");
+  vi.stubEnv("notion_database_id", "fixture");
+  io.request.mockRejectedValue(
+    new DOMException("private-request-marker", "TimeoutError"),
+  );
+  await expect(import("../src/main.js")).rejects.toThrow(
+    /^Notion database query failed: timeout$/,
+  );
+  expect(io.call).not.toHaveBeenCalled();
+});

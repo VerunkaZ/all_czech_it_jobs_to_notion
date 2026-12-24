@@ -92,13 +92,15 @@ See [NOTION-PAGE.md](NOTION-PAGE.md) for the property mapping. Source uses the e
 
 | Signal | Interpretation |
 |---|---|
-| `SOURCE_RESULT` | Runner returned and relevant counts, or reported failure (including available HTTP status). A runner may succeed with zero offers. |
+| `SOURCE_RESULT` | Runner returned and relevant counts, or a failure reason. A runner may succeed with zero offers. |
 | `SOURCE_QUALITY` | returned, valid, duplicates, kept, outsideCity, filteredOut, matched, written, status. Counts describe records returned by that runner, not every page or candidate internally discarded. `written` counts successfully created Notion pages, including metadata-only pages. Titans aliases are grouped. The work counters below explain how much work produced those records. |
 | `RUN_TIMING` | Milliseconds spent reading existing Notion URLs (`notionLookupMs`), enriching descriptions across sources (`enrichmentMs`) and delivering new cards or backfills (`notionWriteMs`). |
 | `NOTION_DESCRIPTION` | Aggregate complete, missing, redirects, secondRedirect and refused counts. "Complete" means accepted by the extractor; it does not prove that the entire original page was reproduced. |
 | `NOTION_SYNC` | written, partial, failed, preview_only, skipped_missing_config or skipped_no_matches. A page may succeed without a description. |
 
 Per-source fields in `SOURCE_QUALITY`
+
+- `status` distinguishes a completed adapter (`ok`), a reported partial result (`partial`) and a failed adapter (`failed`). Jobstack reports partial coverage when a page fails after another page succeeds. Lever and Greenhouse report partial coverage when individual board requests fail but some succeed. The first detected failure supplies a bounded `reason`, such as `http_503`, `timeout`, `missing_configuration` or `unexpected_format`. An empty result alone does not establish that the source had no vacancies.
 
 - `collectionMs` measures the adapter and shared relevance checks, including failed attempts. Shared enrichment is timed once because its requests can overlap.
 - `listingRequests` and `detailRequests` count explicit source transport attempts, including failed requests and explicit redirect hops. Listing counts include feeds and dictionaries. A request blocked before transport does not count. SDK calls, automatic transport redirects and work inside child Actors are outside these counters.
