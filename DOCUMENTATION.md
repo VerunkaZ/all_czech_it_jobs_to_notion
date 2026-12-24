@@ -139,9 +139,23 @@ If there are no matches, inspect source return counts, city rules, enabled keywo
 - `src/description.ts`, `src/page-description.ts`, `src/page-redirect.ts`: description eligibility, HTML recognition and redirect handling.
 - `src/notion.ts`: existing URLs, creation and description delivery.
 - `.actor/actor.json`, `.actor/input_schema.json`, `Dockerfile`, `package.json`, `tsconfig.json`: project configuration.
-- `test/`: 27 files and 126 Vitest cases on `refactor-reset`; two LinkedIn assertions still expect the earlier bundled call. No separate `test/main.test.ts` or dataset/output schema files are present.
+- `test/`: Vitest fixtures and simulated service checks. See [PROGRESS.md](PROGRESS.md) for scoped results and limitations.
 
-`npm install`, `npm run build` and `npm test` prepare, compile and execute the test suite without running a live Actor collection. On `ee405c9`, `npm run build` passed and `npm test` passed 124 of 126 tests; the two failures are stale LinkedIn expectations. `npm run lint` fails because no ESLint flat config exists, and `npm run format:check` reports 73 files needing formatting. No GitHub Actions workflow, lockfile, standalone LICENSE file or lint configuration is present; the package metadata declares ISC and lint scripts but that is not, on its own, evidence of tested lint or reproducible installation. These checks do not establish live behavior. See [PROGRESS.md](PROGRESS.md).
+Use `npm ci`, `npm run build` and `npm test` for local verification. Both [Docker stages](https://docs.apify.com/actors/development/actor-definition/dockerfile) use the same lockfile. The runtime install omits development and optional dependencies. The Node 24 image tag is mutable, so the complete image is not pinned.
+
+### Dependency audit
+
+Run `npm audit --omit=dev` and `npm audit` separately. The initial locked tree produced the same 21 affected package names in both reports (19 high, 2 moderate). They include parents of vulnerable dependencies. The 15 distinct advisories below concern five transitive packages. A package path alone does not establish exploitability.
+
+| Dependency | Use and affected range in this tree | Advisories |
+|---|---|---|
+| `parse5` | 7.3.0 via Cheerio, used for parsing external HTML. Cheerio requires 7.x and the fix starts at 8.1.1. | [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84) |
+| `domutils` | 3.2.2 via Cheerio and htmlparser2, used for tree operations. Parents require 3.x and the reports cover versions through 4.0.2. | [GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf), [GHSA-qx47-vpjg-465w](https://github.com/advisories/GHSA-qx47-vpjg-465w), [GHSA-f3vc-4w2g-4762](https://github.com/advisories/GHSA-f3vc-4w2g-4762), [GHSA-5pwf-qwq7-cwxj](https://github.com/advisories/GHSA-5pwf-qwq7-cwxj), [GHSA-pvqx-4ghw-x6gp](https://github.com/advisories/GHSA-pvqx-4ghw-x6gp), [GHSA-67qx-9g9r-35qr](https://github.com/advisories/GHSA-67qx-9g9r-35qr) |
+| `css-what` | 6.2.2 via cheerio-select and css-select. The Actor uses fixed selectors. Parents require 6.x and the fixes start at 8.1.0. | [GHSA-4x64-245j-54h4](https://github.com/advisories/GHSA-4x64-245j-54h4), [GHSA-2xp8-p559-r942](https://github.com/advisories/GHSA-2xp8-p559-r942), [GHSA-9j36-46c5-8qff](https://github.com/advisories/GHSA-9j36-46c5-8qff) |
+| `minimatch` | 9.0.9 via Crawlee core, which requires 9.x. The Actor does not supply user glob patterns. Both reported ranges extend into 11.x. | [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249), [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) |
+| `basic-ftp` | 5.3.1 via apify-client, proxy-agent, pac-proxy-agent and get-uri. No direct FTP use in the Actor. The parent requires 5.x and the reports extend into 6.x. | [GHSA-c475-qrg2-pj4r](https://github.com/advisories/GHSA-c475-qrg2-pj4r), [GHSA-5pm8-86m8-9m6r](https://github.com/advisories/GHSA-5pm8-86m8-9m6r), [GHSA-r4jh-29pc-gfqr](https://github.com/advisories/GHSA-r4jh-29pc-gfqr) |
+
+Affected direct dependencies are `cheerio`, `@crawlee/cheerio` and `apify`. The source imports Cheerio and Apify directly. Crawlee core is also present through the SDK. No additional finding appeared in the development-only portion. npm proposed an Apify major upgrade for the proxy chain and no compatible fix for the other paths. No forced fix or dependency override was applied. Audit results can change as new advisories are published.
 
 Run a bounded and authorized end-to-end smoke test before scheduling: inspect dataset metadata, source-quality logs, actual Notion pages and the original source descriptions. Scheduling is an Apify configuration step, not a feature activated by this repository.
 

@@ -1,5 +1,11 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Locked installs — offline verification
+
+On `1e24392`, `npm ci` and `npm audit` failed without a lockfile. A fresh resolution would have changed 25 entries. Resolving against the original installation time preserved every version and path across 520 locked entries, each with a registry URL and SHA-512 integrity value.
+
+Node 24.24.0 and npm 11.21.3 installed the development and production trees separately. The build, 189 scoped tests and 26 independent offline replays passed. The production-only install ran the compiled entry point with local SDK storage and simulated services, including the 129-block delivery. Docker was unavailable. The [locked dependency audit](DOCUMENTATION.md#dependency-audit) remains open.
+
 ## Notion pagination — offline verification
 
 On `f20e792`, 11 new tests failed. An incomplete URL lookup could allow collection to start, an unconfirmed empty card could receive a backfill, and a conflicting last cursor could pass readback. The Actor now rejects invalid pagination, detects repeated cursors and reports invalid lookup JSON without the response body. A valid continuation after an empty query page still finds the duplicate on the next page.

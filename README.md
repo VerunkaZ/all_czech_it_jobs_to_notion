@@ -79,10 +79,10 @@ The original URL is kept. Open the Name cell's page to view the description togg
 
 ## Run locally or on Apify
 
-Requirements: Node.js 22 or newer and npm; the repository Dockerfile uses Node.js 24. An Apify account is needed for hosted runs and Store Actors. Notion integration is optional.
+Use Node.js 24 and npm for the same major version as the Dockerfile. The package declares Node.js 22 or newer. An Apify account is needed for hosted runs and Store Actors. Notion integration is optional.
 
 ```sh
-npm install
+npm ci
 npm run build
 npm test
 ```
