@@ -87,7 +87,7 @@ When a limit blocks new work, running requests can finish. Completed offers go t
 With Notion configured and active, the same enrichment step processes matching new offers from all selected sources. It keeps eligible source-provided text, attempts supported HTML details, and can follow one HTTP redirect to the first public destination, including a company careers page.
 
 - Source-provided text is evaluated using visible content and truncation markers/ellipsis checks. Length alone is not proof of completeness.
-- HTML recognition checks title-matched JobPosting metadata, recognized templates, or unambiguous description elements whose page title/heading matches the offer.
+- HTML recognition checks title-matched JobPosting metadata, recognized templates, or unambiguous description elements whose page title/heading matches the offer. If two nested description markers produce exactly the same visible text, the shared extractor can use that text once when no existing extractor supplied a description. It does not join different bodies.
 - The detail resolver accepts HTTPS without embedded credentials or custom ports, validates public DNS answers, pins the selected IP while retaining TLS hostname verification, bounds HTML to 2 MB, and allows one HTTP redirect. No scripts, credentials, cookies or browser rendering are supported by this resolver. These protections describe the detail resolver, not every listing adapter or external child Actor.
 - JavaScript-only pages, blocked or expired listings, ambiguous metadata, inaccessible pages or second redirects may have no description. The Notion page is still created with its metadata.
 - The parent dataset omits `descriptionText`; independent Store Actor datasets may store their own output. No automatic purge of existing child or historical datasets is implied.
@@ -104,8 +104,18 @@ See [NOTION-PAGE.md](NOTION-PAGE.md) for the property mapping. Source uses the e
 | `SOURCE_QUALITY` | returned, valid, duplicates, kept, outsideCity, filteredOut, matched, written, status. Counts describe records returned by that runner, not every page or candidate internally discarded. `written` counts successfully created Notion pages, including metadata-only pages. Titans aliases are grouped. The work counters below explain how much work produced those records. |
 | `RUN_COLLECTION` | A budget interruption logs `status: incomplete`, `reason` (`request_limit` or `time_limit`) and the number of admitted `requests`. This is a collection warning independent of Notion delivery and platform run status. |
 | `RUN_TIMING` | Milliseconds spent reading existing Notion URLs (`notionLookupMs`), enriching descriptions across sources (`enrichmentMs`) and delivering new cards or backfills (`notionWriteMs`). |
-| `NOTION_DESCRIPTION` | Aggregate complete, missing, redirects, secondRedirect and refused counts. "Complete" means accepted by the extractor; it does not prove that the entire original page was reproduced. |
+| `NOTION_DESCRIPTION` | Aggregate counts per enrichment pass, including redirects and refusals. An explicit employer detail can also contribute a refusal. |
+| `DESCRIPTION_COVERAGE` | Counts by source after final deduplication for new offers. These counts precede Notion delivery. |
 | `NOTION_SYNC` | written, partial, failed, preview_only, skipped_missing_config or skipped_no_matches. A page may succeed without a description. |
+
+Both description logs retain `complete` (accepted by the extractor) and `missing` (all offers without accepted text). `missingReasons` breaks down the latter count, with one reason per affected offer.
+
+- `truncated` indicates a recognized preview flag or trailing ellipsis.
+- `too_large` indicates that the shared detail response exceeded 2,000,000 bytes. Long accepted text still uses the existing Notion batching rules.
+- `fetch_failed` indicates an unavailable, refused or unusable detail response, including a failed transport or disallowed destination.
+- `missing` means no accepted description and no more specific evidence.
+
+A successful fallback clears the earlier preview reason. If the final detail request fails, its failure takes precedence. These counters cover offers returned for processing. They cannot diagnose records discarded inside an adapter or prove that every section was present. No text or diagnostic field is added to the parent dataset.
 
 Per-source fields in `SOURCE_QUALITY`
 

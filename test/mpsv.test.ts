@@ -63,3 +63,8 @@ describe('MPSV public vacancy changes', () => {
         expect(hits).toMatchObject([{ id: 'mpsv.cz:102', salary: 'od 250 Kč/hod' }]);
     });
 });
+
+it('retains the reason for a rejected vacancy preview without retaining its text', () => {
+    const [offer] = parseMpsvVacancies([batch(row(101, { upresnujiciInformace: { cs: 'Preview…' } }))], new Map(), now);
+    expect(offer).toMatchObject({ descriptionText: null, descriptionIssue: 'truncated' });
+});

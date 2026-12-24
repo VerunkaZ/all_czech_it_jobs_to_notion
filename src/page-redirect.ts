@@ -2,6 +2,7 @@ export interface PageResponse {
     status: number;
     location?: string;
     html?: string;
+    tooLarge?: boolean;
 }
 
 export interface RedirectedPage {

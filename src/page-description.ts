@@ -1,5 +1,5 @@
 import { load } from 'cheerio';
-import { readFullDescription } from './description.js';
+import { descriptionFields } from './description.js';
 
 const titleKey = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
@@ -9,18 +9,20 @@ function sameTitle(a: string, b: string): boolean {
     return first.length > 0 && first === second;
 }
 
-function asText(body: ReturnType<ReturnType<typeof load>>) {
+function asText(body: ReturnType<ReturnType<typeof load>>, onTruncated?: () => void) {
     body.find('script, style, noscript, nav, [hidden], [aria-hidden="true"], form').remove();
     body.find('br').replaceWith('\n');
     body.find('li').prepend('• ');
     body.find('p, li, ul, ol, div, h2, h3, h4').append('\n');
-    return readFullDescription({
+    const fields = descriptionFields({
         description_text: body.text().replace(/[\t\r ]*\n[\t\r ]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim(),
     });
+    if (fields.descriptionIssue) onTruncated?.();
+    return fields.descriptionText;
 }
 
 /** Extract a complete description tied to the offer title from a public detail page. */
-export function extractPageDescription(html: string, url: URL, title: string): string | null {
+export function extractPageDescription(html: string, url: URL, title: string, onTruncated?: () => void): string | null {
     const $ = load(html);
     const structured = new Set<string>();
 
@@ -40,7 +42,7 @@ export function extractPageDescription(html: string, url: URL, title: string): s
                     typeof entry.title === 'string' && sameTitle(entry.title, title) &&
                     typeof entry.description === 'string') {
                     const fragment = load(entry.description);
-                    const text = asText(fragment('body'));
+                    const text = asText(fragment('body'), onTruncated);
                     if (text) structured.add(text);
                 }
                 for (const key of ['@graph', 'mainEntity', 'itemListElement', 'item']) {
@@ -55,6 +57,7 @@ export function extractPageDescription(html: string, url: URL, title: string): s
     if (structured.size === 1) return [...structured][0];
     if (structured.size > 1) return null;
 
+    let nestedText: string | null = null;
     const matchingHeading = $('h1, [itemprop="title"]')
         .toArray()
         .some((element) => sameTitle($(element).text(), title));
@@ -64,7 +67,15 @@ export function extractPageDescription(html: string, url: URL, title: string): s
             '#job-description, #jobDescriptionText, [id*="job-description"], [class*="job-description"], ' +
             '[data-automation-id="jobPostingDescription"], [data-testid*="description"]',
         );
-        if (marked.length === 1) return asText(marked);
+        if (marked.length === 1) return asText(marked, onTruncated);
+        // Two selectors can identify a wrapper and its single identical body.
+        // Leave distinct sections and existing source-specific extractors alone.
+        if (marked.length === 2 && $.contains(marked[0], marked[1]) &&
+            !marked.closest('[hidden], [aria-hidden="true"], form, nav, noscript').length) {
+            const outer = asText(marked.first().clone(), onTruncated);
+            const inner = asText(marked.last().clone(), onTruncated);
+            if (outer === inner) nestedText = outer;
+        }
     }
 
     if (['www.cocuma.cz', 'cocuma.cz'].includes(url.hostname) && /^\/job\/[^/]+\/\d+\/?$/.test(url.pathname)) {
@@ -78,7 +89,7 @@ export function extractPageDescription(html: string, url: URL, title: string): s
             if (lead.length <= 1 && rows.length) {
                 const content = $('<div></div>').append(lead.clone(), rows.clone());
                 content.find('button, a[href^="mailto:"], a[href^="tel:"], [role="button"], .btn').remove();
-                return asText(content);
+                return asText(content, onTruncated);
             }
         }
     }
@@ -96,7 +107,7 @@ export function extractPageDescription(html: string, url: URL, title: string): s
             if (intro.length === 1 && requirements.length <= 1 && benefits.length <= 1) {
                 const content = $('<div></div>').append(intro.clone(), requirements.clone(), benefits.clone());
                 content.find('button, a[href^="mailto:"], a[href^="tel:"], [role="button"], .btn').remove();
-                return asText(content);
+                return asText(content, onTruncated);
             }
         }
     }
@@ -105,10 +116,10 @@ export function extractPageDescription(html: string, url: URL, title: string): s
         const rich = $('.RichContent').filter((_, element) =>
             $(element).prev().find('.JobDescriptionHeading').addBack('.JobDescriptionHeading').length > 0);
         const body = rich.length === 0 && $('.JobDescriptionHeading').length > 0 ? $('.RichContent') : rich;
-        if (body.length === 1 && body.is('div')) return asText(body);
+        if (body.length === 1 && body.is('div')) return asText(body, onTruncated);
     }
 
-    return null;
+    return nestedText;
 }
 
 /** One explicit external vacancy detail link, in a heading-matched vacancy page.

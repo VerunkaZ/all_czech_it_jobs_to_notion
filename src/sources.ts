@@ -2,9 +2,9 @@ import { sourceWork, reserveRequest, failureReason } from './source-work.js';
 import { Actor, log } from 'apify';
 import type { JobOffer } from './types.js';
 import { canonicalId } from './canonical.js';
-import { readFullDescription } from './description.js';
+import { descriptionFields, missingReasons } from './description.js';
 import { extractPageDescription, extractEmployerDetailLink } from './page-description.js';
-import { readPageFollowingOneRedirect } from './page-redirect.js';
+import { readPageFollowingOneRedirect, type PageResponse } from './page-redirect.js';
 
 // Store Actors used for each source. Their input and output schemas were
 // checked with fetch-actor-details before writing this file.
@@ -182,7 +182,7 @@ function toStartupOffer(item: any, fallbackQuery: string): JobOffer {
         url,
         query: text(item.query ?? item.keyword) ?? fallbackQuery,
         scrapedAt: new Date().toISOString(),
-        descriptionText: readFullDescription(item),
+        ...descriptionFields(item),
     };
 }
 
@@ -213,7 +213,7 @@ function toOffer(source: JobOffer['source'], item: any, fallbackUrl: string, que
         url,
         query: item.query ?? query,
         scrapedAt: new Date().toISOString(),
-        descriptionText: readFullDescription(item),
+        ...descriptionFields(item),
     };
 }
 /** Fetch every public offer detail and follow at most one redirect. No scripts, cookies, or credentials. */
@@ -263,7 +263,7 @@ export async function enrichOffersForNotion(
         return pending;
     }
 
-    async function readPage(url: URL, source: JobOffer['source']): Promise<{ status: number; location?: string; html?: string }> {
+    async function readPage(url: URL, source: JobOffer['source']): Promise<PageResponse> {
         if (!validUrl(url) || blockedOrigins.has(url.origin)) return { status: 0 };
         const pinned = await resolvePublic(url.hostname);
         if (!pinned || blockedOrigins.has(url.origin)) return { status: 0 };
@@ -288,7 +288,7 @@ export async function enrichOffersForNotion(
                 let size = 0;
                 res.on('data', (chunk: Buffer) => {
                     size += chunk.length;
-                    if (size > maxBytes) { res.destroy(); resolve({ status }); }
+                    if (size > maxBytes) { resolve({ status, tooLarge: true }); res.destroy(); }
                     else chunks.push(chunk);
                 });
                 res.once('end', () => resolve({ status, html: Buffer.concat(chunks).toString('utf8') }));
@@ -300,15 +300,24 @@ export async function enrichOffersForNotion(
         });
     }
 
+    function readDescription(page: PageResponse, url: URL, offer: JobOffer) {
+        if (!page.status || [401, 403, 429].includes(page.status)) counts.refused++;
+        if (page.html === undefined) {
+            offer.descriptionIssue = page.tooLarge ? 'too_large' : 'fetch_failed';
+            return;
+        }
+        offer.descriptionText = extractPageDescription(page.html, url, offer.title, () => {
+            offer.descriptionIssue = 'truncated';
+        });
+        if (offer.descriptionText) delete offer.descriptionIssue;
+    }
+
     let next = 0;
     await Promise.all(Array.from({ length: Math.min(3, offers.length) }, async () => {
         while (next < offers.length) {
             const index = next++;
             const offer = offers[index];
-            const copy = {
-                ...offer,
-                descriptionText: readFullDescription({ description_text: offer.descriptionText }),
-            };
+            const copy: JobOffer = { ...offer, ...descriptionFields({ description_text: offer.descriptionText }) };
             results[index] = copy;
             // A source-native description needs no second source-page request. Manual imports and restricted origins are never probed here.
             if (copy.descriptionText) { counts.complete++; continue; }
@@ -322,28 +331,24 @@ export async function enrichOffersForNotion(
                 const { page } = fetched;
                 if (fetched.redirected) counts.redirects++;
                 if (fetched.secondRedirect) counts.secondRedirect++;
-                if (!page.status || [401, 403, 429].includes(page.status)) counts.refused++;
-                if (page.html) {
-                    copy.descriptionText = extractPageDescription(page.html, url, offer.title);
-                    if (copy.descriptionText && fetched.redirected) copy.resolvedUrl = url.href;
-                    if (!copy.descriptionText && !fetched.redirected) {
-                        const linked = extractEmployerDetailLink(page.html, url, offer.title);
-                        // This explicit destination consumes the same one-hop budget; no further redirect.
-                        if (linked) {
-                            const detail = await readPage(linked, offer.source);
-                            if (detail.html) {
-                                copy.descriptionText = extractPageDescription(detail.html, linked, offer.title);
-                                if (copy.descriptionText) copy.resolvedUrl = linked.href;
-                            }
-                        }
+                readDescription(page, url, copy);
+                if (copy.descriptionText && fetched.redirected) copy.resolvedUrl = url.href;
+                if (page.html && !copy.descriptionText && !fetched.redirected) {
+                    const linked = extractEmployerDetailLink(page.html, url, offer.title);
+                    // This explicit destination consumes the same one-hop budget; no further redirect.
+                    if (linked) {
+                        const detail = await readPage(linked, offer.source);
+                        readDescription(detail, linked, copy);
+                        if (copy.descriptionText) copy.resolvedUrl = linked.href;
                     }
                 }
             } catch (error) {
+                copy.descriptionIssue = 'fetch_failed';
                 log.warning(`NOTION_DESCRIPTION ${offer.source}: ${failureReason(error)}`);
             }
             if (copy.descriptionText) counts.complete++; else counts.missing++;
         }
     }));
-    log.info('NOTION_DESCRIPTION ' + JSON.stringify(counts));
+    log.info('NOTION_DESCRIPTION ' + JSON.stringify({ ...counts, missingReasons: missingReasons(results) }));
     return results;
 }

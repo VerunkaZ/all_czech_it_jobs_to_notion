@@ -73,6 +73,8 @@ LinkedIn and Glassdoor issue one child search per query/location pair, in sequen
 
 Use [the Notion setup guide](NOTION-PAGE.md) for exact property types and page layout. The parent dataset contains metadata, not description text. When Notion is configured, the Actor attempts to enrich matching new offers with a description, using a recognized source-provided text or a supported public detail page. It can follow at most one HTTP redirect. No browser rendering is implemented. Missing or unverifiable descriptions still allow the normal metadata card to be created; full-text coverage is not guaranteed. Child Actor datasets are independent and may retain their own outputs.
 
+For cards without text, check `DESCRIPTION_COVERAGE` in the run log. Its `missingReasons` counts distinguish missing text, a detected preview, an oversized detail response and a failed fetch.
+
 The original URL is kept. Open the Name cell's page to view the description toggle. The optional Job Description URL property is left untouched. The database `Source` property must be a Select with an option matching each source ID. Short descriptions are included in page creation; descriptions exceeding the inline block or payload limit are appended in batches and checked by reading the text and original link back from the same toggle. Interrupted or unverified writes require manual review. A page may be created without a description, but the database has no explicit pending marker; existing-URL deduplication means normal runs will not retry it. Use opt-in `descriptionBackfill` for an existing empty page. An existing-URL read failure aborts the run; individual source and page-write failures are logged and later work can continue.
 
 ## Run locally or on Apify

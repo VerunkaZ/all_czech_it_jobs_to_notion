@@ -1,5 +1,11 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Description coverage — offline verification
+
+On `28312f6`, 13 of 18 new tests failed. The Actor lost the distinction between absent text, previews, oversized responses and failed requests. It missed refusals on linked employer details and rejected a single body marked by two nested selectors. The remaining five tests protected against unrelated, hidden, ambiguous or truncated text.
+
+After the changes the build, 177 scoped tests and 26 independent offline replay cases passed. In a separate compiled run with three synthetic Brno offers, the simulated endpoint received one full Czech description with the original URL and two link-only cards. Only the complete offer was marked seen. A separate 129-block delivery still passed the simulated 429 and readback checks. No live source coverage or production writes were verified.
+
 ## Collection limits — offline verification
 
 On `7494aa5`, all 17 new limit tests failed. A one-request budget allowed three child starts and the deadline fixture started five calls instead of finishing the two in flight. Initial guards prevented excess calls but lost some earlier results or reported an HTTP failure. The corrected adapters retained parsed offers and identified interrupted collection. A separate replay exposed five failures with synchronous fixture responses. Awaiting the result inside the shared limit handler restored all 26 replay cases without changing the fixtures.

@@ -32,7 +32,7 @@ import { runManpower } from './sources/manpowerit.js';
 import { runHitPrace } from './sources/hitprace.js';
 import { fetchText } from './sources/fetch.js';
 import { canonicalId } from './canonical.js';
-import { buildDescriptionToggle, readFullDescription } from './description.js';
+import { buildDescriptionToggle, descriptionFields, missingReasons } from './description.js';
 import { withDescriptionField } from './offer-fields.js';
 import type { JobOffer, Input } from './types.js';
 
@@ -56,7 +56,7 @@ function parseIndeedExport(rows: readonly unknown[], maxItems: number, accepts: 
             url: 'https://cz.indeed.com/viewjob?jk=' + jobKey,
             company: clean(row.company).slice(0, 200) || null, location: clean(row.location).slice(0, 200) || null,
             salary: clean(row.salary).slice(0, 200) || null, query: '', scrapedAt,
-            descriptionText: readFullDescription({ description_text: row.description_text, descriptionTruncated: row.descriptionTruncated }) };
+            ...descriptionFields({ description_text: row.description_text, descriptionTruncated: row.descriptionTruncated }) };
         if (!accepts(offer)) continue;
         offers.set(jobKey, offer);
         if (offers.size >= maxItems) break;
@@ -342,14 +342,20 @@ if (matching.length === 0) {
             log.info('NOTION_ALIAS_BACKFILL ' + result);
         }
     }
-    const coverage = new Map<string, { complete: number; missing: number }>();
+    const coverage = new Map<string, JobOffer[]>();
     for (const offer of ready) {
-        const c = coverage.get(offer.source) ?? { complete: 0, missing: 0 };
-        if (buildDescriptionToggle(offer)) c.complete++; else c.missing++;
-        coverage.set(offer.source, c);
+        const group = coverage.get(offer.source) ?? [];
+        group.push(offer);
+        coverage.set(offer.source, group);
     }
-    for (const [source, c] of coverage) log.info('DESCRIPTION_COVERAGE ' + source + ': ' + JSON.stringify(c));
-    if (ready.length) await Actor.pushData(ready.map(({ descriptionText: _descriptionText, ...metadata }) => metadata));
+    for (const [source, group] of coverage) {
+        const reasons = missingReasons(group);
+        const missing = Object.values(reasons).reduce((sum, count) => sum + count, 0);
+        log.info('DESCRIPTION_COVERAGE ' + source + ': ' + JSON.stringify({
+            complete: group.length - missing, missing, missingReasons: reasons,
+        }));
+    }
+    if (ready.length) await Actor.pushData(ready.map(({ descriptionText: _descriptionText, descriptionIssue: _issue, ...metadata }) => metadata));
     if (indeedPreview) {
         log.info('NOTION_SYNC preview_only: no pages written.');
     } else if (token && notionDatabaseId) {

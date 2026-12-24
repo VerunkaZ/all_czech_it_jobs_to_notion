@@ -19,13 +19,31 @@ const CUT_OFF_END = /(?:\.{3}|\u2026)\s*$/;
  * No length rule applies: completeness is judged only by these checks.
  */
 export function readFullDescription(item: Record<string, unknown>): string | null {
+    return descriptionFields(item).descriptionText;
+}
+
+export function descriptionFields(item: Record<string, unknown>): {
+    descriptionText: string | null;
+    descriptionIssue?: 'truncated';
+} {
     for (const flag of TRUNCATION_FLAGS) {
-        if (item[flag] === true) return null;
+        if (item[flag] === true) return { descriptionText: null, descriptionIssue: 'truncated' };
     }
     const raw = item[PLAIN_TEXT_FIELD];
-    if (typeof raw !== 'string') return null;
+    if (typeof raw !== 'string') return { descriptionText: null };
     const text = raw.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
-    return isCompleteText(text) ? text : null;
+    if (CUT_OFF_END.test(text)) return { descriptionText: null, descriptionIssue: 'truncated' };
+    return { descriptionText: text.trim() ? text : null };
+}
+
+export function missingReasons(offers: JobOffer[]) {
+    const reasons: Record<string, number> = {};
+    for (const offer of offers) {
+        if (offer.descriptionText && isCompleteText(offer.descriptionText)) continue;
+        const reason = offer.descriptionIssue ?? 'missing';
+        reasons[reason] = (reasons[reason] ?? 0) + 1;
+    }
+    return reasons;
 }
 
 /** True when the text has visible content and does not end in a cut-off marker. */

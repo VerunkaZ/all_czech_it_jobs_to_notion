@@ -622,3 +622,226 @@ test("a Notion lookup connection error stops before any source and omits the ori
   );
   expect(io.call).not.toHaveBeenCalled();
 });
+
+const role = "Data Engineer";
+const heading = "<h1>Data Engineer</h1>";
+const sections =
+  "<p>Build pipelines.</p><h2>Requirements</h2><p>SQL</p><h2>Benefits</h2><p>Training</p>";
+const expectedText = "Build pipelines.\nRequirements\nSQL\nBenefits\nTraining";
+const vacancy = "https://www.jobs.cz/rpd/42/";
+const marked = (body: string) =>
+  heading + '<section id="job-description">' + body + "</section>";
+
+async function descriptionRun(
+  responses: Array<string | number | Error>,
+  fields = {},
+) {
+  const { EventEmitter } = await import("node:events");
+  input(["jobs.cz"]);
+  vi.stubEnv("NOTION_TOKEN", "synthetic");
+  vi.stubEnv("notion_database_id", "fixture");
+  io.call.mockResolvedValue({ defaultDatasetId: "fixture" });
+  io.items.mockResolvedValue({
+    items: [{ title: role, location: "Brno", url: vacancy, ...fields }],
+  });
+  const pages: any[] = [];
+  io.request.mockImplementation(async (arg, init) => {
+    if (arg.endsWith("/query"))
+      return Response.json({ results: [], has_more: false });
+    if (!arg.endsWith("/pages")) throw Error("Unexpected request");
+    pages.push(JSON.parse(init.body));
+    return Response.json({});
+  });
+  io.detail.mockImplementation((_url, _options, callback) => {
+    const req = new EventEmitter();
+    return Object.assign(req, {
+      end() {
+        const fixture = responses.shift();
+        if (fixture instanceof Error) {
+          req.emit("error", fixture);
+          return;
+        }
+        if (fixture === undefined) throw Error("Unexpected request");
+        const res = Object.assign(new EventEmitter(), {
+          statusCode: typeof fixture === "number" ? fixture : 200,
+          headers: { "content-type": "text/html" },
+          destroy() {
+            res.emit("aborted");
+          },
+        });
+        callback(res);
+        if (typeof fixture === "string") res.emit("data", Buffer.from(fixture));
+        res.emit("end");
+      },
+    });
+  });
+  const expectedRequests = responses.length;
+  await import("../src/main.js");
+  expect(io.detail).toHaveBeenCalledTimes(expectedRequests);
+  expect(pages).toHaveLength(1);
+  expect(pages[0].properties.URL.url).toBe(vacancy);
+  expect(Object.keys(pages[0].properties).sort()).toEqual([
+    "Company",
+    "Location",
+    "Name",
+    "Query",
+    "Salary",
+    "Scraped",
+    "Source",
+    "URL",
+  ]);
+  const metadata = io.data.mock.calls[0][0][0];
+  expect(metadata.url).toBe(vacancy);
+  expect(metadata).not.toHaveProperty("descriptionText");
+  expect(metadata).not.toHaveProperty("descriptionIssue");
+  expect(
+    JSON.stringify([io.info.mock.calls, io.warning.mock.calls, metadata]),
+  ).not.toMatch(/Training|private-fixture/);
+  return pages[0];
+}
+
+test.each([
+  ["unrecognized vacancy markup", "missing", [heading], {}],
+  [
+    "source preview flag",
+    "truncated",
+    [heading],
+    { description_text: "private-fixture", descriptionTruncated: true },
+  ],
+  [
+    "source ellipsis",
+    "truncated",
+    [heading],
+    { description_text: "private-fixture..." },
+  ],
+  ["visible preview", "truncated", [marked("private-fixture…")], {}],
+  [
+    "structured preview",
+    "truncated",
+    [
+      '<script type="application/ld+json">{"@type":"JobPosting","title":"Data Engineer","description":"private-fixture..."}</script>',
+    ],
+    {},
+  ],
+  ["page above the byte limit", "too_large", ["á".repeat(1_000_001)], {}],
+  ["HTTP failure", "fetch_failed", [503], {}],
+  ["connection error", "fetch_failed", [new Error("private-fixture")], {}],
+  [
+    "refused employer detail",
+    "fetch_failed",
+    [
+      heading +
+        '<a href="https://careers.example.com/jobs/42">Original job posting</a>',
+      403,
+    ],
+    {},
+  ],
+] as const)(
+  "reports %s without writing partial text",
+  async (_case, reason, responses, fields) => {
+    const page = await descriptionRun([...responses], fields);
+    expect(page.children).toBeUndefined();
+    expect(quality("jobs.cz")).toMatchObject({
+      written: 1,
+      writtenWithoutText: 1,
+    });
+    if (_case === "refused employer detail")
+      expect(record("NOTION_DESCRIPTION ").refused).toBe(1);
+    for (const key of [
+      "DESCRIPTION_COVERAGE jobs.cz: ",
+      "NOTION_DESCRIPTION ",
+    ]) {
+      expect(record(key)).toMatchObject({
+        complete: 0,
+        missing: 1,
+        missingReasons: { [reason]: 1 },
+      });
+      expect(record(key).missingReasons).toEqual({ [reason]: 1 });
+    }
+  },
+);
+
+test("successful employer detail supersedes the preview and retains the original link", async () => {
+  const page = await descriptionRun(
+    [
+      heading +
+        '<a href="https://careers.example.com/jobs/42">Original job posting</a>',
+      marked(sections),
+    ],
+    { description_text: "private-fixture..." },
+  );
+  const content = page.children[0].toggle.children;
+  expect(content[0].paragraph.rich_text[0].text.content).toBe(expectedText);
+  expect(content[1].paragraph.rich_text[1].text.link.url).toBe(vacancy);
+  expect(record("DESCRIPTION_COVERAGE jobs.cz: ")).toMatchObject({
+    complete: 1,
+    missing: 0,
+    missingReasons: {},
+  });
+});
+
+test("nested markup for the same vacancy text yields one full body", async () => {
+  const page = await descriptionRun([
+    marked('<div class="job-description-content">' + sections + "</div>"),
+  ]);
+  expect(
+    page.children?.[0].toggle.children[0].paragraph.rich_text[0].text.content,
+  ).toBe(expectedText);
+});
+
+test.each([
+  [
+    "hidden wrappers",
+    heading +
+      '<section id="job-description" hidden><div class="job-description-content">' +
+      sections +
+      "</div></section>",
+  ],
+  [
+    "distinct siblings",
+    marked(sections) + '<section id="jobDescriptionText">Unrelated</section>',
+  ],
+  [
+    "different nested text",
+    marked(
+      'Unrelated<div class="job-description-content">' + sections + "</div>",
+    ),
+  ],
+  [
+    "wrong position",
+    marked(
+      '<div class="job-description-content">' + sections + "</div>",
+    ).replace(role, "Sales Manager"),
+  ],
+  [
+    "visible ellipsis",
+    marked('<div class="job-description-content">private-fixture…</div>'),
+  ],
+])("rejects ambiguous or incomplete markup for %s", async (_label, html) => {
+  const page = await descriptionRun([html]);
+  expect(page.children).toBeUndefined();
+});
+
+test("a manual preview reports source truncation without a detail or write", async () => {
+  io.input.mockReturnValue({
+    indeedExport: [
+      {
+        url: "https://cz.indeed.com/viewjob?jk=0123456789abcdef",
+        title: role,
+        countryCode: "CZ",
+        description_text: "private-fixture",
+        descriptionTruncated: true,
+      },
+    ],
+    groupDataBi: true,
+  });
+  await import("../src/main.js");
+  expect(io.request).not.toHaveBeenCalled();
+  expect(io.detail).not.toHaveBeenCalled();
+  expect(io.data.mock.calls[0][0][0]).not.toHaveProperty("descriptionIssue");
+  expect(record("DESCRIPTION_COVERAGE indeed.com: ")).toEqual({
+    complete: 0,
+    missing: 1,
+    missingReasons: { truncated: 1 },
+  });
+});

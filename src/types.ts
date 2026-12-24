@@ -11,6 +11,8 @@ export interface JobOffer {
     scrapedAt: string;
     /** Full plain text of the posting, only when verified complete. Null otherwise. */
     descriptionText?: string | null;
+    /** Diagnostic only. Omitted from dataset and Notion payloads. */
+    descriptionIssue?: 'truncated' | 'too_large' | 'fetch_failed';
     /** Verified matching vacancy detail URL, for cross-source identity only. */
     resolvedUrl?: string;
 }
