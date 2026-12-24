@@ -1,3 +1,4 @@
+import { sourceWork } from './source-work.js';
 import { Actor, log } from 'apify';
 import type { JobOffer } from './types.js';
 import { canonicalId } from './canonical.js';
@@ -13,6 +14,21 @@ const STARTUPJOBS_CZ_ACTOR = 'tsutseisoftware/startupjobs-scraper';
 const LINKEDIN_JOBS_ACTOR = 'BHzefUZlZRKWxkTck';
 const GLASSDOOR_JOBS_ACTOR = 't2FNNV3J6mvckgV2g';
 
+// The SDK may omit usageTotalUsd. Only sum amounts actually reported by completed calls.
+async function callChild(actorId: string, input: unknown) {
+    const work = sourceWork.getStore();
+    if (!work) return Actor.call(actorId, input);
+    const child = work.child ??= { calls: 0, priced: 0, reportedUsd: null };
+    child.calls++;
+    const run = await Actor.call(actorId, input);
+    const cost = run.usageTotalUsd;
+    if (typeof cost === 'number' && Number.isFinite(cost) && cost >= 0) {
+        child.priced++;
+        child.reportedUsd = (child.reportedUsd ?? 0) + cost;
+    }
+    return run;
+}
+
 /**
  * Jobs.cz takes one keyword per run, so run it once per query.
  * Results are mapped into our common JobOffer shape.
@@ -23,7 +39,7 @@ export async function runJobsCz(queries: string[], maxItems: number): Promise<Jo
     for (const query of queries) {
         const remaining = maxItems - offers.length;
         if (remaining <= 0) break;
-        const run = await Actor.call(JOBS_CZ_ACTOR, { keyword: query, results_wanted: remaining, collectDetails: false });
+        const run = await callChild(JOBS_CZ_ACTOR, { keyword: query, results_wanted: remaining, collectDetails: false });
         const items = await readDataset(run.defaultDatasetId);
         log.info(`jobs.cz "${query}": ${items.length} items from ${JOBS_CZ_ACTOR}`);
         for (const item of items) {
@@ -44,7 +60,7 @@ export async function runProfesiaCz(queries: string[], maxItems: number): Promis
     for (const query of queries) {
         const remaining = maxItems - offers.length;
         if (remaining <= 0) break;
-        const run = await Actor.call(PROFESIA_CZ_ACTOR, { searchQuery: query, maxItems: remaining });
+        const run = await callChild(PROFESIA_CZ_ACTOR, { searchQuery: query, maxItems: remaining });
         const items = await readDataset(run.defaultDatasetId);
         log.info(`profesia.cz "${query}": ${items.length} items`);
         for (const item of items) {
@@ -61,7 +77,7 @@ export async function runProfesiaCz(queries: string[], maxItems: number): Promis
  * Details are off to keep the run cheap; the listing fields are enough for Notion.
  */
 export async function runStartupJobs(queries: string[], maxItems: number): Promise<JobOffer[]> {
-    const run = await Actor.call(STARTUPJOBS_CZ_ACTOR, {
+    const run = await callChild(STARTUPJOBS_CZ_ACTOR, {
         searchQueries: queries,
         maxItemsPerSearch: maxItems,
         includeDetails: false,
@@ -115,7 +131,7 @@ export async function runGlassdoorJobs(queries: string[], maxItems: number, citi
         for (const location of locations) {
             const remaining = maxItems - offers.length;
             if (remaining <= 0) return offers;
-            const run = await Actor.call(GLASSDOOR_JOBS_ACTOR, {
+            const run = await callChild(GLASSDOOR_JOBS_ACTOR, {
                 keyword: query,
                 maxItems: remaining,
                 baseUrl: 'https://www.glassdoor.com',
@@ -196,7 +212,9 @@ function toOffer(source: JobOffer['source'], item: any, fallbackUrl: string, que
     };
 }
 /** Fetch every public offer detail and follow at most one redirect. No scripts, cookies, or credentials. */
-export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffer[]> {
+export async function enrichOffersForNotion(
+    offers: JobOffer[], onDetailRequest?: (source: JobOffer['source']) => void,
+): Promise<JobOffer[]> {
     const { Resolver } = await import('node:dns/promises');
     const { request } = await import('node:https');
     const { BlockList, isIP } = await import('node:net');
@@ -240,12 +258,13 @@ export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffe
         return pending;
     }
 
-    async function readPage(url: URL): Promise<{ status: number; location?: string; html?: string }> {
+    async function readPage(url: URL, source: JobOffer['source']): Promise<{ status: number; location?: string; html?: string }> {
         if (!validUrl(url) || blockedOrigins.has(url.origin)) return { status: 0 };
         const pinned = await resolvePublic(url.hostname);
         if (!pinned || blockedOrigins.has(url.origin)) return { status: 0 };
         const family = isIP(pinned) as 4 | 6;
         return new Promise((resolve, reject) => {
+            onDetailRequest?.(source);
             const req = request(url, {
                 agent: false, family, signal: AbortSignal.timeout(7000),
                 // Use the validated address without a second DNS lookup, while retaining TLS hostname verification.
@@ -293,7 +312,7 @@ export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffe
                 let url = new URL(offer.url);
                 if (offer.source === 'jobs.cz' && ['www.jobs.cz', 'jobs.cz'].includes(url.hostname) &&
                     validUrl(url) && /^\/rpd\/\d+$/.test(url.pathname)) url.pathname += '/';
-                const fetched = await readPageFollowingOneRedirect(url, readPage);
+                const fetched = await readPageFollowingOneRedirect(url, target => readPage(target, offer.source));
                 url = fetched.url;
                 const { page } = fetched;
                 if (fetched.redirected) counts.redirects++;
@@ -306,7 +325,7 @@ export async function enrichOffersForNotion(offers: JobOffer[]): Promise<JobOffe
                         const linked = extractEmployerDetailLink(page.html, url, offer.title);
                         // This explicit destination consumes the same one-hop budget; no further redirect.
                         if (linked) {
-                            const detail = await readPage(linked);
+                            const detail = await readPage(linked, offer.source);
                             if (detail.html) {
                                 copy.descriptionText = extractPageDescription(detail.html, linked, offer.title);
                                 if (copy.descriptionText) copy.resolvedUrl = linked.href;

@@ -83,6 +83,8 @@ npm test
 
 Build and tests do not start a live collection run. The test suite contains parser and payload checks; see [PROGRESS.md](PROGRESS.md) for verified historical results and the current review status.
 
+Use [the log guide](DOCUMENTATION.md#logs-and-troubleshooting) to compare collection time, request counts, reported child costs and cards with text by source.
+
 For an authorized live smoke test, use a small cap (5–10), explicitly select sources, cities and title groups, then inspect the parent dataset, source-quality logs and (if enabled) Notion cards. Scheduling is configured separately in Apify; the source itself does not establish a twice-daily schedule.
 
 ## Project structure

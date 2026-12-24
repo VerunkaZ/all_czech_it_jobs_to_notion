@@ -1,3 +1,4 @@
+import { countRequest } from '../source-work.js';
 import { load } from 'cheerio';
 import { canonicalId } from '../canonical.js';
 import { readFullDescription } from '../description.js';
@@ -127,6 +128,7 @@ export async function readAtmoskopHtml(url: string): Promise<string> {
     const parsed = new URL(url);
     if (parsed.origin !== ORIGIN || parsed.username || parsed.password ||
         !(DETAIL.test(parsed.pathname) || /^\/prehled-pracovnich-pozic(?:\/[2-5])?$/.test(parsed.pathname))) throw new Error('Unexpected Atmoskop URL');
+    countRequest(DETAIL.test(parsed.pathname) ? 'detail' : 'listing');
     const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10_000),
         headers: { Accept: 'text/html', 'User-Agent': 'all-czech-it-jobs-to-notion' } });
     if (!res.ok) throw new Error('Atmoskop HTTP ' + res.status);

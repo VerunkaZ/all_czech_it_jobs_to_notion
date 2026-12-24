@@ -1,3 +1,4 @@
+import { countRequest } from '../source-work.js';
 import type { JobOffer } from '../types.js';
 
 const ENDPOINT = 'https://cz.jooble.org/api/';
@@ -53,6 +54,7 @@ export async function runJooble(
     const query = queries.join(', ');
     let response: Response;
     try {
+        countRequest('listing');
         response = await request(ENDPOINT + encodeURIComponent(key), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

@@ -1,3 +1,4 @@
+import { countRequest } from '../source-work.js';
 import { extractPageDescription } from '../page-description.js';
 import { load } from 'cheerio';
 import { canonicalId } from '../canonical.js';
@@ -130,6 +131,7 @@ export function readAssociationJobDetail(html: string, title: string, detailUrl 
 async function getDetail(url: string): Promise<string> {
     const target = new URL(url);
     if (target.protocol !== 'https:' || target.port || target.username || target.password || !DETAIL_HOSTS.has(target.hostname)) return '';
+    countRequest('detail');
     const response = await fetch(target, { redirect: 'error', signal: AbortSignal.timeout(4500), headers: { Accept: 'text/html' } });
     if (!response.ok || !response.headers.get('content-type')?.includes('html') || !response.body) return '';
     const reader = response.body.getReader();

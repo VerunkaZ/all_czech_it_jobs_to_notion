@@ -1,3 +1,4 @@
+import { countRequest } from '../source-work.js';
 import { load } from 'cheerio';
 import { log } from 'apify';
 import { canonicalId } from '../canonical.js';
@@ -114,6 +115,7 @@ export function parseLeverPosting(raw:unknown,board:LeverBoard):JobOffer|null {
 /** Direct, public, read-only API. Stop on errors, redirects and oversize responses. */
 export async function readLeverPage(board:LeverBoard,skip:number):Promise<unknown[]> {
     const url=leverPageUrl(board,skip);
+    countRequest('listing');
     const response=await fetch(url,{method:'GET',redirect:'error',signal:AbortSignal.timeout(10_000),headers:{Accept:'application/json','User-Agent':'all-czech-it-jobs-to-notion'}});
     if(!response.ok) throw Error('Lever HTTP '+response.status);
     if(!response.headers.get('content-type')?.includes('application/json')||!response.body)throw Error('Unexpected Lever response type');

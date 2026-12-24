@@ -121,6 +121,7 @@ export async function pushToNotion(
     offers: JobOffer[],
     token: string,
     databaseId: string,
+    recordWrite?: (source: JobOffer['source'], elapsedMs: number) => void,
 ): Promise<{ created: number; failed: number; written: JobOffer[] }> {
     const written: JobOffer[] = [];
     let failed = 0;
@@ -144,6 +145,7 @@ export async function pushToNotion(
             ? { ...body, children: [description] } : null;
         const request = inline && fits(inline) ? inline : body;
         let createdId: string | undefined;
+        const started = performance.now();
         try {
             const res = await notionRequest(`${NOTION_API}/pages`, 'POST', token, request);
             if (!res.ok) {
@@ -167,6 +169,8 @@ export async function pushToNotion(
                 const message = error instanceof Error ? error.message : String(error);
                 log.warning(`Notion could not write "${offer.title}" from ${offer.source}: ${message}`);
             }
+        } finally {
+            recordWrite?.(offer.source, Math.round(performance.now() - started));
         }
     }
 

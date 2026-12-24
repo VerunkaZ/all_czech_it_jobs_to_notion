@@ -1,3 +1,4 @@
+import { sourceWork, countRequest, type SourceWork } from './source-work.js';
 import process from 'node:process';
 import { Actor, log } from 'apify';
 
@@ -96,9 +97,12 @@ const keywords = activeKeywords(enabledGroups, customKeywords);
 // Offers already in the Notion database are skipped before scraping.
 // Without a token and database ID, only the key-value store check applies.
 const notionAuthToken = process.env.NOTION_TOKEN;
+const timing = { notionLookupMs: 0, notionWriteMs: 0, enrichmentMs: 0 };
+const lookupStart = performance.now();
 const existingNotionPages = notionAuthToken && notionDatabaseId
     ? await loadExistingPages(notionAuthToken, notionDatabaseId)
     : new Map<string, string[]>();
+if (notionAuthToken && notionDatabaseId) timing.notionLookupMs = Math.round(performance.now() - lookupStart);
 const existingNotionUrls = new Set(existingNotionPages.keys());
 const shouldBackfill = input.descriptionBackfill === true;
 const existingIds = (offer: JobOffer) => [...new Set([...(existingNotionPages.get(canonicalId(offer.url)) ?? []), ...(offer.resolvedUrl ? existingNotionPages.get(canonicalId(offer.resolvedUrl)) ?? [] : [])])];
@@ -149,7 +153,8 @@ const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () 
 ];
 const unknownSources = effectiveSources.filter((source) => !jobs.some((job) => job.sources.includes(source)));
 if (unknownSources.length) throw new Error('Unwired sources: ' + unknownSources.join(', '));
-type SourceQuality = {
+type SourceQuality = SourceWork & {
+    collectionMs: number; notionMs: number; writtenWithText: number; writtenWithoutText: number;
     returned: number; valid: number; duplicates: number; kept: number;
     outsideCity: number; filteredOut: number; matched: number; written: number;
     status: 'ok' | 'failed';
@@ -158,6 +163,7 @@ const quality = new Map<JobOffer['source'], SourceQuality>();
 const reportFor = (source: JobOffer['source']): SourceQuality => {
     source = jobs.find((job) => job.sources.includes(source))?.sources.find((key) => effectiveSources.includes(key)) ?? source;
     const current = quality.get(source) ?? {
+        listingRequests: 0, detailRequests: 0, collectionMs: 0, notionMs: 0, writtenWithText: 0, writtenWithoutText: 0,
         returned: 0, valid: 0, duplicates: 0, kept: 0, outsideCity: 0,
         filteredOut: 0, matched: 0, written: 0, status: 'ok',
     };
@@ -179,8 +185,9 @@ for (const job of jobs) {
     const source = job.sources.find((key) => effectiveSources.includes(key));
     if (!source) continue;
     const report = reportFor(source);
+    const started = performance.now();
     try {
-        const offers = await job.run();
+        const offers = await sourceWork.run(report, job.run);
         if (!Array.isArray(offers)) throw new TypeError('Expected an array of offers');
         const valid = offers.filter(isValidOffer);
         const relevant = valid.filter((offer) => {
@@ -197,6 +204,8 @@ for (const job of jobs) {
         const message = error instanceof Error ? error.message : String(error);
         const status = message.match(/HTTP (\d{3})/)?.[1];
         log.warning('SOURCE_RESULT ' + source + ': failed' + (status ? ' HTTP ' + status : ''));
+    } finally {
+        report.collectionMs = Math.round(performance.now() - started);
     }
 }
 
@@ -227,13 +236,33 @@ for (const offer of distinct) {
 }
 log.info('Collected ' + collected.length + ' relevant offers, ' + matching.length + ' new within source limits');
 
+async function enrich(offers: JobOffer[]) {
+    const started = performance.now();
+    const { enrichOffersForNotion } = await import('./sources.js');
+    const result = await enrichOffersForNotion(offers, source => reportFor(source).detailRequests++);
+    timing.enrichmentMs += Math.round(performance.now() - started);
+    return result;
+}
+
+function recordWrite(source: JobOffer['source'], elapsedMs: number) {
+    reportFor(source).notionMs += elapsedMs;
+    timing.notionWriteMs += elapsedMs;
+}
+
+async function backfill(offer: JobOffer, token: string) {
+    const started = performance.now();
+    const result = await backfillDescription(offer, existingIds(offer)[0], token);
+    recordWrite(offer.source, Math.round(performance.now() - started));
+    return result;
+}
+
 let writtenToNotion: JobOffer[] = [];
 // Exact known posting URLs only. Opt-in, never create a new page in the backfill branch.
 if (shouldBackfill && notionAuthToken && notionDatabaseId && !indeedPreview) {
-    const enriched = await (await import('./sources.js')).enrichOffersForNotion(candidates);
+    const enriched = await enrich(candidates);
     const outcomes: Record<string, number> = {};
     for (const offer of enriched) {
-        const status = await backfillDescription(offer, existingIds(offer)[0], notionAuthToken);
+        const status = await backfill(offer, notionAuthToken);
         outcomes[status] = (outcomes[status] ?? 0) + 1;
         if (status === 'written') { seen.add(offer.id); seen.add(canonicalId(offer.url)); }
     }
@@ -245,12 +274,12 @@ if (matching.length === 0) {
 } else {
     const token = process.env.NOTION_TOKEN;
     const enriched = token && notionDatabaseId && !indeedPreview
-        ? await (await import('./sources.js')).enrichOffersForNotion(matching)
+        ? await enrich(matching)
         : matching;
     const ready = filterNew(enriched, seen).filter(offer => !existingIds(offer).length);
     if (shouldBackfill && token && notionDatabaseId && !indeedPreview) {
         for (const offer of deduplicateOffers(enriched).filter(o => existingIds(o).length === 1)) {
-            const result = await backfillDescription(offer, existingIds(offer)[0], token);
+            const result = await backfill(offer, token);
             log.info('NOTION_ALIAS_BACKFILL ' + result);
         }
     }
@@ -265,7 +294,7 @@ if (matching.length === 0) {
     if (indeedPreview) {
         log.info('NOTION_SYNC preview_only: no pages written.');
     } else if (token && notionDatabaseId) {
-        const result = await pushToNotion(ready, token, notionDatabaseId);
+        const result = await pushToNotion(ready, token, notionDatabaseId, recordWrite);
         writtenToNotion = result.written;
         const status = result.failed === 0 ? 'written' : result.created === 0 ? 'failed' : 'partial';
         const summary = 'NOTION_SYNC ' + status + ': ' + result.created + '/' + ready.length + ' written, ' + result.failed + ' failed.';
@@ -279,12 +308,21 @@ if (matching.length === 0) {
 // Mark as seen only the offers written to Notion.
 for (const job of writtenToNotion) {
     // A card with missing text is pending, not a fully processed posting.
-    if (buildDescriptionToggle(job)) { seen.add(job.id); seen.add(canonicalId(job.url)); if (job.resolvedUrl) seen.add(canonicalId(job.resolvedUrl)); }
-    reportFor(job.source).written++;
+    const report = reportFor(job.source);
+    if (buildDescriptionToggle(job)) {
+        seen.add(job.id);
+        seen.add(canonicalId(job.url));
+        if (job.resolvedUrl) seen.add(canonicalId(job.resolvedUrl));
+        report.writtenWithText++;
+    } else {
+        report.writtenWithoutText++;
+    }
+    report.written++;
 }
 for (const [source, report] of quality) {
     log.info('SOURCE_QUALITY ' + source + ': ' + JSON.stringify(report));
 }
+log.info('RUN_TIMING ' + JSON.stringify(timing));
 if (!indeedPreview) await saveSeenIds(seen);
 
 await Actor.exit();
@@ -303,6 +341,7 @@ async function runGetJob(
         const url = new URL('https://getjob.cz/api/jobs/board');
         url.searchParams.set('obor', 'IT a technologie');
         url.searchParams.set('strana', String(page));
+        countRequest('listing');
         const response = await fetch(url, { signal: AbortSignal.timeout(10000), redirect: 'error' });
         if (!response.ok) throw new Error('GetJob HTTP ' + response.status);
         const data = await response.json() as { nabidky?: unknown; ma_dalsi?: unknown };

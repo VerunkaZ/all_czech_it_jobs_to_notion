@@ -89,9 +89,17 @@ See [NOTION-PAGE.md](NOTION-PAGE.md) for the property mapping. Source uses the e
 | Signal | Interpretation |
 |---|---|
 | `SOURCE_RESULT` | Runner returned and relevant counts, or reported failure (including available HTTP status). A runner may succeed with zero offers. |
-| `SOURCE_QUALITY` | returned, valid, duplicates, kept, outsideCity, filteredOut, matched, written, status. Counts describe records returned by that runner, not every page or candidate internally discarded. `written` counts successfully created Notion pages, including metadata-only pages. Titans aliases are grouped. |
+| `SOURCE_QUALITY` | returned, valid, duplicates, kept, outsideCity, filteredOut, matched, written, status. Counts describe records returned by that runner, not every page or candidate internally discarded. `written` counts successfully created Notion pages, including metadata-only pages. Titans aliases are grouped. The work counters below explain how much work produced those records. |
+| `RUN_TIMING` | Milliseconds spent reading existing Notion URLs (`notionLookupMs`), enriching descriptions across sources (`enrichmentMs`) and delivering new cards or backfills (`notionWriteMs`). |
 | `NOTION_DESCRIPTION` | Aggregate complete, missing, redirects, secondRedirect and refused counts. "Complete" means accepted by the extractor; it does not prove that the entire original page was reproduced. |
 | `NOTION_SYNC` | written, partial, failed, preview_only, skipped_missing_config or skipped_no_matches. A page may succeed without a description. |
+
+Per-source fields in `SOURCE_QUALITY`
+
+- `collectionMs` measures the adapter and shared relevance checks, including failed attempts. Shared enrichment is timed once because its requests can overlap.
+- `listingRequests` and `detailRequests` count explicit source transport attempts, including failed requests and explicit redirect hops. Listing counts include feeds and dictionaries. A request blocked before transport does not count. SDK calls, automatic transport redirects and work inside child Actors are outside these counters.
+- For instrumented child calls (Jobs.cz, Profesia, StartupJobs and Glassdoor), `child.calls` counts attempted [Actor.call](https://docs.apify.com/sdk/js/reference/class/Actor) invocations. `child.priced` counts responses reporting a valid [usageTotalUsd](https://docs.apify.com/api/client/js/reference/interface/Run). `child.reportedUsd` sums those values only and is null when none are available. An absent child object supplies no cost information. Partial sums exclude unknown costs and parent charges.
+- `notionMs` includes rate-limit waits, failed requests and verification during delivery for this source. `writtenWithText` and `writtenWithoutText` split successful new cards. Existing-page backfills remain separate. A text-bearing card does not prove that the source supplied every section.
 
 If there are no matches, inspect source return counts, city rules, enabled keyword groups and the cap. For missing descriptions, distinguish a missing source field from a failed detail extraction, a blocked or expired URL, a second redirect, a JavaScript-only page and a Notion payload rejection. Compare the original posting with the page body for a representative authorized sample.
 

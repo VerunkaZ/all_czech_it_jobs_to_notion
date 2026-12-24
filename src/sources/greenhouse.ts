@@ -1,3 +1,4 @@
+import { countRequest } from '../source-work.js';
 import { load } from 'cheerio';
 import { log } from 'apify';
 import { canonicalId } from '../canonical.js';
@@ -79,6 +80,7 @@ export function parseGreenhousePosting(raw:unknown,board:GreenhouseBoard):JobOff
 
 /** Greenhouse list API returns the entire board in one JSON response; no guessed pagination or private endpoints. */
 export async function readGreenhouseBoard(board:GreenhouseBoard):Promise<unknown[]>{
+    countRequest('listing');
     const response=await fetch(greenhouseBoardUrl(board),{method:'GET',redirect:'error',signal:AbortSignal.timeout(20_000),
         headers:{Accept:'application/json','User-Agent':'all-czech-it-jobs-to-notion'}});
     if(!response.ok)throw Error('Greenhouse HTTP '+response.status);

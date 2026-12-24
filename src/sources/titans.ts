@@ -31,7 +31,7 @@ export async function runTitans(maxItems: number, knownUrls: Set<string> = new S
         if (offers.length >= maxItems) break;
         // Skip offers already in Notion before spending a request on their detail page.
         if (knownUrls.has(url)) continue;
-        const offer = parseTitansDetail(await fetchText(url), url);
+        const offer = parseTitansDetail(await fetchText(url, undefined, 'detail'), url);
         if (offer) offers.push(offer);
     }
     return offers;

@@ -1,3 +1,4 @@
+import { countRequest } from '../source-work.js';
 import { Actor } from 'apify';
 import { ProxyAgent } from 'undici';
 
@@ -18,6 +19,7 @@ export async function fetchTextViaProxy(url: string, timeoutMs = 30_000): Promis
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
+        countRequest('listing');
         const response = await fetch(url, {
             headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'cs,en;q=0.8' },
             signal: controller.signal,
@@ -36,10 +38,11 @@ export async function fetchTextViaProxy(url: string, timeoutMs = 30_000): Promis
 /**
  * Fetches a page as text with a browser-like User-Agent and a timeout.
  */
-export async function fetchText(url: string, timeoutMs = 30_000): Promise<string> {
+export async function fetchText(url: string, timeoutMs = 30_000, kind: 'listing' | 'detail' = 'listing'): Promise<string> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
+        countRequest(kind);
         const response = await fetch(url, {
             headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'cs,en;q=0.8' },
             signal: controller.signal,

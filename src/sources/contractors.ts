@@ -1,3 +1,4 @@
+import { countRequest } from '../source-work.js';
 import { load } from 'cheerio';
 import { canonicalId } from '../canonical.js';
 import { readFullDescription } from '../description.js';
@@ -75,6 +76,7 @@ export async function readContractorsHtml(url: string): Promise<string> {
     const u = new URL(url);
     if (u.origin !== ORIGIN || u.username || u.password || u.hash ||
         !(DETAIL.test(u.pathname) && !u.search || u.pathname === '/cz/nabizene-pozice' && (!u.search || /^\?start=(?:6|12|18|24|30|36|42|48|54)$/.test(u.search)))) throw new Error('Unexpected Contractors page');
+    countRequest(DETAIL.test(u.pathname) ? 'detail' : 'listing');
     const res = await fetch(url, {redirect:'error', signal:AbortSignal.timeout(10_000),
         headers:{Accept:'text/html','User-Agent':'all-czech-it-jobs-to-notion'}});
     if (!res.ok) throw new Error('Contractors HTTP ' + res.status);

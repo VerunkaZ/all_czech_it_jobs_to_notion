@@ -1,9 +1,11 @@
+import { countRequest } from '../source-work.js';
 /** Bounded, unauthenticated GET transport for the exact public paths accepted by each source. */
 export type PublicPage = { url: string; body: string };
 export type PublicReader = (url: string) => Promise<PublicPage>;
 
 export async function readPublicPage(
     input: string, allowed: (url: URL) => boolean, mime: RegExp,
+    kind: 'listing' | 'detail',
     redirectAllowed?: (from: URL, to: URL) => boolean,
 ): Promise<PublicPage> {
     let url = new URL(input);
@@ -11,6 +13,7 @@ export async function readPublicPage(
         if (url.protocol !== 'https:' || url.username || url.password || url.hash || !allowed(url)) {
             throw new Error('Unexpected public source URL');
         }
+        countRequest(kind);
         const res = await fetch(url.href, { redirect: 'manual', signal: AbortSignal.timeout(10_000),
             headers: { Accept: 'text/html, application/rss+xml, application/xml, text/xml', 'User-Agent': 'all-czech-it-jobs-to-notion' } });
         if (res.status >= 300 && res.status < 400) {

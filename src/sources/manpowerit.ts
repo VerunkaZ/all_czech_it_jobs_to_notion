@@ -67,7 +67,7 @@ export function parseManpowerDetail(html: string, candidate: Candidate, finalUrl
         scrapedAt: new Date().toISOString(), descriptionText };
 }
 
-export const readManpower: PublicReader = url => readPublicPage(url, u => !!detailUrl(u.href) || !!listUrl(u.href), /text\/html/i);
+export const readManpower: PublicReader = url => readPublicPage(url, u => !!detailUrl(u.href) || !!listUrl(u.href), /text\/html/i, detailUrl(url) ? 'detail' : 'listing');
 export async function runManpower(maxItems: number, accepts: (offer: JobOffer)=>boolean, read: PublicReader = readManpower): Promise<JobOffer[]> {
     const cap = Math.max(0, Math.min(500,maxItems)), offers: JobOffer[] = [], seen = new Set<string>(), pages = new Set<string>();
     const pending = [LIST];

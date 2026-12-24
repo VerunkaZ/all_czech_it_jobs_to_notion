@@ -1,3 +1,4 @@
+import { countRequest } from '../source-work.js';
 import { extractPageDescription } from '../page-description.js';
 import * as cheerio from 'cheerio';
 import type { JobOffer } from '../types.js';
@@ -78,6 +79,7 @@ export function readCooljobsLocation(html: string, title: string, number: string
 }
 
 async function getDetail(url: string): Promise<string> {
+  countRequest('detail');
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(4500), headers: { Accept: 'text/html' } });
   if (!response.ok || !response.headers.get('content-type')?.includes('html') || !response.body) return '';
   const reader = response.body.getReader();

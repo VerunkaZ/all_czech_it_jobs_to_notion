@@ -61,6 +61,7 @@ export function parseItjobsDetail(html: string, candidate: Candidate, finalUrl: 
 
 export const readItjobs: PublicReader = url => readPublicPage(url, u => u.href === FEED || !!nativeUrl(u.href),
     url === FEED ? /(?:xml|rss\+xml)/i : /text\/html/i,
+    url === FEED ? 'listing' : 'detail',
     (from, to) => !!nativeUrl(from.href) && !!nativeUrl(to.href) && idOf(from) === idOf(to));
 
 export async function runItjobs(maxItems: number, accepts: (offer: JobOffer)=>boolean, read: PublicReader = readItjobs): Promise<JobOffer[]> {

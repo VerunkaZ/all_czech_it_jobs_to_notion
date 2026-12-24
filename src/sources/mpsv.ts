@@ -1,3 +1,4 @@
+import { countRequest } from '../source-work.js';
 import { load } from 'cheerio';
 import { readFullDescription } from '../description.js';
 import type { JobOffer } from '../types.js';
@@ -110,6 +111,7 @@ export function parseMpsvVacancies(
 }
 
 async function fetchBoundedText(url: string): Promise<string> {
+    countRequest('listing');
     const response = await fetch(url, { signal: AbortSignal.timeout(45_000), redirect: 'error' });
     if (!response.ok || !response.body) throw new Error(`MPSV download failed: HTTP ${response.status}`);
     const reader = response.body.getReader();
