@@ -1,4 +1,4 @@
-import { countRequest, recordSourceError } from '../source-work.js';
+import { countRequest, CollectionStopped, recordSourceError } from '../source-work.js';
 import { load } from 'cheerio';
 import { log } from 'apify';
 import { canonicalId } from '../canonical.js';
@@ -136,7 +136,7 @@ export async function runLever(maxItems:number,accepts:(offer:JobOffer)=>boolean
     const states=configured.map(board=>({board,more:true,skip:0,failed:false,offers:[] as JobOffer[]}));
     const seen=new Set<string>();
     let successful=0;
-    for(let page=0;page<MAX_BOARD_PAGES;page++) {
+    pages: for(let page=0;page<MAX_BOARD_PAGES;page++) {
         for(const state of states) {
             if(!state.more || state.offers.length>=cap) continue;
             try {
@@ -152,6 +152,10 @@ export async function runLever(maxItems:number,accepts:(offer:JobOffer)=>boolean
                     if(state.offers.length>=cap)break;
                 }
             } catch(error) {
+                if (error instanceof CollectionStopped) {
+                    if (!successful) throw error;
+                    break pages;
+                }
                 state.more=false;state.failed=true;
                 log.warning('Lever board '+state.board.site+' failed: '+recordSourceError(error));
             }

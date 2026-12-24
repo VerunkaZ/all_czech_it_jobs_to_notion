@@ -1,3 +1,4 @@
+import { untilLimit } from '../source-work.js';
 import { load } from 'cheerio';
 import { readFullDescription } from '../description.js';
 import type { JobOffer } from '../types.js';
@@ -79,7 +80,8 @@ export async function runManpower(
         const url = pending.shift()!;
         if (pages.has(url)) continue;
         pages.add(url);
-        const page = await read(url);
+        const page = await untilLimit(read(url));
+        if (!page) break;
         if (page.url !== url) throw new Error('Unexpected Manpower listing URL');
         const listing = parseManpowerListing(page.body);
         pending.push(...listing.pages.filter(x => !pages.has(x) && !pending.includes(x)));
@@ -88,7 +90,8 @@ export async function runManpower(
             seen.add(candidate.id);
             if (++checked > 60) return offers;
             if (acceptsCandidate && !acceptsCandidate({ ...candidate, id: 'manpowerit.cz:' + candidate.id })) continue;
-            const detail = await read(candidate.url);
+            const detail = await untilLimit(read(candidate.url));
+            if (!detail) return offers;
             const offer = parseManpowerDetail(detail.body, candidate, detail.url);
             if (offer && accepts(offer)) offers.push(offer);
             if (offers.length >= cap) return offers;

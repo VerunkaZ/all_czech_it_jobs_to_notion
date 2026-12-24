@@ -1,4 +1,4 @@
-import { sourceWork, failureReason } from './source-work.js';
+import { sourceWork, reserveRequest, failureReason } from './source-work.js';
 import { Actor, log } from 'apify';
 import type { JobOffer } from './types.js';
 import { canonicalId } from './canonical.js';
@@ -16,7 +16,7 @@ const GLASSDOOR_JOBS_ACTOR = 't2FNNV3J6mvckgV2g';
 
 // The SDK may omit usageTotalUsd. Only sum amounts actually reported by completed calls.
 async function callChild(actorId: string, input: unknown) {
-    const work = sourceWork.getStore();
+    const work = sourceWork.getStore()?.report;
     if (!work) return Actor.call(actorId, input);
     const child = work.child ??= { calls: 0, priced: 0, reportedUsd: null };
     child.calls++;
@@ -39,6 +39,7 @@ export async function runJobsCz(queries: string[], maxItems: number): Promise<Jo
     for (const query of queries) {
         const remaining = maxItems - offers.length;
         if (remaining <= 0) break;
+        if (!reserveRequest()) return offers;
         const run = await callChild(JOBS_CZ_ACTOR, { keyword: query, results_wanted: remaining, collectDetails: false });
         const items = await readDataset(run.defaultDatasetId);
         log.info(`jobs.cz "${query}": ${items.length} items from ${JOBS_CZ_ACTOR}`);
@@ -60,6 +61,7 @@ export async function runProfesiaCz(queries: string[], maxItems: number): Promis
     for (const query of queries) {
         const remaining = maxItems - offers.length;
         if (remaining <= 0) break;
+        if (!reserveRequest()) return offers;
         const run = await callChild(PROFESIA_CZ_ACTOR, { searchQuery: query, maxItems: remaining });
         const items = await readDataset(run.defaultDatasetId);
         log.info(`profesia.cz "${query}": ${items.length} items`);
@@ -77,6 +79,7 @@ export async function runProfesiaCz(queries: string[], maxItems: number): Promis
  * Details are off to keep the run cheap; the listing fields are enough for Notion.
  */
 export async function runStartupJobs(queries: string[], maxItems: number): Promise<JobOffer[]> {
+    if (!reserveRequest()) return [];
     const run = await callChild(STARTUPJOBS_CZ_ACTOR, {
         searchQueries: [...new Set(queries)],
         maxItemsPerSearch: maxItems,
@@ -103,6 +106,7 @@ export async function runLinkedInJobs(queries: string[], maxItems: number, citie
         for (const location of locations) {
             const remaining = maxItems - offers.length;
             if (remaining <= 0) return offers;
+            if (!reserveRequest()) return offers;
             const run = await Actor.call(LINKEDIN_JOBS_ACTOR, {
                 titles: [query], locations: [location], rows: remaining,
                 companyProfile: false, enrichCompany: false,
@@ -131,6 +135,7 @@ export async function runGlassdoorJobs(queries: string[], maxItems: number, citi
         for (const location of locations) {
             const remaining = maxItems - offers.length;
             if (remaining <= 0) return offers;
+            if (!reserveRequest()) return offers;
             const run = await callChild(GLASSDOOR_JOBS_ACTOR, {
                 keyword: query,
                 maxItems: remaining,

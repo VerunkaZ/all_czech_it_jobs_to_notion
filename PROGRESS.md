@@ -1,5 +1,11 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Collection limits — offline verification
+
+On `7494aa5`, all 17 new limit tests failed. A one-request budget allowed three child starts and the deadline fixture started five calls instead of finishing the two in flight. Initial guards prevented excess calls but lost some earlier results or reported an HTTP failure. The corrected adapters retained parsed offers and identified interrupted collection. A separate replay exposed five failures with synchronous fixture responses. Awaiting the result inside the shared limit handler restored all 26 replay cases without changing the fixtures.
+
+The build and 159 scoped tests passed. The compiled entry point with a one-request limit skipped the second simulated board and verified all 129 blocks including the original URL after two successful appends, a simulated 429 and four readback pages. Local SDK checks verified metadata-only output and seen IDs. These simulations establish neither live coverage nor savings. No deployment or live write was performed.
+
 ## Source work and redundant requests — offline verification
 
 Starting from `f7451d0`, four failing measurement tests passed after adding source counters and delivery timings. Four further regressions reproduced repeated searches and premature detail reads. With a cap of three, the ITjobs and Manpower IT fixtures each made seven detail requests before the change and four afterwards. The final selection contained all three new matching offers. The Cooljobs fixture used its single detail slot for the matching title.

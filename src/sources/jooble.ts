@@ -53,8 +53,8 @@ export async function runJooble(
     // One API request and only page one. Never log the request URL, which contains the key.
     const query = queries.join(', ');
     let response: Response;
+    countRequest('listing');
     try {
-        countRequest('listing');
         response = await request(ENDPOINT + encodeURIComponent(key), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

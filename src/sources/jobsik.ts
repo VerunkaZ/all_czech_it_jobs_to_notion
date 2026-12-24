@@ -1,3 +1,4 @@
+import { untilLimit } from '../source-work.js';
 import * as cheerio from 'cheerio';
 import type { JobOffer } from '../types.js';
 import { canonicalId } from '../canonical.js';
@@ -76,7 +77,8 @@ export async function runJobsik(maxItems: number): Promise<JobOffer[]> {
 
   // Limit page discovery, but pass the entire last page to the shared filters.
   while (url && page <= MAX_PAGES_GUARD && all.length < maxItems) {
-    const html = await fetchText(url);
+    const html = await untilLimit(fetchText(url));
+    if (html === undefined) break;
     const pageOffers = parseJobsikListing(html, 'jobsik.cz/it');
     if (pageOffers.length === 0) break;
 

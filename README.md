@@ -40,7 +40,7 @@ flowchart TD
     G -->|No| K[Dataset only]
 ```
 
-Source adapters may apply their own filters, request limits, and result limits before the shared pipeline. The parent cap is applied after shared city/title filtering, identity deduplication, and checks for previously seen or existing Notion offers (except unique existing pages explicitly selected for backfill). It limits retained offers, not requests: source calls, query/location searches, pagination, and detail fetches can still make a run slow. Runners and their child-Actor searches are generally sequential. Missing fields are left empty. Deduplication uses offer IDs (including canonical URLs where supported), exact URLs already in Notion, and a key-value store of up to 20,000 IDs. Different URLs for the same vacancy can still produce duplicates; this is not semantic matching by employer and title.
+Source adapters may apply their own filters, request limits, and result limits before the shared pipeline. The parent cap is applied after shared city/title filtering, identity deduplication, and checks for previously seen or existing Notion offers (except unique existing pages explicitly selected for backfill). It limits retained offers, not requests: source calls, query/location searches, pagination, and detail fetches can still make a run slow. Up to two source runners can collect at once. Results are combined in registry order and Notion writes remain sequential. Missing fields are left empty. Deduplication uses offer IDs (including canonical URLs where supported), exact URLs already in Notion, and a key-value store of up to 20,000 IDs. Different URLs for the same vacancy can still produce duplicates; this is not semantic matching by employer and title.
 
 ## Input and defaults
 
@@ -53,9 +53,13 @@ Source adapters may apply their own filters, request limits, and result limits b
 | `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Title keyword groups; Data and BI is the Console default. When the Actor receives no group flags and no custom keywords, it applies the Console role defaults as a fallback. |
 | `customKeywords`, `excludeKeywords` | Additional title include/exclude phrases. A title must match at least one enabled include phrase. |
 | `maxItemsPerSource` | Console range 1–500; default 5. A maximum on retained source offers, not a guarantee of matching or written offers, nor a request-count limit. |
+| `maxCollectionSeconds` | Optional positive integer. Stop starting new collection requests after this many seconds. In-flight work may finish later. |
+| `maxCollectionRequests` | Optional positive integer. Each explicit listing or detail request during collection and each child Actor start counts once across all sources. |
 | `cities` | Console and runtime default Praha. Empty means no city restriction. Prague and recognized district aliases match; unknown locations and remote-only labels pass. Hybrid or multi-city locations must include a selected city; a known nonmatching city is not accepted solely because home office is mentioned. |
 | `notionDatabaseId` | Fallback database ID for Notion. |
 | `indeedExport`, `indeedExportWriteToNotion` | Authorized Czech JSON export, preview by default. A nonempty export runs independently of normal sources. |
+
+Both collection limits are off by default. When either prevents further work, the log reports `RUN_COLLECTION` as `incomplete`. The Actor still processes collected offers, fetches descriptions for selected offers and delivers them. These limits cannot guarantee a final run time or price.
 
 Saved run input overrides defaults. If the Actor receives neither role groups nor custom keywords, it uses Data and BI, the Console custom keywords and the default senior exclusion. An explicit exclusion list, including an empty one, takes precedence. The parent applies the per-source cap after city, title, deduplication, seen-ID and existing-Notion checks. Upstream search limits and source-specific candidate budgets can still prevent relevant offers from being discovered.
 

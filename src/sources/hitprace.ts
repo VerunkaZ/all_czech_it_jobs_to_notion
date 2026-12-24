@@ -1,3 +1,4 @@
+import { untilLimit } from '../source-work.js';
 import { load } from 'cheerio';
 import type { JobOffer } from '../types.js';
 
@@ -76,7 +77,9 @@ export async function runHitPrace(
 ): Promise<JobOffer[]> {
     const offers = new Map<string, JobOffer>();
     for (const { url, query } of hitPraceTargets(cities)) {
-        for (const offer of parseHitPraceListing(await fetchHtml(url), query)) {
+        const html = await untilLimit(fetchHtml(url));
+        if (html === undefined) break;
+        for (const offer of parseHitPraceListing(html, query)) {
             if (isHitPraceDataTitle(offer.title) && accepts(offer) && !offers.has(offer.id)) offers.set(offer.id, offer);
         }
     }

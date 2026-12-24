@@ -2,7 +2,7 @@ import * as cheerio from 'cheerio';
 import { log } from 'apify';
 import type { JobOffer } from '../types.js';
 import { canonicalId } from '../canonical.js';
-import { recordSourceError } from '../source-work.js';
+import { CollectionStopped, recordSourceError } from '../source-work.js';
 import { fetchText } from './fetch.js';
 
 /**
@@ -102,6 +102,7 @@ export async function runJobstack(queries: string[]): Promise<JobOffer[]> {
         html = await fetchText(url);
         successfulPages++;
       } catch (error) {
+        if (error instanceof CollectionStopped) break;
         firstError ??= error;
         recordSourceError(error);
         break;

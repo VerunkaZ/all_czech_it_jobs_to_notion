@@ -1,3 +1,5 @@
+import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { setImmediate as tick } from "node:timers/promises";
 
@@ -9,6 +11,7 @@ const io = vi.hoisted(() => ({
   call: vi.fn(),
   items: vi.fn(),
   request: vi.fn(),
+  detail: vi.fn(),
 }));
 vi.mock("apify", () => ({
   Actor: {
@@ -162,3 +165,252 @@ test("one stalled listing does not block the next two native sources and one fai
     listingRequests: 1,
   });
 });
+
+vi.mock("node:dns/promises", () => ({
+  Resolver: class {
+    async resolve4() {
+      return ["93.184.216.34"];
+    }
+    async resolve6() {
+      return [];
+    }
+  },
+}));
+vi.mock("node:https", () => ({ request: io.detail }));
+
+const pages = () =>
+  io.request.mock.calls
+    .filter(([url]) => String(url).endsWith("/pages"))
+    .map(([, init]) => JSON.parse(init.body));
+function incomplete(reason: string, requests: number) {
+  const prefix = "RUN_COLLECTION ";
+  const entry = io.warn.mock.calls.find(([line]) => line.startsWith(prefix));
+  expect(entry).toBeDefined();
+  expect(JSON.parse(entry![0].slice(prefix.length))).toMatchObject({
+    status: "incomplete",
+    reason,
+    requests,
+  });
+}
+test.each(["maxCollectionRequests", "maxCollectionSeconds"])(
+  "%s is an optional positive integer without a default",
+  (key) => {
+    const schema = JSON.parse(readFileSync(".actor/input_schema.json", "utf8"));
+    expect(schema.properties[key]).toMatchObject({
+      type: "integer",
+      minimum: 1,
+    });
+    expect(schema.properties[key]).not.toHaveProperty("default");
+    expect(schema.properties[key]).not.toHaveProperty("prefill");
+    expect(schema.required ?? []).not.toContain(key);
+  },
+);
+test.each([
+  ["maxCollectionRequests", 0],
+  ["maxCollectionRequests", 1.5],
+  ["maxCollectionRequests", Number.MAX_SAFE_INTEGER + 1],
+  ["maxCollectionSeconds", -1],
+  ["maxCollectionSeconds", "2"],
+  ["maxCollectionSeconds", null],
+])("rejects %s = %s before source or Notion I/O", async (key, value) => {
+  selection(childSources, { [key as string]: value });
+  await expect(import("../src/main.js")).rejects.toThrow(String(key));
+  expect(io.call).not.toHaveBeenCalled();
+  expect(io.request).not.toHaveBeenCalled();
+});
+test("two workers cannot both spend the final slot, and a selected listing still gets its full description", async () => {
+  selection(childSources, { maxCollectionRequests: 1 });
+  io.call.mockResolvedValue({ defaultDatasetId: "first" });
+  io.items.mockResolvedValue({
+    items: [
+      {
+        url: "https://www.jobs.cz/rpd/123/",
+        title: "Data Engineer",
+        location: "Brno",
+      },
+    ],
+  });
+  io.detail.mockImplementation((_url, _opts, callback) =>
+    Object.assign(new EventEmitter(), {
+      end() {
+        const res = Object.assign(new EventEmitter(), {
+          statusCode: 200,
+          headers: { "content-type": "text/html" },
+        });
+        callback(res);
+        res.emit(
+          "data",
+          Buffer.from(
+            '<script type="application/ld+json">{"@type":"JobPosting","title":"Data Engineer","description":"<p>Build reliable data pipelines.</p><ul><li>Use Python</li></ul>"}</script>',
+          ),
+        );
+        res.emit("end");
+      },
+    }),
+  );
+  await import("../src/main.js");
+  expect(io.call).toHaveBeenCalledTimes(1);
+  expect(io.items).toHaveBeenCalledTimes(1);
+  expect(io.detail).toHaveBeenCalledTimes(1);
+  expect(pages()).toHaveLength(1);
+  expect(JSON.stringify(pages()[0].children)).toContain("Use Python");
+  expect(JSON.stringify(io.data.mock.calls)).not.toContain("Use Python");
+  expect(quality("profesia.cz")).toMatchObject({
+    status: "skipped",
+    limitedBy: "request_limit",
+  });
+  incomplete("request_limit", 1);
+});
+test("both running searches finish after the deadline, but no follow-up query or waiting source starts", async () => {
+  selection(childSources, {
+    maxCollectionSeconds: 1,
+    searchQueries: ["data", "analytics"],
+  });
+  io.request.mockImplementationOnce(async () => {
+    now = 5000;
+    return Response.json({ results: [], has_more: false });
+  });
+  let n = 0;
+  io.call.mockImplementation(async () => {
+    const id = ++n;
+    await tick();
+    now = 6000;
+    return { defaultDatasetId: String(id) };
+  });
+  io.items.mockImplementation((id) => ({ items: [row(Number(id))] }));
+  await import("../src/main.js");
+  expect(io.call).toHaveBeenCalledTimes(2);
+  expect(io.items).toHaveBeenCalledTimes(2);
+  expect(pages().map((p) => p.properties.URL.url)).toEqual([
+    row(1).url,
+    row(2).url,
+  ]);
+  expect(quality("jobs.cz")).toMatchObject({
+    status: "partial",
+    limitedBy: "time_limit",
+    written: 1,
+  });
+  expect(quality("startupjobs.cz").status).toBe("skipped");
+  incomplete("time_limit", 2);
+});
+test("child starts and native pages draw from one budget and keep page one on interruption", async () => {
+  selection(["jobs.cz", "jobsik.cz"], { maxCollectionRequests: 2 });
+  io.call.mockResolvedValue({ defaultDatasetId: "first" });
+  io.items.mockResolvedValue({ items: [row(1)] });
+  const listings: string[] = [];
+  io.request.mockImplementation(async (url) => {
+    if (String(url).includes("api.notion.com"))
+      return Response.json({ results: [], has_more: false });
+    listings.push(String(url));
+    return new Response(
+      '<div class="job-item"><h2 class="job-item__title"><a href="/nabidka-101/">Data Engineer</a></h2></div><a href="?paginator-page=2">More</a>',
+    );
+  });
+  await import("../src/main.js");
+  expect(listings).toHaveLength(1);
+  expect(pages()).toHaveLength(2);
+  expect(quality("jobsik.cz")).toMatchObject({
+    status: "partial",
+    listingRequests: 1,
+    written: 1,
+  });
+  incomplete("request_limit", 2);
+});
+test("a native source retains a verified detail when the next detail is over budget", async () => {
+  selection(["itjobs.cz"], { maxCollectionRequests: 2 });
+  const base = "https://www.itjobs.cz/cz/volna-mista-v-it/";
+  const reads: string[] = [];
+  io.request.mockImplementation(async (url) => {
+    if (String(url).includes("api.notion.com"))
+      return Response.json({ results: [], has_more: false });
+    reads.push(String(url));
+    if (String(url).includes("/rss/"))
+      return new Response(
+        "<rss><channel><title>ITjobs.cz</title>" +
+          [1, 2]
+            .map(
+              (n) =>
+                "<item><title>Data Engineer</title><link>" +
+                base +
+                n +
+                "/</link><guid>" +
+                n +
+                "</guid></item>",
+            )
+            .join("") +
+          "</channel></rss>",
+        { headers: { "content-type": "application/rss+xml" } },
+      );
+    return new Response(
+      '<div id="job-refnum"><strong>1</strong></div><h1><span>Data Engineer</span></h1>' +
+        ["Popis", "Požadavky", "Nabídka"]
+          .map(
+            (h) => '<div class="job-texts"><h2>' + h + "</h2><p>SQL</p></div>",
+          )
+          .join("") +
+        '<table class="nostyle"><tr><td>Lokalita</td><td>Brno</td></tr></table>',
+      { headers: { "content-type": "text/html" } },
+    );
+  });
+  await import("../src/main.js");
+  expect(reads).toHaveLength(2);
+  expect(pages().map((p) => p.properties.URL.url)).toEqual([base + "1/"]);
+  expect(quality("itjobs.cz")).toMatchObject({
+    status: "partial",
+    listingRequests: 1,
+    detailRequests: 1,
+    writtenWithText: 1,
+  });
+  incomplete("request_limit", 2);
+});
+
+test.each([
+  "lever.co",
+  "greenhouse.io",
+  "jobstack.it",
+  "getjob.cz",
+  "cocuma.cz",
+])(
+  "%s distinguishes a budget stop from an HTTP error and retains available matches",
+  async (source) => {
+    vi.stubEnv("NOTION_TOKEN", undefined);
+    selection([source], {
+      maxCollectionRequests: 1,
+      searchQueries: ["data engineer", "python"],
+    });
+    io.request.mockImplementation(async () => {
+      if (source === "lever.co") return Response.json([]);
+      if (source === "greenhouse.io")
+        return Response.json({ jobs: [], meta: { total: 0 } });
+      if (source === "getjob.cz")
+        return Response.json({
+          nabidky: [
+            {
+              zdroj: { kind: "vlastni" },
+              slug: "data-engineer",
+              title: "Data Engineer",
+              location: "Brno",
+            },
+          ],
+          ma_dalsi: true,
+        });
+      return new Response(
+        source === "jobstack.it"
+          ? '<a href="/it-job/data-engineer/123">Data Engineer</a>'
+          : '<a class="job-thumbnail" href="/job/123"><p class="job-thumbnail-title">Data Engineer</p></a>',
+      );
+    });
+    await import("../src/main.js");
+    expect(io.request).toHaveBeenCalledTimes(1);
+    expect(quality(source)).toMatchObject({
+      status: "partial",
+      limitedBy: "request_limit",
+      matched: ["lever.co", "greenhouse.io"].includes(source) ? 0 : 1,
+    });
+    expect(quality(source)).not.toHaveProperty("reason");
+    expect(io.warn.mock.calls.some(([line]) => line.includes("board "))).toBe(
+      false,
+    );
+    incomplete("request_limit", 1);
+  },
+);

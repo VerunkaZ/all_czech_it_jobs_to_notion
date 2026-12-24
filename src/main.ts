@@ -1,4 +1,4 @@
-import { sourceWork, countRequest, failureReason, type SourceWork } from './source-work.js';
+import { sourceWork, countRequest, CollectionStopped, failureReason, type CollectionLimit, type SourceWork } from './source-work.js';
 import process from 'node:process';
 import { Actor, log } from 'apify';
 
@@ -67,6 +67,13 @@ function parseIndeedExport(rows: readonly unknown[], maxItems: number, accepts: 
 await Actor.init();
 
 const input = ((await Actor.getInput<Input>()) ?? {}) as Input;
+
+for (const name of ['maxCollectionSeconds', 'maxCollectionRequests'] as const) {
+    const value = input[name];
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < 1)) {
+        throw new Error(name + ' must be a positive safe integer');
+    }
+}
 
 // The local SDK fills schema defaults only when the schema is available.
 const groupNames = Object.keys(KEYWORD_GROUPS);
@@ -165,7 +172,7 @@ type SourceQuality = SourceWork & {
     collectionMs: number; notionMs: number; writtenWithText: number; writtenWithoutText: number;
     returned: number; valid: number; duplicates: number; kept: number;
     outsideCity: number; filteredOut: number; matched: number; written: number;
-    status: 'ok' | 'partial' | 'failed';
+    status: 'ok' | 'partial' | 'failed' | 'skipped';
 };
 const quality = new Map<JobOffer['source'], SourceQuality>();
 const reportFor = (source: JobOffer['source']): SourceQuality => {
@@ -189,11 +196,36 @@ function isValidOffer(offer: JobOffer): boolean {
         return false;
     }
 }
+// Check and reserve synchronously so the two workers cannot spend the same slot.
+const collectionStart = performance.now();
+let requests = 0;
+let stoppedBy: CollectionLimit | undefined;
+function collectionLimit(): CollectionLimit | undefined {
+    if (stoppedBy) return stoppedBy;
+    if (input.maxCollectionRequests !== undefined && requests >= input.maxCollectionRequests) {
+        stoppedBy = 'request_limit';
+    } else if (input.maxCollectionSeconds !== undefined && performance.now() - collectionStart >= input.maxCollectionSeconds * 1000) {
+        stoppedBy = 'time_limit';
+    }
+    return stoppedBy;
+}
+function reserve() {
+    const limit = collectionLimit();
+    if (!limit) requests++;
+    return limit;
+}
+
 async function collectSource(job: typeof jobs[number], source: JobOffer['source']): Promise<JobOffer[]> {
     const report = reportFor(source);
+    const limit = collectionLimit();
+    if (limit) {
+        report.limitedBy = limit;
+        report.status = 'skipped';
+        return [];
+    }
     const started = performance.now();
     try {
-        const offers = await sourceWork.run(report, job.run);
+        const offers = await sourceWork.run({ report, reserve }, job.run);
         if (!Array.isArray(offers)) throw new TypeError('Expected an array of offers');
         const valid = offers.filter(isValidOffer);
         const relevant = valid.filter((offer) => {
@@ -201,12 +233,16 @@ async function collectSource(job: typeof jobs[number], source: JobOffer['source'
             if (!matchesFilters(offer, keywords, excludeKeywords)) { report.filteredOut++; return false; }
             return true;
         });
-        if (report.reason) report.status = 'partial';
+        if (report.reason || report.limitedBy) report.status = 'partial';
         report.returned += offers.length;
         report.valid += valid.length;
         log.info('SOURCE_RESULT ' + source + ': returned=' + offers.length + ', relevant=' + relevant.length + ', limit=' + sourceLimit);
         return relevant;
     } catch (error) {
+        if (error instanceof CollectionStopped) {
+            report.status = 'partial';
+            return [];
+        }
         report.status = 'failed';
         report.reason ??= failureReason(error);
         log.warning('SOURCE_RESULT ' + source + ': failed ' + report.reason);
@@ -228,6 +264,9 @@ async function collectNext() {
     }
 }
 await Promise.all([collectNext(), collectNext()]);
+if (stoppedBy) {
+    log.warning('RUN_COLLECTION ' + JSON.stringify({ status: 'incomplete', reason: stoppedBy, requests }));
+}
 const collected = bySource.flat();
 
 // A vacancy may appear under several queries or sources. Spend one slot per eligible identity.
@@ -361,7 +400,12 @@ async function runGetJob(
         const url = new URL('https://getjob.cz/api/jobs/board');
         url.searchParams.set('obor', 'IT a technologie');
         url.searchParams.set('strana', String(page));
-        countRequest('listing');
+        try {
+            countRequest('listing');
+        } catch (error) {
+            if (error instanceof CollectionStopped) break;
+            throw error;
+        }
         const response = await fetch(url, { signal: AbortSignal.timeout(10000), redirect: 'error' });
         if (!response.ok) throw new Error('GetJob HTTP ' + response.status);
         const data = await response.json() as { nabidky?: unknown; ma_dalsi?: unknown };

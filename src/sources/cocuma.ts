@@ -1,3 +1,4 @@
+import { untilLimit } from '../source-work.js';
 import * as cheerio from 'cheerio';
 import type { JobOffer } from '../types.js';
 import { canonicalId } from '../canonical.js';
@@ -81,7 +82,8 @@ export async function runCocuma(
     const seenUrls = new Set<string>();
     const perQuery: JobOffer[] = [];
     for (let page = 1; page <= maxPages && perQuery.length < maxItems; page++) {
-      const html = await fetchText(cocumaListingUrl(query, page));
+      const html = await untilLimit(fetchText(cocumaListingUrl(query, page)));
+      if (html === undefined) return all.concat(perQuery);
       const offers = parseCocumaListing(html, query);
       if (offers.length === 0) break;
       for (const offer of offers) {

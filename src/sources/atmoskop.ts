@@ -1,4 +1,4 @@
-import { countRequest } from '../source-work.js';
+import { countRequest, untilLimit } from '../source-work.js';
 import { load } from 'cheerio';
 import { canonicalId } from '../canonical.js';
 import { readFullDescription } from '../description.js';
@@ -153,7 +153,8 @@ export async function runAtmoskop(maxItems: number, accepts: (offer: JobOffer) =
     const cap = Math.max(0, Math.min(500, maxItems));
     let checked = 0;
     for (let page = 1; page <= 5 && offers.length < cap; page++) {
-        const listing = await read(page === 1 ? LIST : LIST + '/' + page);
+        const listing = await untilLimit(read(page === 1 ? LIST : LIST + '/' + page));
+        if (listing === undefined) break;
         const links = parseAtmoskopLinks(listing);
         if (!links.length) {
             if (page === 1) throw new Error('Atmoskop listing contract not recognized');
@@ -164,7 +165,9 @@ export async function runAtmoskop(maxItems: number, accepts: (offer: JobOffer) =
             seen.add(url);
             // Bound detail calls even when the scope or extraction rejects every candidate.
             if (++checked > 40) return offers;
-            const offer = parseAtmoskopDetail(await read(url), url);
+            const html = await untilLimit(read(url));
+            if (html === undefined) return offers;
+            const offer = parseAtmoskopDetail(html, url);
             if (offer && accepts(offer)) offers.push(offer);
             if (offers.length >= cap) break;
         }

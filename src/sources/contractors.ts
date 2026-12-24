@@ -1,4 +1,4 @@
-import { countRequest } from '../source-work.js';
+import { countRequest, untilLimit } from '../source-work.js';
 import { load } from 'cheerio';
 import { canonicalId } from '../canonical.js';
 import { readFullDescription } from '../description.js';
@@ -101,13 +101,17 @@ export async function runContractors(maxItems: number, accepts: (offer:JobOffer)
     let url: string | null=LIST, checked=0;
     for(let page=0; page<5 && url && !visited.has(url) && offers.length<cap;page++){
         visited.add(url);
-        const listing=parseContractorsListing(await read(url));
+        const html = await untilLimit(read(url));
+        if (html === undefined) break;
+        const listing=parseContractorsListing(html);
         url=listing.next;
         for(const candidate of listing.jobs){
             if(seen.has(candidate.url)) continue;
             seen.add(candidate.url);
             if(++checked>40) return offers;
-            const offer=parseContractorsDetail(await read(candidate.url),candidate);
+            const detail = await untilLimit(read(candidate.url));
+            if (detail === undefined) return offers;
+            const offer=parseContractorsDetail(detail,candidate);
             if(offer && accepts(offer)) offers.push(offer);
             if(offers.length>=cap) break;
         }

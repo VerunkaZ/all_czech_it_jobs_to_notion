@@ -1,3 +1,4 @@
+import { untilLimit } from '../source-work.js';
 import { extractPageDescription } from '../page-description.js';
 import * as cheerio from 'cheerio';
 import type { JobOffer } from '../types.js';
@@ -31,7 +32,9 @@ export async function runTitans(maxItems: number, knownUrls: Set<string> = new S
         if (offers.length >= maxItems) break;
         // Skip offers already in Notion before spending a request on their detail page.
         if (knownUrls.has(url)) continue;
-        const offer = parseTitansDetail(await fetchText(url, undefined, 'detail'), url);
+        const html = await untilLimit(fetchText(url, undefined, 'detail'));
+        if (html === undefined) break;
+        const offer = parseTitansDetail(html, url);
         if (offer) offers.push(offer);
     }
     return offers;

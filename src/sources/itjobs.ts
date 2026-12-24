@@ -1,3 +1,4 @@
+import { untilLimit } from '../source-work.js';
 import { load } from 'cheerio';
 import { readFullDescription } from '../description.js';
 import type { JobOffer } from '../types.js';
@@ -74,7 +75,8 @@ export async function runItjobs(
     if (feed.url !== FEED) throw new Error('Unexpected ITjobs RSS URL');
     for (const candidate of parseItjobsRss(feed.body).slice(0, 60)) {
         if (acceptsCandidate && !acceptsCandidate({ ...candidate, id: 'itjobs.cz:' + candidate.id })) continue;
-        const page = await read(candidate.url);
+        const page = await untilLimit(read(candidate.url));
+        if (!page) break;
         const offer = parseItjobsDetail(page.body, candidate, page.url);
         if (offer && accepts(offer)) offers.push(offer);
         if (offers.length >= cap) break;

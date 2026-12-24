@@ -155,6 +155,18 @@
       "minimum": 1,
       "maximum": 500
     },
+    "maxCollectionSeconds": {
+      "title": "Collection time limit (seconds)",
+      "type": "integer",
+      "description": "Stop starting new searches after this time. Running requests, final descriptions and delivery may finish later. Leave empty for no limit.",
+      "minimum": 1
+    },
+    "maxCollectionRequests": {
+      "title": "Collection request limit",
+      "type": "integer",
+      "description": "Limit listing and detail requests during collection across all sources. Each child Actor start counts once. Final descriptions and delivery are excluded. Leave empty for no limit.",
+      "minimum": 1
+    },
     "notionDatabaseId": {
       "title": "Notion database ID",
       "type": "string",

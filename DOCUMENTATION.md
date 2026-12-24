@@ -74,6 +74,14 @@ Jobs.cz, Profesia, Glassdoor, StartupJobs and Cocuma use each exact search strin
 
 Canonical identities recognize Jobs.cz posting IDs across Jobs.cz subdomains, and Titans uses a reference code where available. Other adapters use canonical URLs or source-specific IDs. Alternate URLs and source-specific IDs can identify the same vacancy differently; query-string stripping can also collapse different deep links. There is no semantic employer/title matching and no atomic cross-run reservation of an ID. Avoid overlapping runs if duplicate protection matters.
 
+### Optional collection limits
+
+`maxCollectionSeconds` and `maxCollectionRequests` accept positive safe integers. Both may be omitted. Invalid values stop the run before the Notion lookup or any source requests. The clock starts after the lookup and loading seen IDs, immediately before source collection.
+
+Both workers share one counter. Each explicit source request during collection, including a failed attempt, feed, dictionary, native detail or explicit redirect hop, uses one slot. Each child Actor invocation uses one slot regardless of internal requests. Automatic transport redirects, SDK polling, child dataset reads, post-selection description enrichment and Notion operations are outside the budget. A source may need multiple reads before it can return a valid offer.
+
+When a limit blocks new work, running requests can finish. Completed offers go through the usual filters and delivery. A slow response or final description fetch can extend elapsed time beyond the limit. The limit does not cancel child runs or cap charges. A warning records the first limit that prevented work. Spending the last available slot with no work left does not trigger a warning.
+
 ### Description enrichment and Notion
 
 With Notion configured and active, the same enrichment step processes matching new offers from all selected sources. It keeps eligible source-provided text, attempts supported HTML details, and can follow one HTTP redirect to the first public destination, including a company careers page.
@@ -94,12 +102,14 @@ See [NOTION-PAGE.md](NOTION-PAGE.md) for the property mapping. Source uses the e
 |---|---|
 | `SOURCE_RESULT` | Runner returned and relevant counts, or a failure reason. A runner may succeed with zero offers. |
 | `SOURCE_QUALITY` | returned, valid, duplicates, kept, outsideCity, filteredOut, matched, written, status. Counts describe records returned by that runner, not every page or candidate internally discarded. `written` counts successfully created Notion pages, including metadata-only pages. Titans aliases are grouped. The work counters below explain how much work produced those records. |
+| `RUN_COLLECTION` | A budget interruption logs `status: incomplete`, `reason` (`request_limit` or `time_limit`) and the number of admitted `requests`. This is a collection warning independent of Notion delivery and platform run status. |
 | `RUN_TIMING` | Milliseconds spent reading existing Notion URLs (`notionLookupMs`), enriching descriptions across sources (`enrichmentMs`) and delivering new cards or backfills (`notionWriteMs`). |
 | `NOTION_DESCRIPTION` | Aggregate complete, missing, redirects, secondRedirect and refused counts. "Complete" means accepted by the extractor; it does not prove that the entire original page was reproduced. |
 | `NOTION_SYNC` | written, partial, failed, preview_only, skipped_missing_config or skipped_no_matches. A page may succeed without a description. |
 
 Per-source fields in `SOURCE_QUALITY`
 
+- `limitedBy` records a collection limit for an interrupted adapter (`partial`) or a source that could not start (`skipped`).
 - `status` distinguishes a completed adapter (`ok`), a reported partial result (`partial`) and a failed adapter (`failed`). Jobstack reports partial coverage when a page fails after another page succeeds. Lever and Greenhouse report partial coverage when individual board requests fail but some succeed. The first detected failure supplies a bounded `reason`, such as `http_503`, `timeout`, `missing_configuration` or `unexpected_format`. An empty result alone does not establish that the source had no vacancies.
 
 - `collectionMs` measures the adapter and shared relevance checks, including failed attempts. Source durations can overlap and should not be added to estimate elapsed run time. Shared enrichment is timed once because its requests can overlap.
