@@ -29,9 +29,17 @@ function text(value: unknown): string | null {
     if (typeof value !== 'string') return null;
     return value.replace(/\s+/g, ' ').trim() || null;
 }
-function jobPostings(html: string): Record<string, any>[] {
+
+type JobLocation = { address?: { addressLocality?: unknown } };
+type Posting = Record<string, unknown> & {
+    validThrough?: string;
+    hiringOrganization?: { name?: unknown };
+    jobLocation?: JobLocation | JobLocation[];
+};
+
+function jobPostings(html: string): Posting[] {
     const $ = load(html);
-    const out: Record<string, any>[] = [];
+    const out: Posting[] = [];
     for (const script of $('script[type="application/ld+json"]').toArray()) {
         try {
             const queue: unknown[] = [JSON.parse($(script).text())];
@@ -39,7 +47,7 @@ function jobPostings(html: string): Record<string, any>[] {
                 const entry = queue.pop();
                 if (Array.isArray(entry)) { queue.push(...entry.slice(0, 1000)); continue; }
                 if (!entry || typeof entry !== 'object') continue;
-                const rec = entry as Record<string, any>;
+                const rec = entry as Posting;
                 if ([rec['@type']].flat().includes('JobPosting')) out.push(rec);
                 for (const key of ['@graph', 'mainEntity', 'itemListElement', 'item']) if (rec[key]) queue.push(rec[key]);
             }

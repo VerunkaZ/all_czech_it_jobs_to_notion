@@ -203,8 +203,8 @@ export async function backfillDescription(offer: JobOffer, pageId: string, token
         const more = nextCursor(data);
         if (data.results.length || more) {
             // Legacy generated-only placeholders must be reviewed separately. Never archive or replace a block here.
-            const old = data.results as any[];
-            const strings = (b: any) => b.paragraph?.rich_text?.map((t:any) => t.text?.content ?? '').join('') ?? '';
+            const old = data.results as TextBlock[];
+            const strings = (b: TextBlock) => b.paragraph?.rich_text?.map((t) => t.text?.content ?? '').join('') ?? '';
             if (!data.has_more && old.length > 0 && old.every(b => b.type === 'paragraph' &&
                 (strings(b) === 'Original URL: ' + offer.url || /^Captured: \d{4}-\d{2}-\d{2}T[0-9:.]+Z$/.test(strings(b))))) return 'generated-only-review';
             return 'nonempty';

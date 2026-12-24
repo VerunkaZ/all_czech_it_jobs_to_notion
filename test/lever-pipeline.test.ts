@@ -1,7 +1,8 @@
+import type { CapturedRequest, DatasetRow } from './notion-fixture-types.js';
 import {expect,test,vi} from 'vitest';
-const state=vi.hoisted(()=>({dataset:[] as any[], requests:[] as any[], seen:[] as string[]}));
+const state=vi.hoisted(()=>({dataset:[] as DatasetRow[], requests:[] as CapturedRequest[], seen:[] as string[]}));
 const board={site:'fixture',company:'Fixture Co',region:'global'};
-vi.mock('apify',()=>({Actor:{init:vi.fn(),exit:vi.fn(),getInput:vi.fn(async()=>({sources:['lever.co'],leverBoards:[{site:'fixture',company:'Fixture Co',region:'global'}],groupDataBi:true,cities:['Brno'],maxItemsPerSource:5,notionDatabaseId:'fixture-db'})),getValue:vi.fn(async()=>[]),setValue:vi.fn(async(_key:string,ids:string[])=>{state.seen=ids}),pushData:vi.fn(async(x:any[])=>state.dataset.push(...x))},log:{info:vi.fn(),warning:vi.fn(),error:vi.fn(),debug:vi.fn()}}));
+vi.mock('apify',()=>({Actor:{init:vi.fn(),exit:vi.fn(),getInput:vi.fn(async()=>({sources:['lever.co'],leverBoards:[{site:'fixture',company:'Fixture Co',region:'global'}],groupDataBi:true,cities:['Brno'],maxItemsPerSource:5,notionDatabaseId:'fixture-db'})),getValue:vi.fn(async()=>[]),setValue:vi.fn(async(_key:string,ids:string[])=>{state.seen=ids}),pushData:vi.fn(async(x:DatasetRow[])=>state.dataset.push(...x))},log:{info:vi.fn(),warning:vi.fn(),error:vi.fn(),debug:vi.fn()}}));
 vi.mock('node:dns/promises',()=>({Resolver:class{async resolve4(){return [];} async resolve6(){return [];}}}));
 const api='https://api.lever.co/v0/postings/fixture?mode=json&limit=50&skip=0';
 const url=(n:number)=>'https://jobs.lever.co/fixture/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa'+n;
@@ -9,11 +10,11 @@ const row=(n:number,title:string,city:string)=>({id:url(n).split('/').at(-1),tex
 const FULL='Role\n• Full responsibility\n\nRequirements\n• SQL and Python\n\nClosing details.';
 test('actual Actor entry point: only Brno match, full list-only text plus URL in Notion, no description in Apify data',async()=>{
     vi.stubEnv('NOTION_TOKEN','fixture-token');vi.stubEnv('notion_database_id','fixture-db');
-    vi.stubGlobal('fetch',vi.fn(async(input:string,init:any)=>{
+    vi.stubGlobal('fetch',vi.fn(async(input:string,init:RequestInit)=>{
         const u=String(input);
         if(u===api)return new Response(JSON.stringify([row(1,'Data Engineer','Brno'),row(1,'Data Engineer','Brno'),row(2,'Data Engineer','Praha'),row(3,'Sales Assistant','Brno')]),{headers:{'content-type':'application/json'}});
-        if(u.startsWith('https://api.notion.com/v1/')){const body=JSON.parse(init.body);state.requests.push({u,body});return new Response(JSON.stringify(u.endsWith('/query')?{results:[],has_more:false}:{id:'fixture-page'}));}
+        if(u.startsWith('https://api.notion.com/v1/')){const body=JSON.parse(init.body as string);state.requests.push({u,body});return new Response(JSON.stringify(u.endsWith('/query')?{results:[],has_more:false}:{id:'fixture-page'}));}
         throw Error('unexpected network URL');
     }));
-    try{await import('../src/main.js');expect(state.dataset).toHaveLength(1);expect(state.dataset[0]).not.toHaveProperty('descriptionText');expect(state.dataset[0].url).toBe(url(1));const create=state.requests.find(x=>x.u.endsWith('/pages')).body;const content=create.children[0].toggle.children;expect(content[0].paragraph.rich_text[0].text.content).toBe(FULL);expect(content[1].paragraph.rich_text[1].text.link.url).toBe(url(1));expect(create.properties.Company.rich_text[0].text.content).toBe(board.company);expect(state.seen).toEqual([url(1)]);}finally{vi.unstubAllEnvs();vi.unstubAllGlobals();}
+    try{await import('../src/main.js');expect(state.dataset).toHaveLength(1);expect(state.dataset[0]).not.toHaveProperty('descriptionText');expect(state.dataset[0].url).toBe(url(1));const create=state.requests.find(x=>x.u.endsWith('/pages'))!.body;const content=create.children![0].toggle.children;expect(content[0].paragraph.rich_text[0].text.content).toBe(FULL);expect(content[1].paragraph.rich_text[1].text.link!.url).toBe(url(1));expect(create.properties!.Company.rich_text[0].text.content).toBe(board.company);expect(state.seen).toEqual([url(1)]);}finally{vi.unstubAllEnvs();vi.unstubAllGlobals();}
 });

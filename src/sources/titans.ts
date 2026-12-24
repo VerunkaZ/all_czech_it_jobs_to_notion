@@ -82,6 +82,17 @@ export function parseTitansListing(html: string): string[] {
     return [...urls];
 }
 
+type SalaryRange = { minValue?: number | string; maxValue?: number | string; currency?: string };
+type Posting = {
+    '@type'?: string;
+    '@graph'?: Posting[];
+    title?: unknown;
+    jobLocation?: { address?: { addressLocality?: unknown }; addressLocality?: unknown };
+    baseSalary?: SalaryRange & { value?: SalaryRange };
+    hiringOrganization?: { name?: unknown };
+    identifier?: { value?: unknown };
+};
+
 /**
  * Parses one Titans detail page using its schema.org JobPosting JSON-LD block.
  * Returns null for offers that are already filled or cannot be read.
@@ -92,15 +103,15 @@ export function parseTitansDetail(html: string, url: string): JobOffer | null {
     // Filled offers carry the "Úspěšně obsazen" status. Skip them.
     if ($('body').text().includes('Úspěšně obsazen')) return null;
 
-    let posting: any = null;
+    let posting = null as Posting | null;
     $('script[type="application/ld+json"]').each((_, el) => {
         if (posting) return;
         try {
-            const data = JSON.parse($(el).contents().text());
+            const data: Posting | Posting[] = JSON.parse($(el).contents().text());
             const top = Array.isArray(data) ? data : [data];
             // The JobPosting sits inside @graph on the live pages, so look one level deeper.
-            const list = top.flatMap((entry: any) => (Array.isArray(entry?.['@graph']) ? entry['@graph'] : [entry]));
-            posting = list.find((entry: any) => entry?.['@type'] === 'JobPosting') ?? null;
+            const list = top.flatMap((entry) => (Array.isArray(entry?.['@graph']) ? entry['@graph'] : [entry]));
+            posting = list.find((entry) => entry?.['@type'] === 'JobPosting') ?? null;
         } catch {
             // Ignore blocks that are not valid JSON.
         }
@@ -149,7 +160,7 @@ function displayedSalary($: cheerio.CheerioAPI): string | null {
  * Formats the CZK monthly range. The JSON-LD unitText says "DAY", but the page
  * shows the amount per month, so the unit is not read from the JSON-LD.
  */
-function formatSalary(baseSalary: any): string | null {
+function formatSalary(baseSalary: Posting['baseSalary']): string | null {
     const value = baseSalary?.value ?? baseSalary;
     const min = value?.minValue;
     const max = value?.maxValue;

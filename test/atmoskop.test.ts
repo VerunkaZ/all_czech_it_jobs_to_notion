@@ -1,3 +1,4 @@
+import type { PageBody } from './notion-fixture-types.js';
 import { test, expect, vi, afterEach } from 'vitest';
 import { parseAtmoskopLinks, parseAtmoskopDetail, runAtmoskop, readAtmoskopHtml } from '../src/sources/atmoskop.js';
 import { matchesCity, matchesFilters } from '../src/filters.js';
@@ -32,12 +33,12 @@ test('uses actual shared filter and Notion writer, source capped, body preserves
     const read = vi.fn(async (u: string) => { if (!pages.has(u)) throw Error('unexpected fetch'); return pages.get(u)!; });
     const offers = await runAtmoskop(1,o=>matchesCity(o,['Praha'])&&matchesFilters(o,['Data Engineer'],[]),read);
     expect(offers.map(o=>o.url)).toEqual([url('1')]);
-    const requests: any[]=[];
-    vi.stubGlobal('fetch',async (_url:string, init:any)=>{ requests.push(JSON.parse(init.body)); return new Response(JSON.stringify({id:'synthetic-page'}),{status:200}); });
+    const requests: PageBody[]=[];
+    vi.stubGlobal('fetch',async (_url:string, init:RequestInit)=>{ requests.push(JSON.parse(init.body as string)); return new Response(JSON.stringify({id:'synthetic-page'}),{status:200}); });
     const result = await pushToNotion(offers,'fixture-token','fixture-db');
     expect(result.created).toBe(1);
     expect(requests[0].properties.Source.select.name).toBe('atmoskop.cz');
-    expect(requests[0].children[0].toggle.children[0].paragraph.rich_text[0].text.content).toBe(FULL);
+    expect(requests[0].children![0].toggle.children[0].paragraph.rich_text[0].text.content).toBe(FULL);
     expect(requests).toHaveLength(1);
 });
 test('source rejects unrecognized listing and stops on denial', async () => {
@@ -51,7 +52,7 @@ test('source rejects unrecognized listing and stops on denial', async () => {
 });
 
 test('native rendered HTML contract without JSON-LD, structurally faithful sanitized excerpt', () => {
-    const id = url('1').split('/').at(-1);
+    const id = url('1').split('/').at(-1)!;
     const html = `<div class="jobDescriptionDetail_JobDescriptionDetail__SJpTn">
       <div><h1>Data Engineer</h1><div class="jobDescriptionDetail_JobDescriptionDetail__aboutCompany__bSVbb">
         <div class="jobDescriptionDetail_JobDescriptionDetail__aboutCompanyInfo__ciCGp"><span>Fixture Co</span></div>

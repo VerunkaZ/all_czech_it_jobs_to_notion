@@ -1,3 +1,4 @@
+import type { DatasetRow, PageBody } from "./notion-fixture-types.js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const io = vi.hoisted(() => ({
@@ -152,7 +153,7 @@ test("counts native redirects and separates lookup, failed writes and cards with
     ],
   });
   const base = "https://www.itjobs.cz/cz/volna-mista-v-it/";
-  const pages: any[] = [];
+  const pages: PageBody[] = [];
   io.request.mockImplementation(async (arg, init) => {
     const url = String(arg);
     if (url.endsWith("/query")) {
@@ -191,7 +192,8 @@ test("counts native redirects and separates lookup, failed writes and cards with
   expect(pages).toHaveLength(3);
   expect(pages[0].children).toBeUndefined();
   expect(
-    pages[2].children[0].toggle.children[0].paragraph.rich_text[0].text.content,
+    pages[2].children![0].toggle.children[0].paragraph.rich_text[0].text
+      .content,
   ).toContain("Nabídka");
   expect(io.detail).not.toHaveBeenCalled();
   expect(JSON.stringify(io.data.mock.calls)).not.toContain("Fixture body");
@@ -448,7 +450,7 @@ test("Cooljobs applies the title filter before allocating a single detail slot",
     "https://www.cooljobs.eu/cz",
     "https://www.cooljobs.eu/cz/job/2",
   ]);
-  expect(io.data.mock.calls[0][0].map((row) => row.url)).toEqual([
+  expect(io.data.mock.calls[0][0].map((row: DatasetRow) => row.url)).toEqual([
     "https://www.cooljobs.eu/2",
   ]);
 });
@@ -644,7 +646,7 @@ async function descriptionRun(
   io.items.mockResolvedValue({
     items: [{ title: role, location: "Brno", url: vacancy, ...fields }],
   });
-  const pages: any[] = [];
+  const pages: PageBody[] = [];
   io.request.mockImplementation(async (arg, init) => {
     if (arg.endsWith("/query"))
       return Response.json({ results: [], has_more: false });
@@ -770,9 +772,9 @@ test("successful employer detail supersedes the preview and retains the original
     ],
     { description_text: "private-fixture..." },
   );
-  const content = page.children[0].toggle.children;
+  const content = page.children![0].toggle.children;
   expect(content[0].paragraph.rich_text[0].text.content).toBe(expectedText);
-  expect(content[1].paragraph.rich_text[1].text.link.url).toBe(vacancy);
+  expect(content[1].paragraph.rich_text[1].text.link!.url).toBe(vacancy);
   expect(record("DESCRIPTION_COVERAGE jobs.cz: ")).toMatchObject({
     complete: 1,
     missing: 0,

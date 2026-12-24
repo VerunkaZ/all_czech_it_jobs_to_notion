@@ -2,7 +2,7 @@
 
 ## Automated checks
 
-The previous lint command stopped at a missing ESLint configuration. TypeScript ESLint now checks source and tests, including explicit `any` usage. On the locked install it reported 53 errors for that rule. Prettier reported 73 files. Generated `dist/` is excluded. No bulk formatting was applied.
+On `e61c375`, ESLint reported 53 explicit `any` errors (15 in source files and 38 in tests). Typing the source records and simulated payloads cleared all 53 without changing the lint rules. The compiled Actor JavaScript matched the baseline byte for byte. Prettier still reported 73 files. Generated `dist/` is excluded. No bulk formatting was applied.
 
 The workflow uses Node 24, read-only repository permissions and no service credentials. The test process blocks ordinary Node socket connections and global fetch. Local scoped verification passed 189 tests with this guard. CI runs the full test command and reports lint, formatting and audit failures independently. A passing scoped run does not establish a passing workflow.
 

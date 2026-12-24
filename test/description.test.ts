@@ -1,3 +1,4 @@
+import type { PageBody, Toggle } from './notion-fixture-types.js';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { buildDescriptionToggle, readFullDescription } from '../src/description.js';
 import { pushToNotion, backfillDescription } from '../src/notion.js';
@@ -48,10 +49,10 @@ describe('buildDescriptionToggle', () => {
     });
 
     it('builds a collapsed toggle labelled Job Description with paragraphs and original URL at the end', () => {
-        const block = buildDescriptionToggle(offer(FULL)) as any;
+        const block = buildDescriptionToggle(offer(FULL))!;
         expect(block.type).toBe('toggle');
         expect(block.toggle.rich_text[0].text.content).toBe('Job Description');
-        const texts = block.toggle.children.map((b: any) => b.paragraph.rich_text[0].text.content);
+        const texts = block.toggle.children.map((b) => b.paragraph.rich_text[0].text.content);
         expect(texts.join('')).toContain('  Build data pipelines');
         expect(texts.at(-1)).toBe('Original URL: ');
     });
@@ -59,9 +60,9 @@ describe('buildDescriptionToggle', () => {
 
 describe('pushToNotion', () => {
     it('writes offers from different sources with the source name as a select option', async () => {
-        const creates: any[] = [];
-        vi.stubGlobal('fetch', async (_url: string, init: any) => {
-            creates.push(JSON.parse(init.body));
+        const creates: PageBody[] = [];
+        vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+            creates.push(JSON.parse(init.body as string));
             return new Response(JSON.stringify({ id: `page-${creates.length}` }), { status: 200 });
         });
         const linkedin = {
@@ -104,9 +105,9 @@ describe('pushToNotion', () => {
     }, 20000);
 
     it('creates one page with the toggle and no separate Job Description property or patch', async () => {
-        const calls: { url: string; method: string; body: any }[] = [];
-        vi.stubGlobal('fetch', async (url: string, init: any) => {
-            const body = init?.body ? JSON.parse(init.body) : undefined;
+        const calls: { url: string; method: string; body: PageBody }[] = [];
+        vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+            const body = init?.body ? JSON.parse(init.body as string) : undefined;
             calls.push({ url: String(url), method: init?.method ?? 'GET', body });
             if (String(url).endsWith('/pages') && init.method === 'POST') {
                 return new Response(JSON.stringify({ id: '2a3b4c5d-0000-4000-8000-000000000001' }), { status: 200 });
@@ -125,7 +126,7 @@ describe('pushToNotion', () => {
 
     it('omits children when text is missing and sends no link request', async () => {
         const calls: string[] = [];
-        vi.stubGlobal('fetch', async (url: string, init: any) => {
+        vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
             calls.push(init?.method ?? 'GET');
             return new Response(JSON.stringify({ id: 'abc' }), { status: 200 });
         });
@@ -136,12 +137,12 @@ describe('pushToNotion', () => {
     it('backfills an empty existing page, verifies child text, and does not duplicate on a later pass', async () => {
         const page = '2a3b4c5d-0000-4000-8000-000000000001';
         const block = '2a3b4c5d-0000-4000-8000-000000000002';
-        let saved: any[] = [];
+        let saved: Toggle[] = [];
         let patches = 0;
-        vi.stubGlobal('fetch', async (url: string, init: any) => {
+        vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
             if (init.method === 'PATCH') {
                 expect(url).toContain('/blocks/' + page + '/children');
-                const body = JSON.parse(init.body);
+                const body = JSON.parse(init.body as string);
                 expect(body.properties).toBeUndefined();
                 saved = body.children;
                 patches++;

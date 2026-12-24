@@ -91,7 +91,7 @@ export async function runStartupJobs(queries: string[], maxItems: number): Promi
     });
     const items = await readDataset(run.defaultDatasetId);
     log.info(`startupjobs.cz: ${items.length} items from ${STARTUPJOBS_CZ_ACTOR}`);
-    return items.map((item: any) => toStartupOffer(item, queries.join(', ')));
+    return items.map((item) => toStartupOffer(item, queries.join(', ')));
 }
 
 /**
@@ -155,7 +155,14 @@ export async function runGlassdoorJobs(queries: string[], maxItems: number, citi
     return offers;
 }
 
-function toGlassdoorOffer(item: any, query: string): JobOffer {
+// The child datasets use different names for the same optional text fields.
+type StoreItem = Record<string, unknown> & Partial<Record<
+    'url' | 'jobUrl' | 'link' | 'title' | 'jobTitle' | 'position' | 'name' |
+    'company' | 'companyName' | 'employer' | 'employerName' | 'location' | 'city' |
+    'locationName' | 'salary' | 'salaryText' | 'query', string | null
+>>;
+
+function toGlassdoorOffer(item: StoreItem, query: string): JobOffer {
     return toOffer('glassdoor.com', {
         ...item,
         title: item.title ?? item.jobTitle ?? item.position ?? item.name,
@@ -165,7 +172,7 @@ function toGlassdoorOffer(item: any, query: string): JobOffer {
     }, item.url ?? item.jobUrl ?? item.link ?? '', query);
 }
 
-function toStartupOffer(item: any, fallbackQuery: string): JobOffer {
+function toStartupOffer(item: Record<string, unknown>, fallbackQuery: string): JobOffer {
     const url: string = String(item.url ?? item.jobUrl ?? item.link ?? '');
     const text = (v: unknown): string | null => {
         if (v === null || v === undefined || v === '') return null;
@@ -186,7 +193,7 @@ function toStartupOffer(item: any, fallbackQuery: string): JobOffer {
     };
 }
 
-async function readDataset(datasetId: string): Promise<any[]> {
+async function readDataset(datasetId: string): Promise<StoreItem[]> {
     const { items } = await Actor.apifyClient.dataset(datasetId).listItems();
     return items;
 }
@@ -195,7 +202,7 @@ async function readDataset(datasetId: string): Promise<any[]> {
  * Maps a raw item from a store Actor into our JobOffer shape.
  * Field names differ per Actor, so this reads the common candidates.
  */
-function toOffer(source: JobOffer['source'], item: any, fallbackUrl: string, query: string): JobOffer {
+function toOffer(source: JobOffer['source'], item: StoreItem, fallbackUrl: string, query: string): JobOffer {
     const url: string = item.url ?? item.jobUrl ?? item.link ?? fallbackUrl;
     const title: string = item.title ?? item.position ?? item.name ?? '';
     // Jobs.cz detail pages sometimes return "Detail pozice | <company>" as the company.
