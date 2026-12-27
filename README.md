@@ -2,6 +2,30 @@
 
 A TypeScript Apify Actor that collects and normalizes Czech IT and Data job listings, filters them by role and location, deduplicates results, and optionally writes matching offers to Notion. The GitHub source describes the current implementation; deployed Apify builds and live source availability are tracked separately.
 
+## First run
+
+Select only sources you are authorized to use. For example, choose Praha, Data and BI, and a cap of three offers per source. Review the selected sources before starting. Leaving the selection at its default enables 27 source IDs. Platform usage and paid child Actors can incur charges even when no offers match. The offer cap does not limit those charges.
+
+For a dataset-only run, use an environment without Notion credentials. Clearing the database field alone does not disable a connection configured through environment variables. Never put tokens in input JSON.
+
+The **Job metadata** output links to the default dataset. Each result includes the original listing URL. The [dataset schema](.actor/dataset_schema.json) describes the fields. Here is a synthetic row.
+
+```json
+{
+  "id": "https://example.org/jobs/42",
+  "source": "jobs.cz",
+  "title": "Data Analyst",
+  "company": "Example Company",
+  "location": "Praha",
+  "salary": null,
+  "url": "https://example.org/jobs/42",
+  "query": "data analyst",
+  "scrapedAt": "2026-12-27T09:34:52.000Z"
+}
+```
+
+With Notion configured, the Actor saves available descriptions in job cards only. A card can contain just metadata and the link. If results are missing, check [the run log](DOCUMENTATION.md#logs-and-troubleshooting) for source failures, collection limits and description coverage. Include the run ID, build, source and a redacted error when reporting a problem.
+
 ## Sources
 
 The repository input schema defaults to 27 source selections (26 runner groups, because both Titans selections share one runner and budget). The default cap is five retained offers per source.
@@ -32,12 +56,12 @@ flowchart TD
     B --> C[Cross-source identity dedupe]
     C --> D[Skip seen and existing Notion URLs]
     D --> E[Apply per-source retained-offer cap]
-    E --> F[Parent dataset: metadata only]
-    F --> G{Notion configured and not preview?}
-    G -->|Yes| H[Enrich descriptions]
-    H --> I[Create Notion page; append and verify long descriptions]
+    E --> F{Notion configured and not preview?}
+    F -->|Yes| G[Enrich descriptions and recheck identities]
+    G --> H[Push metadata for new offers to the dataset]
+    H --> I[Create Notion pages and verify long descriptions]
     I --> J[Save completed descriptions as seen]
-    G -->|No| K[Dataset only]
+    F -->|No| K[Push metadata to the dataset only]
 ```
 
 Source adapters may apply their own filters, request limits, and result limits before the shared pipeline. The parent cap is applied after shared city/title filtering, identity deduplication, and checks for previously seen or existing Notion offers (except unique existing pages explicitly selected for backfill). It limits retained offers, not requests: source calls, query/location searches, pagination, and detail fetches can still make a run slow. Up to two source runners can collect at once. Results are combined in registry order and Notion writes remain sequential. Missing fields are left empty. Deduplication uses offer IDs (including canonical URLs where supported), exact URLs already in Notion, and a key-value store of up to 20,000 IDs. Different URLs for the same vacancy can still produce duplicates; this is not semantic matching by employer and title.
