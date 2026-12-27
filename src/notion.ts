@@ -17,11 +17,12 @@ let lastRequestAt = 0;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/**
- * Calls the Notion API with spacing between requests and retries on 429.
- * Uses the Retry-After header when Notion sends one, otherwise backs off exponentially.
- */
-async function notionRequest(url: string, method: string, token: string, body: unknown): Promise<Response> {
+// Database queries use POST but are read-only. Never replay a write after an uncertain result.
+async function notionRequest(
+    url: string, method: 'GET' | 'POST' | 'PATCH', token: string, body: unknown, parseBody = true,
+) {
+    const read = method === 'GET' || (method === 'POST' && url.endsWith('/query'));
+    let readRetries = 0;
     const init = {
         method,
         headers: {
@@ -37,8 +38,29 @@ async function notionRequest(url: string, method: string, token: string, body: u
         if (wait > 0) await sleep(wait);
         lastRequestAt = Date.now();
 
-        const res = await fetch(url, init);
-        if (res.status !== 429 || attempt >= MAX_ATTEMPTS) return res;
+        const canRetryRead = read && readRetries < 2 && attempt < MAX_ATTEMPTS;
+        let res: Response;
+        try {
+            res = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
+            if (res.ok) {
+                const data: unknown = parseBody ? await res.json() : undefined;
+                return { ok: true, status: res.status, data };
+            }
+        } catch (error) {
+            // A connection can fail while reading the body. Invalid JSON is not a transport failure.
+            if (!canRetryRead || !(error instanceof TypeError ||
+                (error instanceof Error && error.name === 'TimeoutError'))) throw error;
+            readRetries++;
+            continue;
+        }
+        if (canRetryRead && [500, 502, 503, 504].includes(res.status)) {
+            readRetries++;
+            await res.body?.cancel().catch(() => undefined);
+            continue;
+        }
+        if (res.status !== 429 || attempt >= MAX_ATTEMPTS) {
+            return { ok: false, status: res.status, data: undefined };
+        }
 
         const retryAfter = Number(res.headers.get('retry-after'));
         const delayMs = retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt;
@@ -89,7 +111,7 @@ async function appendAndVerify(pageId: string, description: Description, token: 
         if (!batch.length) return false;
         const response = await notionRequest(`${NOTION_API}/blocks/${toggleId ?? pageId}/children`, 'PATCH', token, body);
         if (!response.ok) return false;
-        const data = await response.json() as { results?: { id?: string; type?: string }[] };
+        const data = response.data as { results?: { id?: string; type?: string }[] };
         if (!toggleId) {
             const block = data.results?.[0];
             if (block?.type !== 'toggle' || !block.id || !blockId.test(block.id)) return false;
@@ -106,7 +128,7 @@ async function appendAndVerify(pageId: string, description: Description, token: 
         if (cursor) params.set('start_cursor', cursor);
         const read = await notionRequest(`${NOTION_API}/blocks/${toggleId}/children?${params}`, 'GET', token, undefined);
         if (!read.ok) return false;
-        const data = await read.json() as { results?: TextBlock[]; has_more?: boolean; next_cursor?: string };
+        const data = read.data as { results?: TextBlock[]; has_more?: boolean; next_cursor?: string };
         cursor = nextCursor(data, cursors);
         if (!data.results?.length) return false;
         for (const block of data.results) {
@@ -160,14 +182,15 @@ export async function pushToNotion(
         let createdId: string | undefined;
         const started = performance.now();
         try {
-            const res = await notionRequest(`${NOTION_API}/pages`, 'POST', token, request);
+            const needsAppend = !!description && request === body;
+            const res = await notionRequest(`${NOTION_API}/pages`, 'POST', token, request, needsAppend);
             if (!res.ok) {
                 failed++;
                 log.warning(`Notion rejected a page from ${offer.source}: HTTP ${res.status}`);
                 continue;
             }
-            if (description && request === body) {
-                createdId = ((await res.json()) as { id?: string }).id;
+            if (needsAppend) {
+                createdId = (res.data as { id?: string }).id;
                 if (!createdId || !await appendAndVerify(createdId, description, token)) {
                     throw new Error('Unconfirmed description');
                 }
@@ -199,7 +222,7 @@ export async function backfillDescription(offer: JobOffer, pageId: string, token
     try {
         const initial = await notionRequest(endpoint + '?page_size=100', 'GET', token, undefined);
         if (!initial.ok) return 'failed';
-        const data = await initial.json() as { results: unknown[]; has_more: boolean; next_cursor?: string };
+        const data = initial.data as { results: unknown[]; has_more: boolean; next_cursor?: string };
         const more = nextCursor(data);
         if (data.results.length || more) {
             // Legacy generated-only placeholders must be reviewed separately. Never archive or replace a block here.
@@ -237,9 +260,7 @@ export async function loadExistingPages(token: string, databaseId: string): Prom
             throw new Error(`Notion database query failed: ${failureReason(error)}`);
         });
         if (!res.ok) throw new Error(`Notion database query failed: ${res.status}`);
-        const data = await res.json().catch((error: unknown) => {
-            throw new Error(`Notion database query failed: ${failureReason(error)}`);
-        }) as {
+        const data = res.data as {
             results: Array<{ id?: string; properties?: { URL?: { url?: string | null } } }>;
             has_more: boolean;
             next_cursor: string | null;

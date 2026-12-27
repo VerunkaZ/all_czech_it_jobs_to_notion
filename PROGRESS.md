@@ -1,5 +1,9 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Notion read recovery — offline verification
+
+On `63cc7d3`, seven new checks failed. The Actor stopped on transient reads and had no request deadline. The corrected build passed 200 scoped tests, including read recovery at the same cursor, rejection of permanent failures and no replay after an uncertain create or append. The compiled entry point delivered and verified 129 blocks with a simulated 429. No live services were used.
+
 ## Automated checks
 
 On `e61c375`, ESLint reported 53 explicit `any` errors (15 in source files and 38 in tests). Typing the source records and simulated payloads cleared all 53 without changing the lint rules. The compiled Actor JavaScript matched the baseline byte for byte. Prettier still reported 73 files. Generated `dist/` is excluded. No bulk formatting was applied.

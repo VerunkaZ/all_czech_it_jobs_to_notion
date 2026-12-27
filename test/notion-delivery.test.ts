@@ -315,3 +315,97 @@ test('Actor reports invalid lookup JSON without exposing the response body', asy
     expect(io.data).not.toHaveBeenCalled();
     expect(io.seen).not.toHaveBeenCalled();
 });
+
+test('Actor retries the same lookup after a timeout and a dropped response body', async () => {
+    configureLookup();
+    const mock = endpoint();
+    const original = globalThis.fetch;
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const signals = new Set<AbortSignal>();
+    const queries: string[] = [];
+    let notionCalls = 0;
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+        if (new URL(input).hostname === 'api.notion.com') {
+            notionCalls++;
+            if (init.signal) signals.add(init.signal);
+        }
+        if (input.endsWith('/query')) {
+            queries.push(String(init.body));
+            if (queries.length === 1) throw new DOMException('Timed out', 'TimeoutError');
+            if (queries.length === 2) {
+                return new Response(new ReadableStream({
+                    start(controller) { controller.error(new TypeError('terminated')); },
+                }));
+            }
+        }
+        return original(input, init);
+    });
+    await import('../src/main.js');
+    expect(queries).toEqual(Array(3).fill(JSON.stringify({ page_size: 100 })));
+    expect(signals.size).toBe(notionCalls);
+    for (const signal of signals) {
+        const index = timeout.mock.results.findIndex(result => result.value === signal);
+        expect(timeout.mock.calls[index]).toEqual([30000]);
+    }
+    expect(mock.created).toBe(1);
+    expect(io.seen).toHaveBeenCalledExactlyOnceWith('SEEN_JOB_IDS', [url]);
+});
+
+test.each([500, 502, 503, 504])('readback recovers from HTTP %i without replaying writes', async status => {
+    const mock = endpoint();
+    const original = globalThis.fetch;
+    const reads: string[] = [];
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+        if (init.method === 'GET') {
+            reads.push(input);
+            if (reads.length === 2) return new Response(null, { status });
+            if (reads.length === 3) throw new TypeError('fetch failed');
+        }
+        return original(input, init);
+    });
+    const result = await pushToNotion([{ ...offer, descriptionText: long }], 'synthetic', 'fixture');
+    expect(result.failed).toBe(0);
+    expect(reads).toHaveLength(5);
+    expect(reads.slice(1, 4)).toEqual(Array(3).fill(reads[1]));
+    expect(mock.created).toBe(1);
+    expect(mock.requests.filter(s => s.startsWith('PATCH'))).toHaveLength(2);
+    checkBody(mock.saved, long);
+});
+
+test.each([[503, 3], [403, 1], [400, 1]])('lookup stops after bounded attempts for HTTP %i', async (status, attempts) => {
+    configureLookup();
+    const fetcher = vi.fn(async () => new Response(null, { status }));
+    vi.stubGlobal('fetch', fetcher);
+    await expect(import('../src/main.js')).rejects.toThrow('Notion database query failed: ' + status);
+    expect(fetcher).toHaveBeenCalledTimes(attempts);
+    expect(io.data).not.toHaveBeenCalled();
+    expect(io.seen).not.toHaveBeenCalled();
+});
+
+test.each(['POST', 'PATCH'])('never replay an ambiguous %s after timeout or server error', async method => {
+    for (const fault of ['timeout', 'server']) {
+        const mock = endpoint();
+        const original = globalThis.fetch;
+        let attempts = 0;
+        vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+            const response = await original(input, init);
+            if (init.method !== method) return response;
+            attempts++;
+            if (fault === 'timeout') throw new DOMException('Timed out', 'TimeoutError');
+            return new Response(null, { status: 503 });
+        });
+        const result = await pushToNotion([{ ...offer, descriptionText: long }], 'synthetic', 'fixture');
+        expect(result).toEqual({ created: 0, failed: 1, written: [] });
+        expect(attempts).toBe(1);
+        expect(mock.created).toBe(1);
+    }
+});
+
+test('a page create has a 30 second deadline even without readback', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const create = vi.fn(async (_input: string, _init: RequestInit) => Response.json({ id: page }));
+    vi.stubGlobal('fetch', create);
+    expect((await pushToNotion([offer], 'synthetic', 'fixture')).created).toBe(1);
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(30000);
+    expect(create.mock.calls[0][1].signal).toBe(timeout.mock.results[0].value);
+});

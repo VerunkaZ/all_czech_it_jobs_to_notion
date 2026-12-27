@@ -34,7 +34,7 @@ Descriptions use segments of at most 2,000 UTF-16 units. A short description is 
 
 ## What happens on failure
 
-- The Actor first reads existing URL properties with pagination. If that read fails, it stops rather than risk writing duplicates.
+- The Actor reads existing URLs before collecting offers. Each Notion request has a 30-second timeout. On transient failures it retries a database query or block read up to twice. If the URL lookup still fails, collection stops to avoid duplicate cards. A timeout or server error never triggers a second create or append.
 - A missing token/database ID skips Notion writes. An Indeed export previews by default unless Notion writes are explicitly enabled.
 - New page creation is attempted independently for each matching offer. A rejected page does not prevent later pages from being attempted.
 - Backfill requires a confirmed empty block list. If the end of the list cannot be verified, the Actor leaves the card unchanged and reports the inconsistent pagination for review.
