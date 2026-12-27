@@ -1,0 +1,79 @@
+{
+  "actorSpecification": 1,
+  "fields": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "Stable offer identifier used for deduplication."
+      },
+      "source": {
+        "type": "string",
+        "description": "Source ID of the selected record."
+      },
+      "title": {
+        "type": "string",
+        "description": "Job title as collected."
+      },
+      "company": {
+        "type": ["string", "null"],
+        "description": "Employer, if available."
+      },
+      "location": {
+        "type": ["string", "null"],
+        "description": "Location as supplied by the source."
+      },
+      "salary": {
+        "type": ["string", "null"],
+        "description": "Salary text, if available."
+      },
+      "url": {
+        "type": "string",
+        "description": "Original job listing URL."
+      },
+      "query": {
+        "type": "string",
+        "description": "Source search context, possibly empty."
+      },
+      "scrapedAt": {
+        "type": "string",
+        "description": "Collection timestamp in ISO 8601 format."
+      },
+      "resolvedUrl": {
+        "type": "string",
+        "description": "Optional resolved vacancy URL used for matching."
+      }
+    },
+    "required": [
+      "id",
+      "source",
+      "title",
+      "company",
+      "location",
+      "salary",
+      "url",
+      "query",
+      "scrapedAt"
+    ],
+    "additionalProperties": false
+  },
+  "views": {
+    "overview": {
+      "title": "Job offers",
+      "transformation": {
+        "fields": [
+          "title",
+          "company",
+          "location",
+          "salary",
+          "source",
+          "url",
+          "scrapedAt"
+        ]
+      },
+      "display": {
+        "component": "table"
+      }
+    }
+  }
+}
