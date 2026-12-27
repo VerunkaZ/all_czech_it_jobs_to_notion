@@ -3,10 +3,15 @@ import { AsyncLocalStorage } from "node:async_hooks";
 export type CollectionLimit = "time_limit" | "request_limit";
 export type SourceWork = {
   limitedBy?: CollectionLimit;
-  reason?: ReturnType<typeof failureReason>;
+  reason?: ReturnType<typeof failureReason> | "child_failed";
   listingRequests: number;
   detailRequests: number;
-  child?: { calls: number; priced: number; reportedUsd: number | null };
+  child?: {
+    calls: number;
+    failed?: number;
+    priced: number;
+    reportedUsd: number | null;
+  };
 };
 
 // Scope counters to one adapter invocation, including its parallel requests.

@@ -21,6 +21,11 @@ async function callChild(actorId: string, input: unknown) {
     const child = work.child ??= { calls: 0, priced: 0, reportedUsd: null };
     child.calls++;
     const run = await Actor.call(actorId, input);
+    // Actor.call can resolve with a failed run that still has dataset items.
+    if (run.status === 'FAILED' || run.status === 'TIMED-OUT' || run.status === 'ABORTED') {
+        child.failed = (child.failed ?? 0) + 1;
+        work.reason ??= 'child_failed';
+    }
     const cost = run.usageTotalUsd;
     if (typeof cost === 'number' && Number.isFinite(cost) && cost >= 0) {
         child.priced++;

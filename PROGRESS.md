@@ -1,5 +1,9 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Child run diagnostics — offline verification
+
+Five regression cases initially reported `ok` after unsuccessful child runs. All 221 scoped tests and 26 independent offline source replays passed after the fix. In a separate compiled entry-point replay, five simulated failed runs produced an empty dataset and a failed source report. The reported costs were preserved. No live requests were made.
+
 ## Dataset output contract — offline verification
 
 Both output tests failed on the missing definitions before the change. The Actor now links to the default dataset and describes its metadata fields. The build, lint, 215 scoped tests and 26 independent offline source replays passed. The compiled entry point produced two local SDK rows from a synthetic import without a Notion write. The schema accepted both rows and rejected fixtures containing description text, internal diagnostics, stored IDs or a missing original URL. Hosted schema loading, Store testing and live coverage remain unverified.

@@ -233,7 +233,8 @@ async function collectSource(job: typeof jobs[number], source: JobOffer['source'
             if (!matchesFilters(offer, keywords, excludeKeywords)) { report.filteredOut++; return false; }
             return true;
         });
-        if (report.reason || report.limitedBy) report.status = 'partial';
+        if (report.child && report.child.failed === report.child.calls && offers.length === 0) report.status = 'failed';
+        else if (report.reason || report.limitedBy) report.status = 'partial';
         report.returned += offers.length;
         report.valid += valid.length;
         log.info('SOURCE_RESULT ' + source + ': returned=' + offers.length + ', relevant=' + relevant.length + ', limit=' + sourceLimit);

@@ -894,3 +894,65 @@ test.each([
     page.children?.[0].toggle.children[0].paragraph.rich_text[0].text.content,
   ).toBe("Build pipelines.");
 });
+
+test.each(["FAILED", "TIMED-OUT", "ABORTED"])(
+  "an empty dataset after a %s child run is a source failure",
+  async (status) => {
+    input(["glassdoor.com"], ["data", "sql"]);
+    io.call.mockResolvedValue({
+      defaultDatasetId: "empty",
+      status,
+      statusMessage: "private diagnostic marker",
+      usageTotalUsd: 0.125,
+    });
+    io.items.mockResolvedValue({ items: [] });
+    await import("../src/main.js");
+    expect(quality("glassdoor.com")).toMatchObject({
+      status: "failed",
+      reason: "child_failed",
+      returned: 0,
+      child: { calls: 2, failed: 2, priced: 2, reportedUsd: 0.25 },
+    });
+    expect(io.data).not.toHaveBeenCalled();
+    expect(
+      JSON.stringify([io.info.mock.calls, io.warning.mock.calls]),
+    ).not.toContain("private diagnostic marker");
+  },
+);
+
+test("a successful empty child search remains distinguishable from a failed search", async () => {
+  input(["glassdoor.com"]);
+  io.call.mockResolvedValue({ defaultDatasetId: "empty", status: "SUCCEEDED" });
+  io.items.mockResolvedValue({ items: [] });
+  await import("../src/main.js");
+  expect(quality("glassdoor.com")).toMatchObject({ status: "ok", returned: 0 });
+});
+
+test.each([
+  ["SUCCEEDED", 1],
+  ["FAILED", 2],
+] as const)(
+  "keep a failed child’s valid offer and report partial coverage when the next run is %s",
+  async (status, failed) => {
+    input(["glassdoor.com"], ["data", "sql"]);
+    io.call
+      .mockResolvedValueOnce({ defaultDatasetId: "partial", status: "FAILED" })
+      .mockResolvedValueOnce({ defaultDatasetId: "empty", status });
+    const url = "https://www.glassdoor.com/job-listing/fixture-123";
+    io.items
+      .mockResolvedValueOnce({
+        items: [
+          { jobTitle: "Data Engineer", jobUrl: url, locationName: "Brno" },
+        ],
+      })
+      .mockResolvedValueOnce({ items: [] });
+    await import("../src/main.js");
+    expect(io.data.mock.calls[0][0][0].url).toBe(url);
+    expect(quality("glassdoor.com")).toMatchObject({
+      status: "partial",
+      reason: "child_failed",
+      returned: 1,
+      child: { calls: 2, failed },
+    });
+  },
+);
