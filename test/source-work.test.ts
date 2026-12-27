@@ -847,3 +847,50 @@ test("a manual preview reports source truncation without a detail or write", asy
     missingReasons: { truncated: 1 },
   });
 });
+
+const intro =
+  '<script type="application/ld+json">' +
+  JSON.stringify({
+    "@type": "JobPosting",
+    title: role,
+    description: "Build pipelines.",
+  }) +
+  "</script>";
+
+test("a structured introduction keeps the remaining sections from the same detail", async () => {
+  const page = await descriptionRun([intro + marked(sections)]);
+  const content = page.children![0].toggle.children;
+  expect(content[0].paragraph.rich_text[0].text.content).toBe(expectedText);
+  expect(content[1].paragraph.rich_text[1].text.link!.url).toBe(vacancy);
+});
+
+test.each([
+  ["different title", marked(sections).replace(role, "Data Analyst")],
+  ["unrelated text", marked("Different. " + sections)],
+  ["partial word", marked("Build pipelines.extra")],
+  ["hidden", "<div hidden>" + marked(sections) + "</div>"],
+  [
+    "hidden section",
+    marked(sections).replace("<section", '<section style="display: none"'),
+  ],
+  [
+    "hidden suffix",
+    marked(
+      '<p>Build pipelines.</p><div style="visibility: hidden">Other</div>',
+    ),
+  ],
+  ["same title twice", heading + marked(sections)],
+  ["hidden title", marked(sections).replace("<h1>", "<h1 hidden>")],
+  ["another role", "<h1>Data Analyst</h1>" + marked(sections)],
+  ["two descriptions", marked(sections) + marked(sections)],
+  ["preview", marked(sections + "…")],
+  [
+    "ambiguous wrapper",
+    marked('<div class="job-description-content">' + sections + "</div>Other"),
+  ],
+])("a structured introduction is unchanged for %s", async (_reason, html) => {
+  const page = await descriptionRun([intro + html]);
+  expect(
+    page.children?.[0].toggle.children[0].paragraph.rich_text[0].text.content,
+  ).toBe("Build pipelines.");
+});

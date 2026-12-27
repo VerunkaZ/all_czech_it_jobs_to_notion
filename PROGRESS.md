@@ -1,5 +1,9 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Structured introductions — offline verification
+
+The Actor kept only a 16-character introduction in a synthetic detail that also contained requirements and benefits. One new test failed and 12 guards passed before the fix. All 213 scoped tests and 26 independent offline replays passed afterwards. The compiled entry point recovered from a simulated timeout and HTTP 503, fetched the Brno detail once and created one card with the expected Czech sections and original link. The dataset contained metadata only. This does not verify live source coverage or production delivery.
+
 ## Notion read recovery — offline verification
 
 On `63cc7d3`, seven new checks failed. The Actor stopped on transient reads and had no request deadline. The corrected build passed 200 scoped tests, including read recovery at the same cursor, rejection of permanent failures and no replay after an uncertain create or append. The compiled entry point delivered and verified 129 blocks with a simulated 429. No live services were used.

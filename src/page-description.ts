@@ -54,19 +54,29 @@ export function extractPageDescription(html: string, url: URL, title: string, on
         }
     }
 
-    if (structured.size === 1) return [...structured][0];
     if (structured.size > 1) return null;
-
+    const [intro] = structured;
     let nestedText: string | null = null;
-    const matchingHeading = $('h1, [itemprop="title"]')
-        .toArray()
-        .some((element) => sameTitle($(element).text(), title));
+    const headings = $('h1, [itemprop="title"]');
+    const matchingHeading = headings.toArray().some((element) => sameTitle($(element).text(), title));
+    if (intro && (!matchingHeading || headings.length !== 1)) return intro;
     if (matchingHeading) {
         const marked = $(
             '[itemtype$="/JobPosting"] [itemprop="description"], [itemprop="description"], ' +
             '#job-description, #jobDescriptionText, [id*="job-description"], [class*="job-description"], ' +
             '[data-automation-id="jobPostingDescription"], [data-testid*="description"]',
         );
+        if (intro) {
+            // A structured introduction can omit sections on the same vacancy page.
+            if (marked.length !== 1) return intro;
+            const elements = headings.add(marked);
+            if (elements.closest('[hidden], [aria-hidden="true"], form, nav, noscript').length) return intro;
+            const hidden = elements.add(elements.parents()).add(elements.find('[style]')).toArray()
+                .some(element => /(?:display\s*:\s*none|visibility\s*:\s*hidden)/i.test($(element).attr('style') ?? ''));
+            if (hidden) return intro;
+            const full = asText(marked);
+            return full?.startsWith(intro) && /^\s/.test(full.slice(intro.length)) ? full : intro;
+        }
         if (marked.length === 1) return asText(marked, onTruncated);
         // Two selectors can identify a wrapper and its single identical body.
         // Leave distinct sections and existing source-specific extractors alone.
