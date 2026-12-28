@@ -277,7 +277,7 @@ const jobs: ReadonlyArray<{
   },
   {
     sources: ["cooljobs.eu"],
-    run: () => runCooljobs(sourceLimit, acceptsCandidate),
+    run: () => runCooljobs(sourceLimit, acceptsCandidate, acceptsLegacyOffer),
   },
   {
     sources: ["jobsik.cz"],
@@ -433,6 +433,7 @@ type SourceQuality = SourceWork & {
   matched: number;
   written: number;
   status: "ok" | "partial" | "failed" | "skipped";
+  discovery: "complete" | "empty" | "partial" | "failed" | "skipped";
 };
 const quality = new Map<JobOffer["source"], SourceQuality>();
 const reportFor = (source: JobOffer["source"]): SourceQuality => {
@@ -456,6 +457,7 @@ const reportFor = (source: JobOffer["source"]): SourceQuality => {
     matched: 0,
     written: 0,
     status: "ok",
+    discovery: "empty",
   };
   quality.set(source, current);
   return current;
@@ -514,6 +516,7 @@ async function collectSource(
   const report = reportFor(source);
   if (refusedSources.has(source)) {
     report.status = "skipped";
+    report.discovery = "skipped";
     report.reason = "access_refused";
     return [];
   }
@@ -521,6 +524,7 @@ async function collectSource(
   if (limit) {
     report.limitedBy = limit;
     report.status = "skipped";
+    report.discovery = "skipped";
     return [];
   }
   const started = performance.now();
@@ -547,6 +551,14 @@ async function collectSource(
     )
       report.status = "failed";
     else if (report.reason || report.limitedBy) report.status = "partial";
+    report.discovery =
+      report.status === "failed"
+        ? "failed"
+        : report.status === "partial"
+          ? "partial"
+          : offers.length === 0
+            ? "empty"
+            : "complete";
     report.returned += offers.length;
     report.valid += valid.length;
     log.info(
@@ -563,9 +575,11 @@ async function collectSource(
   } catch (error) {
     if (error instanceof CollectionStopped) {
       report.status = "partial";
+      report.discovery = "partial";
       return [];
     }
     report.status = "failed";
+    report.discovery = "failed";
     report.reason ??= failureReason(error);
     log.warning("SOURCE_RESULT " + source + ": failed " + report.reason);
     return [];

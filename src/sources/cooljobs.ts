@@ -1,4 +1,4 @@
-import { countRequest } from "../source-work.js";
+import { countRequest, recordPartialCoverage } from "../source-work.js";
 import { extractPageDescription } from "../page-description.js";
 import * as cheerio from "cheerio";
 import type { JobOffer } from "../types.js";
@@ -80,7 +80,13 @@ function readCooljobsFeed(html: string, query: string): CooljobsCandidate[] {
     });
   });
 
-  return offers;
+  const unique = new Map<string, CooljobsCandidate>();
+  for (const candidate of offers) {
+    const current = unique.get(candidate.offer.id);
+    if (!current || (!current.detail && candidate.detail))
+      unique.set(candidate.offer.id, candidate);
+  }
+  return [...unique.values()];
 }
 
 export function parseCooljobsFeed(html: string, query: string): JobOffer[] {
@@ -149,15 +155,18 @@ async function getDetail(url: string): Promise<string> {
 export async function runCooljobs(
   maxItems: number,
   acceptsCandidate: (offer: JobOffer) => boolean = () => true,
+  acceptsOffer: (offer: JobOffer) => boolean = acceptsCandidate,
 ): Promise<JobOffer[]> {
-  const candidates = readCooljobsFeed(
+  const feed = readCooljobsFeed(
     await fetchText(COOLJOBS_URL),
     "cooljobs.eu/cz",
-  )
+  );
+  if (feed.length) recordPartialCoverage("listing_page_only");
+  const candidates = feed
     .filter(({ offer }) => acceptsCandidate(offer))
-    .slice(0, maxItems);
+    .slice(0, 12);
   const results: JobOffer[] = [];
-  for (let i = 0; i < candidates.length; i += 3) {
+  for (let i = 0; i < candidates.length && results.length < maxItems; i += 3) {
     const offers = await Promise.all(
       candidates
         .slice(i, i + 3)
@@ -181,7 +190,9 @@ export async function runCooljobs(
           }
         }),
     );
-    results.push(...offers);
+    for (const offer of offers) {
+      if (acceptsOffer(offer) && results.length < maxItems) results.push(offer);
+    }
   }
   return results;
 }

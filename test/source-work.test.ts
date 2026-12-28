@@ -484,12 +484,98 @@ test("Cooljobs applies the title filter before allocating a single detail slot",
   ]);
 });
 
+test("Cooljobs counts unique offers only after detail location filtering", async () => {
+  io.input.mockReturnValue({
+    sources: ["cooljobs.eu"],
+    cities: ["Brno"],
+    groupDataBi: true,
+    maxItemsPerSource: 1,
+  });
+  const card = (n: number, title: string, detail = true) =>
+    '<content class="feed_item" data-code="p' +
+    n +
+    '"><h1>' +
+    title +
+    "</h1>" +
+    (detail ? '<a href="/cz/job/' + n + '">Detail</a>' : "") +
+    "</content>";
+  io.request.mockImplementation(async (arg) => {
+    const url = String(arg);
+    if (url.endsWith("/cz"))
+      return new Response(
+        card(10, "Data Engineer", false) +
+          card(10, "Data Engineer") +
+          card(11, "Data Analyst"),
+        { headers: { "content-type": "text/html" } },
+      );
+    const number = url.endsWith("/10") ? "10" : "11";
+    const city = number === "10" ? "Praha" : "Brno";
+    return new Response(
+      "<h1>" +
+        (number === "10" ? "Data Engineer" : "Data Analyst") +
+        " (" +
+        number +
+        ') </h1><div class="field"><label>Místo</label><div>' +
+        city +
+        "</div></div>",
+      { headers: { "content-type": "text/html" } },
+    );
+  });
+  await import("../src/main.js");
+  expect(io.request.mock.calls.map(([url]) => url)).toEqual([
+    "https://www.cooljobs.eu/cz",
+    "https://www.cooljobs.eu/cz/job/10",
+    "https://www.cooljobs.eu/cz/job/11",
+  ]);
+  expect(io.data.mock.calls[0][0].map((row: DatasetRow) => row.url)).toEqual([
+    "https://www.cooljobs.eu/11",
+  ]);
+  expect(quality("cooljobs.eu")).toMatchObject({
+    discovery: "partial",
+    reason: "listing_page_only",
+  });
+});
+
+test("Cooljobs inspects no more than twelve detail candidates per listing", async () => {
+  io.input.mockReturnValue({
+    sources: ["cooljobs.eu"],
+    cities: ["Brno"],
+    groupDataBi: true,
+    maxItemsPerSource: 20,
+  });
+  const cards = Array.from(
+    { length: 13 },
+    (_, index) =>
+      '<content class="feed_item" data-code="p' +
+      (index + 20) +
+      '"><h1>Data Engineer</h1><a href="/cz/job/' +
+      (index + 20) +
+      '">Detail</a></content>',
+  ).join("");
+  io.request.mockImplementation(async (arg) => {
+    const url = String(arg);
+    if (url.endsWith("/cz")) return new Response(cards);
+    const number = new URL(url).pathname.split("/").at(-1);
+    return new Response(
+      "<h1>Data Engineer (" +
+        number +
+        ')</h1><div class="field"><label>Místo</label><div>Praha</div></div>',
+      { headers: { "content-type": "text/html" } },
+    );
+  });
+  await import("../src/main.js");
+  expect(io.request).toHaveBeenCalledTimes(13);
+  expect(quality("cooljobs.eu").detailRequests).toBe(12);
+  expect(io.data).not.toHaveBeenCalled();
+});
+
 test("Jobstack reports an unavailable listing instead of a successful empty search", async () => {
   input(["jobstack.it"], ["python"]);
   io.request.mockResolvedValue(new Response("", { status: 503 }));
   await import("../src/main.js");
   expect(quality("jobstack.it")).toMatchObject({
     status: "failed",
+    discovery: "failed",
     returned: 0,
     reason: "http_503",
   });
@@ -511,6 +597,7 @@ test("Jobstack retains page one and reports incomplete coverage when page two fa
   );
   expect(quality("jobstack.it")).toMatchObject({
     status: "partial",
+    discovery: "partial",
     reason: "timeout",
     matched: 1,
   });
@@ -530,10 +617,15 @@ test("distinguishes a valid empty response, missing configuration and a changed 
       : Response.json({ nabidky: [], ma_dalsi: false }),
   );
   await import("../src/main.js");
-  expect(quality("getjob.cz")).toMatchObject({ status: "ok", returned: 0 });
+  expect(quality("getjob.cz")).toMatchObject({
+    status: "ok",
+    discovery: "empty",
+    returned: 0,
+  });
   expect(quality("getjob.cz")).not.toHaveProperty("reason");
   expect(quality("itjobs.cz")).toMatchObject({
     status: "failed",
+    discovery: "failed",
     reason: "unexpected_format",
   });
   expect(quality("cz.jooble.org")).toMatchObject({
