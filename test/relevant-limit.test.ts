@@ -138,7 +138,7 @@ test("Jooble checks the rest of page one without fetching page two", async () =>
   expect(await run("cz.jooble.org", 1)).toEqual([
     "https://cz.jooble.org/jobs/2",
   ]);
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledTimes(2);
 });
 test.each(["jobs.cz", "profesia.cz"])(
   "%s considers every row already returned by one child",
@@ -153,3 +153,34 @@ test.each(["jobs.cz", "profesia.cz"])(
     expect(io.call).toHaveBeenCalledTimes(source === "jobs.cz" ? 2 : 1);
   },
 );
+
+test("Jooble sends every keyword and native selected city plus bounded nationwide fallback", async () => {
+  vi.stubEnv("JOOBLE_API_KEY", "synthetic");
+  const terms = [
+    "python",
+    "django",
+    "flask",
+    "developer",
+    "programator",
+    "sql",
+    "tester",
+  ];
+  io.input.mockReturnValue({
+    sources: ["cz.jooble.org"],
+    cities: ["Praha"],
+    searchQueries: terms,
+    customKeywords: terms,
+    maxItemsPerSource: 1,
+  });
+  const request = vi.fn(async (_url, _init: RequestInit) =>
+    Response.json({ totalCount: 0, jobs: [] }),
+  );
+  vi.stubGlobal("fetch", request);
+  await import("../src/main.js");
+  expect(
+    request.mock.calls.map(([, init]) => JSON.parse(init.body as string)),
+  ).toEqual([
+    { keywords: terms.join(", "), location: "Praha", page: "1" },
+    { keywords: terms.join(", "), location: "Czech Republic", page: "1" },
+  ]);
+});

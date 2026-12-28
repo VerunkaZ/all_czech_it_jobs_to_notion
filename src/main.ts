@@ -307,7 +307,10 @@ const jobs: ReadonlyArray<{
   { sources: ["jenfirmy.cz"], run: () => runJenFirmy() },
   { sources: ["prace.katalog.cz"], run: () => runPraceKatalog() },
   { sources: ["tip-prace.cz"], run: () => runTipPrace(adapterLimit) },
-  { sources: ["cz.jooble.org"], run: () => runJooble(effectiveSearchQueries) },
+  {
+    sources: ["cz.jooble.org"],
+    run: () => runJooble(effectiveSearchQueries, undefined, undefined, cities),
+  },
   {
     sources: ["asociace.ai"],
     run: () => runAsociaceAi(fetchText, adapterLimit, acceptsLegacyOffer),
