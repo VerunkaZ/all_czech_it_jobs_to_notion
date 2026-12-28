@@ -47,7 +47,7 @@ async function searchByQuery(
         if (remaining <= 0 || !reserveRequest()) break;
         try {
             const run = source === 'jobs.cz'
-                ? await callChild(JOBS_CZ_ACTOR, { keyword: query, results_wanted: remaining, collectDetails: false })
+                ? await callChild(JOBS_CZ_ACTOR, { keyword: query, results_wanted: remaining, collectDetails: true })
                 : await callChild(PROFESIA_CZ_ACTOR, { searchQuery: query, maxItems: remaining });
             const items = await readDataset(run.defaultDatasetId);
             log.info(`${source} "${query}": ${items.length} items`);

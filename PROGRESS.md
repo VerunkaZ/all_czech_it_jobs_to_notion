@@ -1,5 +1,9 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Jobs.cz and Jobstack workplaces — offline verification
+
+Four regression cases failed on `209b39c` and passed after the fix. With no city supplied, the compiled Actor kept one Prague vacancy per source and rejected both out-of-city fixtures. Both simulated Notion cards contained the expected text and original links. The dataset contained metadata only. Live coverage, child pricing and existing cards were not tested or changed by this replay.
+
 ## Source selection and Notion preflight — offline verification
 
 Fifteen new cases reproduced missing checks or incorrect selection before the change. Console defaults, prefill and direct runs now agree on 31 automated source IDs. Two refused sources are skipped without requests. The manual import remains separate. All 260 scoped tests and 26 independent offline source replays passed. The compiled local SDK simulation checked the schema before collection and delivered the expected Czech sections and original URL to a simulated card. Hosted collection and delivery remain unverified.

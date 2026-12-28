@@ -14,7 +14,7 @@ The Notion token is read from the secret `NOTION_TOKEN`. Database ID resolution 
 
 | Source | Current implementation |
 |---|---|
-| Jobs.cz | Child Actor, one query at a time; detail collection off. Listing metadata is normalized. |
+| Jobs.cz | One child run per query with detail collection enabled. Returned workplaces participate in the city filter. The parent can fetch the detail if complete text is missing. Child runtime and cost can increase. |
 | Profesia.cz | Child Actor, one query at a time, remaining source budget. |
 | StartupJobs.cz | Child Actor, all queries in one run, details/company enrichment off. Combined returned offers are capped by the parent pipeline. |
 | LinkedIn | Child Actor, sequential query/location pairs with remaining budget; Czech Republic fallback when no cities given. The implementation changed on 22 December; latest live verification is not established. |
@@ -27,7 +27,8 @@ The Notion token is read from the secret `NOTION_TOKEN`. Database ID resolution 
 | Greenhouse | Official public employer Job Board API with full post content; one source budget across configurable boards. |
 | ITjobs.cz | Operator-published RSS discovery with complete native detail. |
 | Manpower IT | Observed public listing and detail paths, preserving query-based vacancy IDs. |
-| Other standard custom adapters | junior.guru, DataTalk, Jobsik, CoolJobs, Jobstack, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace and Hitprace. |
+| Jobstack | Read the listing locality before filtering. The parser accepts an explicit addressLocality or a workplace following a recognized company name or Czech legal suffix. Unknown locations stay empty. |
+| Other standard custom adapters | junior.guru, DataTalk, Jobsik, CoolJobs, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace and Hitprace. |
 
 The full tracked catalogue is [sources-list.md](sources-list.md). Inwork and Tip-prace report `skipped` with reason `access_refused` without attempting a request. Glassdoor is intended only for the operator's internally authorized use. Inclusion in the catalogue does not establish permission to collect data.
 

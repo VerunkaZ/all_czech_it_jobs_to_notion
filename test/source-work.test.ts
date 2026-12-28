@@ -1023,3 +1023,164 @@ test("a non-JSON-LD script cannot supply a job description", async () => {
   ]);
   expect(page.children).toBeUndefined();
 });
+
+test.each([
+  { cities: undefined, expected: "Praha", other: "Brno" },
+  { cities: ["Brno"], expected: "Brno", other: "Praha" },
+])(
+  "Jobstack filters logo-free cards before the cap for $expected",
+  async ({ cities, expected, other }) => {
+    io.input.mockReturnValue({
+      sources: ["jobstack.it"],
+      searchQueries: ["data engineer"],
+      cities,
+      groupDataBi: true,
+      maxItemsPerSource: 1,
+    });
+    vi.stubEnv("NOTION_TOKEN", "synthetic");
+    vi.stubEnv("notion_database_id", "fixture");
+    const pages: PageBody[] = [];
+    const cards = `
+    <a href="/it-job/data-engineer/11"><img alt="Data Engineer">Data Engineer Hybrid
+      <span>Example a.s.</span> <span>${other}</span> 80 000 Kč / měsíc</a>
+    <a href="/it-job/data-engineer/12">Data Engineer SQL Hybrid
+      <span>Fixture s.r.o.</span> <span>${expected}</span> Navrhni si mzdu</a>`;
+    io.request.mockImplementation(async (url, init) => {
+      if (url.endsWith("/query"))
+        return Response.json({ results: [], has_more: false });
+      if (url.endsWith("/pages")) {
+        pages.push(JSON.parse(init.body));
+        return Response.json({});
+      }
+      if (url.startsWith("https://www.jobstack.it/it-jobs/"))
+        return new Response(url.includes("?page=") ? "" : cards);
+      throw Error("Unexpected request");
+    });
+    const { EventEmitter } = await import("node:events");
+    io.detail.mockImplementation((_url, _options, callback) =>
+      Object.assign(new EventEmitter(), {
+        end() {
+          const res = Object.assign(new EventEmitter(), {
+            statusCode: 200,
+            headers: { "content-type": "text/html" },
+          });
+          callback(res);
+          res.emit(
+            "data",
+            Buffer.from(`<article id="jobpost" class="jobpost-2023">
+        <h1 class="jobpost-h1-2023">Data Engineer</h1>
+        <section class="jobpost-description-2023"><div class="wysiwyg-content"><p>Build pipelines.</p></div></section>
+        <section class="jobpost-2023-requirements"><p>SQL required.</p></section>
+      </article>`),
+          );
+          res.emit("end");
+        },
+      }),
+    );
+    await import("../src/main.js");
+    const url = "https://www.jobstack.it/it-job/data-engineer/12";
+    expect(io.data.mock.calls[0][0]).toMatchObject([
+      { url, location: expected, company: "Fixture s.r.o." },
+    ]);
+    expect(io.data.mock.calls[0][0][0]).not.toHaveProperty("descriptionText");
+    expect(io.detail).toHaveBeenCalledTimes(1);
+    expect(pages).toHaveLength(1);
+    expect(pages[0].properties.Location.rich_text[0].text.content).toBe(
+      expected,
+    );
+    expect(pages[0].properties.URL.url).toBe(url);
+    expect(JSON.stringify(pages[0].children)).toContain("SQL required.");
+    expect(quality("jobstack.it").outsideCity).toBe(1);
+  },
+);
+
+test("Jobstack keeps explicit workplaces independent of logo text and never infers one from tags", async () => {
+  const { parseJobstackListing } = await import("../src/sources/jobstack.js");
+  const rows = parseJobstackListing(
+    `
+    <a href="/it-job/data-engineer/1">Data Engineer SQL <span itemprop="addressLocality">Plzeň</span></a>
+    <a href="/it-job/data-engineer/2">Data Engineer Hybrid Remote SQL Navrhni si mzdu</a>
+    <a href="/it-job/data-engineer/3"><img alt="Fixture">Data Engineer Fixture Ostrava 60 000 Kč / měsíc</a>
+    <a href="/it-job/data-engineer/4">Data Engineer Hybrid Firm s.r.o. Praha, Česko 60 000 Kč / měsíc</a>
+    <a href="/it-job/data-engineer/5">Data Engineer <span>Firma a.s.</span> Navrhni si mzdu</a>
+    <a href="/it-job/data-engineer/6">Data Engineer <span>Firma a.s.</span><span>České Budějovice</span><span>Navrhni si mzdu</span></a>
+    <a href="/it-job/data-engineer/7">Data Engineer <span>Firma a.s.</span> Hybrid Remote Navrhni si mzdu</a>
+    <a href="/it-job/data-engineer/8"><img alt="Fixture">Data Engineer Fixture Remote 60 000 Kč / měsíc</a>
+    <a href="/it-job/data-engineer/9">Data Engineer <span>Firma a.s.</span> <span>Brno</span> <span>Praha</span> Navrhni si mzdu</a>`,
+    "data engineer",
+  );
+  expect(rows.map((r) => r.location)).toEqual([
+    "Plzeň",
+    null,
+    "Ostrava",
+    "Praha, Česko",
+    null,
+    "České Budějovice",
+    null,
+    "Remote",
+    "Brno Praha",
+  ]);
+});
+
+test("Jobs.cz child details supply the workplace before filtering and the full text without a second fetch", async () => {
+  io.input.mockReturnValue({
+    sources: ["jobs.cz"],
+    searchQueries: ["data", "data", "sql", "unused"],
+    maxItemsPerSource: 1,
+    groupDataBi: true,
+  });
+  vi.stubEnv("NOTION_TOKEN", "synthetic");
+  vi.stubEnv("notion_database_id", "fixture");
+  const pages: PageBody[] = [];
+  io.request.mockImplementation(async (url, init) => {
+    if (url.endsWith("/query"))
+      return Response.json({ results: [], has_more: false });
+    if (!url.endsWith("/pages")) throw Error("Unexpected request");
+    pages.push(JSON.parse(init.body));
+    return Response.json({});
+  });
+  const full = "Budujte datové sklady.\nPožadavky: SQL.\nBenefity: školení.";
+  io.call.mockImplementation(async (_actor, { keyword, collectDetails }) => {
+    const id = keyword === "data" ? "41" : "42";
+    const listing = {
+      job_id: id,
+      title: "Data Engineer",
+      url: "https://www.jobs.cz/rpd/" + id + "/",
+      source: "jobs.cz",
+      search_keyword: keyword,
+    };
+    const detail = {
+      company: "Detail pozice | Fixture",
+      location: id === "41" ? "Brno" : "Praha",
+      description_text: full,
+    };
+    io.items.mockResolvedValueOnce({
+      items: [collectDetails ? { ...listing, ...detail } : listing],
+    });
+    return { defaultDatasetId: id, status: "SUCCEEDED" };
+  });
+  await import("../src/main.js");
+  expect(io.data.mock.calls[0][0]).toMatchObject([
+    { url: vacancy, location: "Praha", company: "Fixture" },
+  ]);
+  expect(io.data.mock.calls[0][0][0]).not.toHaveProperty("descriptionText");
+  expect(io.call.mock.calls.map(([, p]) => p)).toEqual(
+    ["data", "sql"].map((keyword) => ({
+      keyword,
+      results_wanted: 1,
+      collectDetails: true,
+    })),
+  );
+  expect(io.detail).not.toHaveBeenCalled();
+  expect(pages).toHaveLength(1);
+  const { properties, children } = pages[0];
+  expect(properties.Location.rich_text[0].text.content).toBe("Praha");
+  expect(properties.Company.rich_text[0].text.content).toBe("Fixture");
+  expect(properties.URL.url).toBe(vacancy);
+  expect(
+    children?.[0].toggle.children[0].paragraph.rich_text[0].text.content,
+  ).toBe(full);
+  expect(
+    children?.[0].toggle.children[1].paragraph.rich_text[1].text.link?.url,
+  ).toBe(vacancy);
+});
