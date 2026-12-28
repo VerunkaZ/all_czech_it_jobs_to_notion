@@ -1,8 +1,9 @@
-import * as cheerio from 'cheerio';
-import type { JobOffer } from '../types.js';
-import { canonicalId } from '../canonical.js';
-import type { Discovery } from '../discovery.js';
-import { fetchText } from './fetch.js';
+import { untilLimit } from "../source-work.js";
+import * as cheerio from "cheerio";
+import type { JobOffer } from "../types.js";
+import { canonicalId } from "../canonical.js";
+import { matchesCity } from "../filters.js";
+import { fetchText } from "./fetch.js";
 
 /**
  * Parser for https://www.cocuma.cz/jobs/
@@ -17,42 +18,52 @@ import { fetchText } from './fetch.js';
  * the global Cities input (matchesCity) decides which offers are kept, the same
  * rule every other source uses.
  */
-export const COCUMA_URL = 'https://www.cocuma.cz/jobs/';
-const COCUMA_BASE = 'https://www.cocuma.cz';
+export const COCUMA_URL = "https://www.cocuma.cz/jobs/";
+const COCUMA_BASE = "https://www.cocuma.cz";
 
 export function parseCocumaListing(html: string, query: string): JobOffer[] {
-    const $ = cheerio.load(html);
-    const offers: JobOffer[] = [];
+  const $ = cheerio.load(html);
+  const offers: JobOffer[] = [];
 
-    $('a.job-thumbnail').each((_, el) => {
-        const $el = $(el);
-        const href = $el.attr('href');
-        const title = $el.find('.job-thumbnail-title').first().text().replace(/\s+/g, ' ').trim();
-        if (!title || !href) return;
+  $("a.job-thumbnail").each((_, el) => {
+    const $el = $(el);
+    const href = $el.attr("href");
+    const title = $el
+      .find(".job-thumbnail-title")
+      .first()
+      .text()
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!title || !href) return;
 
-        let url: string;
-        try {
-            url = new URL(href, COCUMA_BASE).toString();
-        } catch {
-            return;
-        }
-        const company = $el.find('.job-thumbnail-company').first().text().replace(/\s+/g, ' ').trim();
-        const location = $el.find('.job-thumbnail-city').first().text().replace(/\s+/g, ' ').trim();
+    const url = new URL(href, COCUMA_BASE).toString();
+    const company = $el
+      .find(".job-thumbnail-company")
+      .first()
+      .text()
+      .replace(/\s+/g, " ")
+      .trim();
+    const location = $el
+      .find(".job-thumbnail-city")
+      .first()
+      .text()
+      .replace(/\s+/g, " ")
+      .trim();
 
-        offers.push({
-            id: canonicalId(url),
-            title,
-            company: company || null,
-            location: location || null,
-            salary: null,
-            url,
-            source: 'cocuma.cz',
-            query,
-            scrapedAt: new Date().toISOString(),
-        });
+    offers.push({
+      id: canonicalId(url),
+      title,
+      company: company || null,
+      location: location || null,
+      salary: null,
+      url,
+      source: "cocuma.cz",
+      query,
+      scrapedAt: new Date().toISOString(),
     });
+  });
 
-    return offers;
+  return offers;
 }
 
 /**
@@ -61,49 +72,43 @@ export function parseCocumaListing(html: string, query: string): JobOffer[] {
  * which is how the site links its own pagination. No city parameter is sent.
  */
 export function cocumaListingUrl(query: string, page: number): string {
-    const params = new URLSearchParams();
-    if (query) params.set('q', query);
-    if (page === 1) {
-        return `${COCUMA_URL}?${params.toString()}`;
-    }
-    return `${COCUMA_BASE}/jobs/page/${page}/?${params.toString()}`;
+  const params = new URLSearchParams();
+  if (query) params.set("q", query);
+  if (page === 1) {
+    return `${COCUMA_URL}?${params.toString()}`;
+  }
+  return `${COCUMA_BASE}/jobs/page/${page}/?${params.toString()}`;
 }
 
-/** Inspect every card on the configured pages without spending retained slots. */
-export async function runCocuma(queries: string[], maxPages: number): Promise<Discovery> {
-    const offers: JobOffer[] = [];
-    let requests = 0,
-        failures = 0,
-        capped = false,
-        unknown = false;
-    for (const query of new Set(queries)) {
-        for (let page = 1; page <= maxPages; page++) {
-            requests++;
-            try {
-                const html = await fetchText(cocumaListingUrl(query, page));
-                const rows = parseCocumaListing(html, query);
-                if (!rows.length) {
-                    unknown = true;
-                    break;
-                }
-                offers.push(...rows);
-                if (page === maxPages) capped = true;
-            } catch {
-                failures++;
-                break;
-            }
-        }
+/**
+ * Reads cocuma listing pages for each query. Pages 1 to maxPages are read per query,
+ * and each offer is checked with the shared matchesCity filter before it counts
+ * toward the page discovery threshold. The parent filters the entire last page.
+ * Duplicates are dropped by URL within each query. Reading stops at an empty page.
+ */
+export async function runCocuma(
+  queries: string[],
+  maxPages: number,
+  maxItems: number,
+  cities: string[],
+): Promise<JobOffer[]> {
+  const all: JobOffer[] = [];
+  for (const query of queries) {
+    const seenUrls = new Set<string>();
+    const perQuery: JobOffer[] = [];
+    for (let page = 1; page <= maxPages && perQuery.length < maxItems; page++) {
+      const html = await untilLimit(fetchText(cocumaListingUrl(query, page)));
+      if (html === undefined) return all.concat(perQuery);
+      const offers = parseCocumaListing(html, query);
+      if (offers.length === 0) break;
+      for (const offer of offers) {
+        if (seenUrls.has(offer.url)) continue;
+        seenUrls.add(offer.url);
+        if (!matchesCity(offer, cities)) continue;
+        perQuery.push(offer);
+      }
     }
-    const discovery = !requests
-        ? 'no_queries'
-        : failures
-          ? offers.length
-              ? 'partial_error'
-              : 'failed'
-          : unknown
-            ? 'unrecognized'
-            : capped
-              ? 'budget_exhausted'
-              : 'complete';
-    return { offers, requests, discovery };
+    all.push(...perQuery);
+  }
+  return all;
 }

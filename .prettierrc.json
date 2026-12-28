@@ -1,1 +1,8 @@
-{ "singleQuote": true, "tabWidth": 4, "printWidth": 110 }
+{
+  "overrides": [
+    {
+      "files": "package-lock.json",
+      "options": { "tabWidth": 4 }
+    }
+  ]
+}

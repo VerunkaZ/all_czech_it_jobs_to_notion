@@ -1,37 +1,34 @@
-name: Offline tests
+name: Actor checks
+
 on: [push, pull_request]
+
 permissions:
-    contents: read
+  contents: read
+
 jobs:
-    verify:
-        runs-on: ubuntu-latest
-        timeout-minutes: 15
-        steps:
-            - uses: actions/checkout@v4
-              with:
-                  persist-credentials: false
-            - uses: actions/setup-node@v4
-              with:
-                  node-version-file: .nvmrc
-            - id: install
-              run: npm ci --no-audit
-            - run: npm run test:tooling
-            - run: npm run build
-            - run: node --import ./contracts/mock-actor.mjs dist/main.js
-            - run: npm test
-            - if: always() && steps.install.outcome == 'success'
-              run: npm run lint
-            - if: always() && steps.install.outcome == 'success'
-              run: npm run format:stage
-            - name: Repository formatting debt
-              if: always() && steps.install.outcome == 'success'
-              continue-on-error: true
-              run: npm run format:check
-            - name: Production audit
-              if: always() && steps.install.outcome == 'success'
-              continue-on-error: true
-              run: npm audit --omit=dev
-            - name: Full audit
-              if: always() && steps.install.outcome == 'success'
-              continue-on-error: true
-              run: npm audit
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - id: install
+        run: npm ci
+      - run: npm run build
+      - name: Run tests with simulated services
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          NODE_OPTIONS: --import=./test/offline.mjs
+        run: npm test
+      - run: npm run lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: npm run format:check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: npm audit --omit=dev
+        if: ${{ !cancelled() }}
+      - run: npm audit
+        if: ${{ !cancelled() }}

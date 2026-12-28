@@ -1,5 +1,79 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Jobs.cz and Jobstack workplaces — offline verification
+
+Four regression cases failed on `209b39c` and passed after the fix. With no city supplied, the compiled Actor kept one Prague vacancy per source and rejected both out-of-city fixtures. Both simulated Notion cards contained the expected text and original links. The dataset contained metadata only. Live coverage, child pricing and existing cards were not tested or changed by this replay.
+
+## Source selection and Notion preflight — offline verification
+
+Fifteen new cases reproduced missing checks or incorrect selection before the change. Console defaults, prefill and direct runs now agree on 31 automated source IDs. Two refused sources are skipped without requests. The manual import remains separate. All 260 scoped tests and 26 independent offline source replays passed. The compiled local SDK simulation checked the schema before collection and delivered the expected Czech sections and original URL to a simulated card. Hosted collection and delivery remain unverified.
+
+## Eligible search limits and input validation — offline verification
+
+Fourteen new cases reproduced early stops, lost matches on follow-up failures or input errors discovered too late. All 245 scoped tests and 26 independent offline replays passed after the changes. For each of Jobs.cz and Profesia, the compiled Actor kept three distinct Prague matches after an out-of-city first query. Simulated child calls requested three, three and one slots. No live cost or coverage was measured.
+
+## Description sections and JSON-LD parameters — offline verification
+
+Three entry-point cases failed before the fix. Two kept only the structured introduction. One ignored a JSON-LD script with a charset parameter. All 229 scoped tests and 26 independent offline source replays then passed. A compiled local SDK run followed a synthetic junior.guru listing to a Jobs.cz detail and delivered the Czech body, requirements, benefits and original URL to one simulated Notion card. Only metadata reached the dataset. These fixtures do not identify the cause of any individual live omission.
+
+## Child run diagnostics — offline verification
+
+Five regression cases initially reported `ok` after unsuccessful child runs. All 221 scoped tests and 26 independent offline source replays passed after the fix. In a separate compiled entry-point replay, five simulated failed runs produced an empty dataset and a failed source report. The reported costs were preserved. No live requests were made.
+
+## Dataset output contract — offline verification
+
+Both output tests failed on the missing definitions before the change. The Actor now links to the default dataset and describes its metadata fields. The build, lint, 215 scoped tests and 26 independent offline source replays passed. The compiled entry point produced two local SDK rows from a synthetic import without a Notion write. The schema accepted both rows and rejected fixtures containing description text, internal diagnostics, stored IDs or a missing original URL. Hosted schema loading, Store testing and live coverage remain unverified.
+
+## Structured introductions — offline verification
+
+The Actor kept only a 16-character introduction in a synthetic detail that also contained requirements and benefits. One new test failed and 12 guards passed before the fix. All 213 scoped tests and 26 independent offline replays passed afterwards. The compiled entry point recovered from a simulated timeout and HTTP 503, fetched the Brno detail once and created one card with the expected Czech sections and original link. The dataset contained metadata only. This does not verify live source coverage or production delivery.
+
+## Notion read recovery — offline verification
+
+On `63cc7d3`, seven new checks failed. The Actor stopped on transient reads and had no request deadline. The corrected build passed 200 scoped tests, including read recovery at the same cursor, rejection of permanent failures and no replay after an uncertain create or append. The compiled entry point delivered and verified 129 blocks with a simulated 429. No live services were used.
+
+## Automated checks
+
+On `e61c375`, ESLint reported 53 explicit `any` errors (15 in source files and 38 in tests). Typing the source records and simulated payloads cleared all 53 without changing the lint rules. The compiled Actor JavaScript matched the baseline byte for byte. Prettier still reported 73 files. Generated `dist/` is excluded. No bulk formatting was applied.
+
+The workflow uses Node 24, read-only repository permissions and no service credentials. The test process blocks ordinary Node socket connections and global fetch. Local scoped verification passed 189 tests with this guard. CI runs the full test command and reports lint, formatting and audit failures independently. A passing scoped run does not establish a passing workflow.
+
+## Locked installs — offline verification
+
+On `1e24392`, `npm ci` and `npm audit` failed without a lockfile. A fresh resolution would have changed 25 entries. Resolving against the original installation time preserved every version and path across 520 locked entries, each with a registry URL and SHA-512 integrity value.
+
+Node 24.24.0 and npm 11.21.3 installed the development and production trees separately. The build, 189 scoped tests and 26 independent offline replays passed. The production-only install ran the compiled entry point with local SDK storage and simulated services, including the 129-block delivery. Docker was unavailable. The [locked dependency audit](DOCUMENTATION.md#dependency-audit) remains open.
+
+## Notion pagination — offline verification
+
+On `f20e792`, 11 new tests failed. An incomplete URL lookup could allow collection to start, an unconfirmed empty card could receive a backfill, and a conflicting last cursor could pass readback. The Actor now rejects invalid pagination, detects repeated cursors and reports invalid lookup JSON without the response body. A valid continuation after an empty query page still finds the duplicate on the next page.
+
+TypeScript, 189 scoped tests, 26 offline replay cases and the compiled 129-block delivery check passed. All endpoints were simulated. Request timing, retry rules, properties and stored state are unchanged.
+
+## Description coverage — offline verification
+
+On `28312f6`, 13 of 18 new tests failed. The Actor lost the distinction between absent text, previews, oversized responses and failed requests. It missed refusals on linked employer details and rejected a single body marked by two nested selectors. The remaining five tests protected against unrelated, hidden, ambiguous or truncated text.
+
+After the changes the build, 177 scoped tests and 26 independent offline replay cases passed. In a separate compiled run with three synthetic Brno offers, the simulated endpoint received one full Czech description with the original URL and two link-only cards. Only the complete offer was marked seen. A separate 129-block delivery still passed the simulated 429 and readback checks. No live source coverage or production writes were verified.
+
+## Collection limits — offline verification
+
+On `7494aa5`, all 17 new limit tests failed. A one-request budget allowed three child starts and the deadline fixture started five calls instead of finishing the two in flight. Initial guards prevented excess calls but lost some earlier results or reported an HTTP failure. The corrected adapters retained parsed offers and identified interrupted collection. A separate replay exposed five failures with synchronous fixture responses. Awaiting the result inside the shared limit handler restored all 26 replay cases without changing the fixtures.
+
+The build and 159 scoped tests passed. The compiled entry point with a one-request limit skipped the second simulated board and verified all 129 blocks including the original URL after two successful appends, a simulated 429 and four readback pages. Local SDK checks verified metadata-only output and seen IDs. These simulations establish neither live coverage nor savings. No deployment or live write was performed.
+
+## Source work and redundant requests — offline verification
+
+Starting from `f7451d0`, four failing measurement tests passed after adding source counters and delivery timings. Four further regressions reproduced repeated searches and premature detail reads. With a cap of three, the ITjobs and Manpower IT fixtures each made seven detail requests before the change and four afterwards. The final selection contained all three new matching offers. The Cooljobs fixture used its single detail slot for the matching title.
+
+TypeScript built successfully and 131 scoped tests passed. A separate offline replay covered 26 configured IDs, including both Titans aliases. The compiled Actor also ran with local SDK storage, simulated listings and a simulated Notion endpoint. These checks do not measure live speed, charges or coverage. No new spending limits were set.
+
+## `refactor-reset` branch — offline verification and docs sync
+
+Compared with `main` at `9e9f29e`, `refactor-reset` at `ee405c9` aligns runtime defaults with the Console (Praha, five offers, role defaults), filters and deduplicates before applying its retained-offer cap, applies the same hybrid city rule across locations, and writes the Notion Source property as a Select. Source selection is unchanged. The cap limits retained offers, not source requests or sequential child-Actor/query/detail work, so it does not guarantee a faster run.
+
+Read-only inspection confirmed the required Notion Source Select. The compiled Actor sent synthetic Brno offers through the Lever adapter to simulated Notion endpoints. Tests exercise long descriptions, bounded appends, payload byte limits, 429 retry, paginated readback, altered content/link, and ambiguous lost responses. `npm run build` passed; `npm test` passed 124/126 tests, with the same two LinkedIn assertions expecting the older bundled request. `npm run lint` fails because there is no ESLint flat config; `npm run format:check` reports 73 files needing formatting. No live collection, database writes or deployment were performed. Other sources still need individual end-to-end verification. Documentation was reconciled with the branch code; no implementation changes were made as part of this docs update.
+
 ## ITjobs RSS and Manpower IT candidate integration — 22 December 2026
 
 Two proposed main sources (26 repository defaults after the change); no other default settings altered. ITjobs public RSS, current listing (23 positions), same-ID numeric detail redirect, full three-section native detail and Brno location observed in browser. Manpower IT listing displayed 32 positions and the native query-based detail with full content, alternate work-location wording and application ID observed. Both use stable source IDs, exclude recruiter contact cards, retain the original detail URL and share title/city filtering, accepted cap and Notion writer.
@@ -44,29 +118,30 @@ Verification in this proposal: TypeScript compile passed; 6/6 focused tests pass
 
 Profesia.sk and Prace.cz were explicitly retired from the tracked source inventory. Neither was an active adapter, dispatch entry, or default input selection before this cleanup. Profesia.sk had previously been retained for future evaluation; Prace.cz had previously been excluded because of overlap with Jobs.cz. Their current catalogue references and the Prace.cz example in the canonical-ID comment were removed. The Czech Profesia.cz integration, Jobs.cz and all other source selections remain unchanged (22 standard selections). No parser behavior, Actor configuration, or tests were changed; no build or live run was performed.
 
-## Current source review — 22 December 2026
+## Previous main-branch review — 22 December 2026 (superseded)
 
-Reviewed GitHub main revision [`7f61f44`](https://github.com/VerunkaZ/all_czech_it_jobs_to_notion/commit/7f61f446ed36aa580fefd76e71d6ed616abba907). The LinkedIn runner changed from a bundled search to sequential query/location pairs with a remaining result budget and a Czech Republic fallback. The implementation, input schema, pipeline, Notion mapping and project structure have now been reconciled in the documentation.
+This earlier static review was based on main at `9e9f29e`, before the `refactor-reset` changes. Its implementation counts, Notion mapping and test observations below are superseded by the branch snapshot above.
 
-This was a static repository review, not a test execution or an Apify deployment. There are 11 test files with 48 declared test cases; two LinkedIn assertions still expect the earlier bundled call. No GitHub Actions workflow/run is present for the reviewed revision. The full suite and live behavior of this revision are therefore not verified.
+The main snapshot already used sequential LinkedIn query/location searches with a remaining raw-result budget and a Czech Republic fallback. It also wrote the Notion Source property as rich text and did not append oversized descriptions in batches. There is no GitHub Actions workflow; no live source run or Notion write is established by local tests.
 
-### Current implementation versus remaining verification
+### Main snapshot at `9e9f29e`
 
-| Area          | Implementation                                                                                      | Remaining verification or limitation                                                                 |
-| ------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Sources       | 22 standard selections; Titans aliases share a runner. Manual authorized Indeed export is separate. | Source-by-source access, availability and coverage depend on the actual run.                         |
-| Filtering     | Shared city/title filters and runner caps; some internal prefiltering.                              | Console defaults differ from a direct empty JSON input; searchQueries is not a Console schema field. |
-| Deduplication | IDs, prior successful writes and exact existing Notion URLs.                                        | Different URLs can still duplicate; overlapping runs are not protected atomically.                   |
-| Descriptions  | Shared enrichment, one redirect, metadata-only parent dataset, Notion page toggle.                  | Not every source/detail returns a verifiable description; child datasets are independent.            |
-| Notion        | Page creation and optional description URL shortcut.                                                | Latest live target database schema, full descriptions and shortcut readback are unverified.          |
-| Maintenance   | TypeScript project, Vitest test suite, npm scripts.                                                 | Stale test assertions, no lockfile, CI workflow, standalone LICENSE file or lint configuration.      |
+| Area          | Implementation                                                                                             | Remaining verification or limitation                                                                                                       |
+| ------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sources       | 27 default selections; Titans aliases share a runner. Manual authorized Indeed export is separate.         | Source-by-source access, availability and coverage depend on the actual run.                                                               |
+| Filtering     | Source adapters and the parent capped raw/unique results before the shared city/title filters.             | Irrelevant results could consume capacity before relevant offers were found; upstream query and child-Actor limits also bounded discovery. |
+| Deduplication | IDs, prior successful writes and exact existing Notion URLs.                                               | Different URLs can still duplicate; overlapping runs are not protected atomically.                                                         |
+| Descriptions  | Shared enrichment, one redirect, metadata-only parent dataset, page-body toggle.                           | Not every source/detail returns verifiable text; metadata-only pages have no explicit pending marker; child datasets are independent.      |
+| Notion        | Source property written as rich text; descriptions were included in the create-page request when they fit. | No append batching for oversized descriptions; live target schema and real writes were unverified.                                         |
+| Maintenance   | TypeScript project, Vitest suite, npm scripts.                                                             | No lockfile, CI workflow, standalone LICENSE file or ESLint config; LinkedIn tests are stale.                                              |
 
 ### Next verification milestones
 
-1. Reconcile stale tests and run the complete local suite; record exact revision, commands and results.
-2. Test source-level failures, shared filtering and metadata projection, detail-resolver safeguards, existing-URL pagination and Notion rate limiting independently of live writes.
+1. Reconcile the two stale LinkedIn expectations and establish a clean full-suite result.
+2. Reduce run time by measuring per-source request/child-Actor counts and timings; the result cap alone does not bound this work.
 3. Run a small authorized sample, compare original postings with Notion descriptions, record per-source coverage and inspect both metadata and child-storage behavior.
-4. Enable regular scheduling only after the actual run configuration and output are validated.
+4. Confirm the target database's Source Select options and test long-description writes before deploying the branch.
+5. Enable regular scheduling only after the actual run configuration and output are validated.
 
 ## 21 December 2026 — recorded implementation update
 
@@ -112,35 +187,3 @@ The detailed incident causes, technical fixes, and build history are preserved i
 ## 2026-12-22 – proposed shared description and identity reliability
 
 Read-only source audit at GitHub commit `60ddcf0` identified missing source-native descriptions, early seen/URL suppression, query-ID collisions, and old Notion link/placeholder behavior. The proposed isolated changes preserve MPSV published text, reuse already obtained detail text, deduplicate verified aliases and add opt-in empty-card backfill with mocked readback. Merged with the ITjobs and Manpower IT source changes after review. Local TypeScript check passed; 87 scoped synthetic tests passed across 22 test files, including all new integrations and the existing-card backfill regression. No new regression was observed in the scoped suite. No hosted Apify build/run or live Notion changes. All-source completeness awaits source-specific fixtures and permitted end-to-end verification.
-
-## 2026-12-22 – refactor stage 3: description completeness and recovery
-
-The audited description path now distinguishes complete, partial and missing text. Real excerpts are preserved and labelled as incomplete in Notion; missing text is deferred without creating an empty page. The named database-specific pending store contains metadata only. Selected and filter-matching pending vacancies are retried even without rediscovery, with oldest attempts first. Exact identity checks protect existing cards; an unchanged generated partial block is removed only after complete text and the original URL have been independently read back. Ambiguous writes and manually changed bodies require review. Large descriptions are written in bounded requests, including a synthetic 198,001-character regression case. Legacy empty-card repairs remain opt-in.
-
-Test-first regressions were reproduced before implementation. TypeScript, 169 scoped offline tests, four tooling contracts, the large-description contract and the offline Actor smoke check passed. No source collection, hosted Apify build, live Notion write or source activation was performed. Full live coverage and cross-run atomicity are not established.
-
-## 2026-12-22 – refactor stage 4: operational reliability
-
-The global processing budget defaults to 500 candidates (range 1–1,000), applies after relevance/identity filtering, interleaves sources, and includes pending recovery. It does not impose a new upstream request cap. The target database schema and complete URL index are checked before source collection. Notion requests have a 20-second deadline; transient read errors are retried with bounded delays, and ambiguous writes are not resent. A long Retry-After stops the request. Runtime logs distinguish retained, processed, deferred, created, verified partial/complete, backfilled and unverified outcomes, using sanitized source diagnostics.
-
-Test-first regressions were reproduced before implementation. TypeScript, 183 scoped offline tests, four tooling contracts, the large-description contract and offline Actor smoke check passed. The operator explicitly confirmed non-overlapping runs as the operating assumption, so no additional locking mechanism was introduced. Source execution remains serial; existing source discovery budgets apply. No hosted Actor build, source collection, Notion write or source activation was performed.
-
-## 2026-12-22 – refactor stage 5: dependency security and quality
-
-Removed unused direct `@crawlee/cheerio` and `@apify/eslint-config`. The current registry audit before removal reported 21 affected dependency entries (15 high, 6 moderate); removal reduced them to 16. The reviewed Apify SDK 4.0 migration further reduced both production and full audits to 11 affected entries (8 high, 3 moderate, no critical). Remaining root advisories concern `css-what` (three) and `parse5` (one); the current Cheerio dependency ranges have no supported in-range correction. npm proposes downgrading Cheerio to 0.22.0, which was deliberately not applied. See [SDK v4 migration notes](https://docs.apify.com/sdk/js/docs/upgrading/upgrading-to-v4).
-
-The production image keeps SDK-native optional packages installed. Missing Actor input retains the prior default behavior, while invalid/decryption/transport errors are not swallowed. A real SDK test proves local input and named retry-store persistence across two separate processes with network disabled. SDK 4 production-only installation and the real offline Actor startup with an empty source selection passed.
-
-TypeScript, 185 scoped offline tests, seven tooling contracts, the large-description contract and offline startup passed. ESLint reports zero errors and 51 warnings. Mechanical formatting was limited to the audited application and approved documentation; four files still have formatting debt because their excluded portions or source inventory/Actor metadata were kept intact. The formatting check is not falsely marked green. No Docker daemon or hosted Apify build was available for verification. No live collection or Notion write was performed. Source activation is unchanged pending the operator's separate authorization-gate decision.
-
-## 22 December 2026 — Notion schema compatibility regression
-
-The operator's hosted test stopped before collection with `Notion database property mismatch: Source`. Read-only inspection of the existing target database confirmed that Source is Select, while seven other required properties match the validator. Both the old page writer and the new preflight assumed rich text. A synthetic schema fixture reproduces the observed property names/types; the Actor entry-point test failed before the fix with the same error. The writer now selects the property payload based on the verified schema type and retains support for rich-text databases. The mock endpoint rejects mismatched payloads; the test verifies the correct source value, unchanged optional properties, whole description, original URL and metadata-only dataset. No live Notion write or schema update was performed by this change. A new hosted test is required to verify integration permissions and actual write/readback.
-
-## 22 December 2026 — Cross-run regression tests and source limits
-
-The full pipeline is now exercised with synthetic responses matching the actual Select-based Notion property types, plus a separate rich-text compatibility test. A test with distinct hosted-run default stores reproduced a duplicate from two original URLs resolving to the same employer posting. The fix persists bounded, verified URL/page identity metadata in the existing destination-specific named store; aliases are valid only when the original URL still points to the exact unique Notion page. Deleted pages or cards whose stored original URL changed are not treated as present. No description body is stored in this index. This is not semantic or concurrent-run deduplication.
-
-Two additional RED tests reproduced selection failures in CoolJobs and Titans: a first out-of-city detail consumed the accepted-offer cap. Both now apply the shared filter and deduplicate identities before the result cap, with bounded discovery (CoolJobs up to 12 front-page details; Titans up to eight pairs of listing pages and 60–500 detail candidates depending on the configured limit). Titans also avoids counting the same reference more than once. A GetJob entry-point fixture checks native-board filtering, one employer redirect, full description and original URL in Notion, with metadata only in the dataset. These are synthetic transport/readback tests, not evidence of live source coverage or permission. No real Notion writes or Apify run were performed.
-
-Verification scope: simulated Actor entry-point collection and Notion write/readback is covered for the native Atmoskop, Contractors, Lever, Greenhouse, ITjobs, Manpower, CoolJobs and GetJob paths. The multi-run recovery test uses synthetic normalized offers from two adapter entry points. Other source adapters have individual parser, discovery or shared-path coverage where fixtures exist; not every source has an independently verified full-detail endpoint fixture. A live run remains a separate acceptance gate.

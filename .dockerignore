@@ -1,9 +1,5 @@
-*
-!package.json
-!package-lock.json
-!tsconfig.json
-!src/
-!src/**
-!.actor/
-.actor/*
-!.actor/input_schema.json
+**/node_modules
+dist
+.git
+.env*
+storage

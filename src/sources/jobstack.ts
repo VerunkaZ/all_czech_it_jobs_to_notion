@@ -1,9 +1,9 @@
-import type { Discovery } from '../discovery.js';
-import * as cheerio from 'cheerio';
-import { log } from 'apify';
-import type { JobOffer } from '../types.js';
-import { canonicalId } from '../canonical.js';
-import { fetchText } from './fetch.js';
+import * as cheerio from "cheerio";
+import { log } from "apify";
+import type { JobOffer } from "../types.js";
+import { canonicalId } from "../canonical.js";
+import { CollectionStopped, recordSourceError } from "../source-work.js";
+import { fetchText } from "./fetch.js";
 
 /**
  * Parser for jobstack.it (IT jobs board).
@@ -11,65 +11,96 @@ import { fetchText } from './fetch.js';
  * Server-rendered category pages such as https://www.jobstack.it/it-jobs/python-developer.
  * Each search term is mapped to one category slug. Each offer is a link to
  * /it-job/<category>/<id>. The link text holds title, tags, company, location and
- * salary together, so only the title is taken from it. The company logo's alt text gives the company, and the text between it and the salary gives the location. Cards without a logo keep company and location null.
+ * salary together. Read explicit locality fields first. On cards without a logo,
+ * the legal suffix can separate the employer from the workplace before the salary.
  *
  * Pages are read with ?page=N, up to MAX_PAGES_PER_CATEGORY per search term.
  */
 export const JOBSTACK_CATEGORY_BY_QUERY: Record<string, string> = {
-    'data engineer': 'specialista-data-bi-dwh-bigdata',
-    'data analyst': 'analytik',
-    'bi developer': 'specialista-data-bi-dwh-bigdata',
-    'machine learning': 'specialista-data-bi-dwh-bigdata',
-    python: 'python-developer',
+  "data engineer": "specialista-data-bi-dwh-bigdata",
+  "data analyst": "analytik",
+  "bi developer": "specialista-data-bi-dwh-bigdata",
+  "machine learning": "specialista-data-bi-dwh-bigdata",
+  python: "python-developer",
 };
-const JOBSTACK_BASE = 'https://www.jobstack.it';
+const JOBSTACK_BASE = "https://www.jobstack.it";
 const MAX_PAGES_PER_CATEGORY = 2;
 
-const SALARY_RE = /(až\s+[\d\s]+Kč\s*\/\s*měsíc|[\d\s]+Kč\s*\/\s*měsíc|Navrhni si mzdu)/i;
+const COMPANY_SUFFIX = /\b(?:s\.\s*r\.\s*o\.|a\.\s*s\.)$/i;
+const SALARY_RE =
+  /(až\s+[\d\s]+Kč\s*\/\s*měsíc|[\d\s]+Kč\s*\/\s*měsíc|Navrhni si mzdu)/i;
 
-const clean = (s: string | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
+const clean = (s: string | undefined): string =>
+  (s ?? "").replace(/\s+/g, " ").trim();
 
 export function parseJobstackListing(html: string, query: string): JobOffer[] {
-    const $ = cheerio.load(html);
-    const offers: JobOffer[] = [];
+  const $ = cheerio.load(html);
+  const offers: JobOffer[] = [];
 
-    $('a[href*="/it-job/"]').each((_, el) => {
-        const href = $(el).attr('href');
-        const linkText = clean($(el).text());
-        const title = linkText.split(' ').slice(0, 12).join(' ');
-        if (!href || !title) return;
+  $('a[href*="/it-job/"]').each((_, el) => {
+    const href = $(el).attr("href");
+    const linkText = clean($(el).text());
+    const title = linkText.split(" ").slice(0, 12).join(" ");
+    if (!href || !title) return;
 
-        const salaryMatch = linkText.match(SALARY_RE);
-        const salary = salaryMatch && salaryMatch.index !== undefined ? salaryMatch[0] : null;
-        const beforeSalary =
-            salaryMatch && salaryMatch.index !== undefined
-                ? linkText.slice(0, salaryMatch.index).trim()
-                : linkText;
+    // Adjacent elements need a boundary even when the HTML contains no whitespace.
+    const card = $(el).clone();
+    card.find("span, div, p, strong, br").after(" ");
+    const fields = clean(card.text());
+    const salaryMatch = fields.match(SALARY_RE);
+    const salary =
+      salaryMatch && salaryMatch.index !== undefined ? salaryMatch[0] : null;
+    const beforeSalary =
+      salaryMatch && salaryMatch.index !== undefined
+        ? fields.slice(0, salaryMatch.index).trim()
+        : fields;
 
-        // The logo alt text is the company only when it appears after the title.
-        // Some cards use the title as alt text, which starts the link text and is rejected here.
-        const alt = clean($(el).find('img').first().attr('alt'));
-        const logoIsCompany = alt !== '' && !linkText.startsWith(alt) && beforeSalary.includes(alt);
-        const company = logoIsCompany ? alt : null;
-        const location = logoIsCompany
-            ? clean(beforeSalary.slice(beforeSalary.indexOf(alt) + alt.length)) || null
-            : null;
+    // The logo alt text is the company only when it appears after the title.
+    // Some cards use the title as alt text, which starts the link text and is rejected here.
+    const alt = clean($(el).find("img").first().attr("alt"));
+    const logoIsCompany =
+      alt !== "" && !linkText.startsWith(alt) && beforeSalary.includes(alt);
+    const employers = $(el)
+      .find("span, div, p, strong")
+      .toArray()
+      .map((node) => clean($(node).text()))
+      .filter(
+        (name) => COMPANY_SUFFIX.test(name) && beforeSalary.includes(name),
+      );
+    const company = logoIsCompany
+      ? alt
+      : employers.length === 1
+        ? employers[0]
+        : null;
+    const locality = $(el).find('[itemprop="addressLocality"]');
+    let location = locality.length === 1 ? clean(locality.text()) : "";
+    if (!location && company)
+      location = clean(
+        beforeSalary.slice(beforeSalary.lastIndexOf(company) + company.length),
+      );
+    if (!location && !company && salary) {
+      const suffix = beforeSalary.match(
+        /\b(?:s\.\s*r\.\s*o\.|a\.\s*s\.)\s+(.+)$/i,
+      );
+      location = suffix?.[1] ?? "";
+    }
+    if (/^(?:hybrid(?: remote)?|remote hybrid)$/i.test(location)) location = "";
 
-        const url = new URL(href, JOBSTACK_BASE).toString();
-        offers.push({
-            id: canonicalId(url),
-            title,
-            company,
-            location,
-            salary,
-            url,
-            source: 'jobstack.it',
-            query,
-            scrapedAt: new Date().toISOString(),
-        });
+    const url = new URL(href, JOBSTACK_BASE).toString();
+    offers.push({
+      id: canonicalId(url),
+      title,
+      company,
+      location: location || null,
+      salary,
+      url,
+      source: "jobstack.it",
+      query,
+      scrapedAt: new Date().toISOString(),
     });
+  });
 
-    return offers;
+  return offers;
 }
 
 /**
@@ -77,54 +108,53 @@ export function parseJobstackListing(html: string, query: string): JobOffer[] {
  * labels its offers. Later terms that map to the same category are skipped and logged,
  * because they would only repeat the same offers. Terms with no mapping are logged as skipped too.
  */
-export async function runJobstack(queries: string[]): Promise<Discovery> {
-    const all: JobOffer[] = [];
-    let requests = 0,
-        failed = false,
-        capped = false;
-    const labelByCategory = new Map<string, string>();
+export async function runJobstack(queries: string[]): Promise<JobOffer[]> {
+  const all: JobOffer[] = [];
+  const seen = new Set<string>();
+  let successfulPages = 0;
+  let firstError: unknown;
+  const labelByCategory = new Map<string, string>();
 
-    for (const query of queries) {
-        const key = query.toLowerCase().trim();
-        const category = JOBSTACK_CATEGORY_BY_QUERY[key];
-        if (!category) {
-            log.info(`jobstack.it: no category for "${query}", skipped.`);
-            continue;
-        }
-        if (labelByCategory.has(category)) {
-            log.info(
-                `jobstack.it: "${query}" shares category ${category} with "${labelByCategory.get(category)}", skipped.`,
-            );
-            continue;
-        }
-        labelByCategory.set(category, query);
-
-        for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page++) {
-            const url = `${JOBSTACK_BASE}/it-jobs/${category}${page > 1 ? `?page=${page}` : ''}`;
-            let html: string;
-            try {
-                requests++;
-                html = await fetchText(url);
-            } catch {
-                failed = true;
-                break;
-            }
-            const pageOffers = parseJobstackListing(html, query);
-            if (pageOffers.length === 0) break;
-            all.push(...pageOffers);
-            if (page === MAX_PAGES_PER_CATEGORY) capped = true;
-        }
+  for (const query of queries) {
+    const key = query.toLowerCase().trim();
+    const category = JOBSTACK_CATEGORY_BY_QUERY[key];
+    if (!category) {
+      log.info(`jobstack.it: no category for "${query}", skipped.`);
+      continue;
     }
-    const discovery = !requests
-        ? 'no_queries'
-        : failed
-          ? all.length
-              ? 'partial_error'
-              : 'failed'
-          : capped
-            ? 'budget_exhausted'
-            : all.length
-              ? 'complete'
-              : 'unrecognized';
-    return { offers: all, requests, discovery };
+    if (labelByCategory.has(category)) {
+      log.info(
+        `jobstack.it: "${query}" shares category ${category} with "${labelByCategory.get(category)}", skipped.`,
+      );
+      continue;
+    }
+    labelByCategory.set(category, query);
+
+    const categoryOffers: JobOffer[] = [];
+    for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page++) {
+      const url = `${JOBSTACK_BASE}/it-jobs/${category}${page > 1 ? `?page=${page}` : ""}`;
+      let html: string;
+      try {
+        html = await fetchText(url);
+        successfulPages++;
+      } catch (error) {
+        if (error instanceof CollectionStopped) break;
+        firstError ??= error;
+        recordSourceError(error);
+        break;
+      }
+      const pageOffers = parseJobstackListing(html, query);
+      if (pageOffers.length === 0) break;
+      categoryOffers.push(...pageOffers);
+    }
+
+    for (const offer of categoryOffers) {
+      if (seen.has(offer.url)) continue;
+      seen.add(offer.url);
+      all.push(offer);
+    }
+  }
+
+  if (!successfulPages && firstError) throw firstError;
+  return all;
 }

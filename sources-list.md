@@ -1,8 +1,10 @@
 # Job board sources — audited against Actor dispatch
 
-This public source snapshot is based on Apify build 0.1.92. Inwork is tracked in the source inventory for future access changes, but is not part of this snapshot's default run. The existing Profesia.cz integration and the legacy Inwork files are unchanged.
+The repository defaults select 31 IDs across 30 runner groups. Two groups are skipped after access refusal. A maximum of 28 groups can collect offers. The retained limit defaults to five per source. Saved inputs and deployed builds may differ.
 
-This list distinguishes configured sources, inactive code, manual import and candidates from their access-policy status. The repository schema proposes 27 default source selections, including the two Titans aliases handled by one adapter. A listing or working adapter is not proof of permission to collect or reuse third-party data. Repository source selection is proposed; the deployed Actor and its saved runtime input remain unchanged.
+This list distinguishes configured sources, inactive code, manual import and candidates from their access-policy status. The repository schema defaults to 31 source selections, including the two Titans aliases handled by one adapter. A listing or working adapter is not proof of permission to collect or reuse third-party data. Source availability, saved Actor input and deployed version are not established by this repository snapshot.
+
+The per-source cap limits retained, relevant, distinct offers after shared filtering and deduplication. It is not a request-count or runtime limit: adapters may fetch listings/details or run child-Actor queries sequentially, and upstream limits may stop the search before enough relevant offers are found.
 
 ## Working source changes
 
@@ -10,34 +12,34 @@ This list distinguishes configured sources, inactive code, manual import and can
 
 ## Standard sources
 
-| Source | Implementation |
-| --- | --- |
-| jobs.cz | External Apify Store Actor, called through src/sources.ts |
-| profesia.cz | External Apify Store Actor, called through src/sources.ts |
-| getjob.cz | Direct public IT listings; native postings only, shared filters and one source cap. |
-| startupjobs.cz | External Apify Store Actor, called through src/sources.ts; see scope-specific restrictions below |
-| linkedin.com | External Apify Store Actor `BHzefUZlZRKWxkTck`, called through src/sources.ts; see restricted sources below |
-| glassdoor.com | External Apify Store Actor `t2FNNV3J6mvckgV2g`, called through src/sources.ts for internally authorized use only; see restricted sources below |
-| jobstack.it | Own src/sources/jobstack.ts |
-| cocuma.cz | Own src/sources/cocuma.ts |
-| cooljobs.eu | Own src/sources/cooljobs.ts; matched detail supplies the location |
-| jobsik.cz | Own src/sources/jobsik.ts |
-| asociace.ai | Own src/sources/asociace-ai.ts; structured or explicit employer data |
-| datatalk.cz | Own src/sources/datatalk.ts |
-| junior.guru | Own src/sources/junior-guru.ts and runner |
-| titans.cz | Own src/sources/titans.ts; join.titans.eu is an alias, not a second source |
-| cz.jooble.org | Own src/sources/jooble.ts adapter to the official API |
-| dobraprace.cz | Own src/sources/dobraprace.ts |
-| hitprace.cz | Own src/sources/hitprace.ts; see restricted sources below |
-| jenprace.cz | Own src/sources/jenprace.ts |
-| prace-brigady.cz | Own src/sources/prace-brigady.ts |
-| prace.katalog.cz | Own src/sources/prace-katalog.ts |
-| jenfirmy.cz | Own src/sources/jenfirmy.ts |
-| mpsv.cz | Own src/sources/mpsv.ts; previously missing in this inventory |
-| lever.co | Own src/sources/lever.ts; official [public Postings API](https://github.com/lever/postings-api), five configurable employer boards, one shared source cap. |
-| greenhouse.io | Own src/sources/greenhouse.ts; official [public Job Board API](https://docs.greenhouse.io/job-board.html), full published content and one shared source cap. |
-| itjobs.cz | Operator-published [RSS feed](https://www.itjobs.cz/cz/rss/) plus native complete HTML detail; one shared source cap. |
-| manpowerit.cz | Own native public listing/detail parser; ID in explicit query retained; one shared source cap. |
+| Source           | Implementation                                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| jobs.cz          | External Apify Store Actor, called through src/sources.ts                                                                                                    |
+| profesia.cz      | External Apify Store Actor, called through src/sources.ts                                                                                                    |
+| getjob.cz        | Direct public IT listings; native postings only, shared filters and one source cap.                                                                          |
+| startupjobs.cz   | External Apify Store Actor, called through src/sources.ts; see scope-specific restrictions below                                                             |
+| linkedin.com     | External Apify Store Actor `BHzefUZlZRKWxkTck`, called through src/sources.ts; see restricted sources below                                                  |
+| glassdoor.com    | External Apify Store Actor `t2FNNV3J6mvckgV2g`, called through src/sources.ts for internally authorized use only; see restricted sources below               |
+| jobstack.it      | Own src/sources/jobstack.ts                                                                                                                                  |
+| cocuma.cz        | Own src/sources/cocuma.ts                                                                                                                                    |
+| cooljobs.eu      | Own src/sources/cooljobs.ts; matched detail supplies the location                                                                                            |
+| jobsik.cz        | Own src/sources/jobsik.ts                                                                                                                                    |
+| asociace.ai      | Own src/sources/asociace-ai.ts; structured or explicit employer data                                                                                         |
+| datatalk.cz      | Own src/sources/datatalk.ts                                                                                                                                  |
+| junior.guru      | Own src/sources/junior-guru.ts and runner                                                                                                                    |
+| titans.cz        | Own src/sources/titans.ts; join.titans.eu is an alias, not a second source                                                                                   |
+| cz.jooble.org    | Own src/sources/jooble.ts adapter to the official API                                                                                                        |
+| dobraprace.cz    | Own src/sources/dobraprace.ts                                                                                                                                |
+| hitprace.cz      | Own src/sources/hitprace.ts; see restricted sources below                                                                                                    |
+| jenprace.cz      | Own src/sources/jenprace.ts                                                                                                                                  |
+| prace-brigady.cz | Own src/sources/prace-brigady.ts                                                                                                                             |
+| prace.katalog.cz | Own src/sources/prace-katalog.ts                                                                                                                             |
+| jenfirmy.cz      | Own src/sources/jenfirmy.ts                                                                                                                                  |
+| mpsv.cz          | Own src/sources/mpsv.ts; previously missing in this inventory                                                                                                |
+| lever.co         | Own src/sources/lever.ts; official [public Postings API](https://github.com/lever/postings-api), five configurable employer boards, one shared source cap.   |
+| greenhouse.io    | Own src/sources/greenhouse.ts; official [public Job Board API](https://docs.greenhouse.io/job-board.html), full published content and one shared source cap. |
+| itjobs.cz        | Operator-published [RSS feed](https://www.itjobs.cz/cz/rss/) plus native complete HTML detail; one shared source cap.                                        |
+| manpowerit.cz    | Own native public listing/detail parser; ID in explicit query retained; one shared source cap.                                                               |
 
 Lever is a public published-job feed from selected employer boards, not a global job search engine. The configured initial boards were verified by direct JSON GET: [Oddin.gg](https://jobs.lever.co/oddin), [Quantlane](https://jobs.lever.co/quantlane), [Ataccama](https://jobs.lever.co/ataccama), [Keboola](https://jobs.lever.co/keboola) and [Integrators](https://jobs.lever.co/integrators.cz). Lever's documentation allows third-party collection of published postings; review employer-specific reuse rights and do not access nonpublic jobs. The source proposal has no separate city restriction, and uses the existing common filter and Notion writer.
 
@@ -47,13 +49,15 @@ ITjobs: the [live listing](https://www.itjobs.cz/cz/volna-mista-v-it/) displayed
 
 LinkedIn uses the Store Actor with one title search, a location, and a per-run row limit. The adapter is wired into the standard source list; confirm that your intended collection and use are authorized before running it live.
 
-## Implemented, not in the regular live input
+## Selected but skipped after access refusal
 
 - **inwork.cz**: src/sources/inwork.ts exists; live source disabled after access refused.
 - **tip-prace.cz**: src/sources/tip-prace.ts exists; live source disabled after HTTP 403. No bypass or public feed verified.
 
-- **contractors.cz** — proposed conservative native detail adapter for explicit JSON selection; not default. Public [listings](https://www.contractors.cz/cz/nabizene-pozice), [robots.txt](https://www.contractors.cz/robots.txt) and [service terms](https://www.contractors.cz/cz/obchodni-podminky) checked. No separate permission to reuse content verified.
-- **atmoskop.cz** — conservative candidate adapter for explicit selection; not default; current native browser DOM observed, direct Actor-style HTTP transport unverified.
+## Operator-authorized default adapters
+
+- **contractors.cz** — native detail adapter. Public [listings](https://www.contractors.cz/cz/nabizene-pozice), [robots.txt](https://www.contractors.cz/robots.txt) and [service terms](https://www.contractors.cz/cz/obchodni-podminky) checked. Authorization is specific to the operator's use.
+- **atmoskop.cz** — native browser DOM observed. Direct Actor-style HTTP transport remains unverified.
 
 ## Restricted sources — automated collection not permitted by default
 
@@ -77,15 +81,15 @@ The following sources have an explicit operator restriction relevant to automate
 
 - **StartupJobs.cz** — the [B2B terms, section 10.2](https://www.startupjobs.cz/vop) restrict database extraction and reuse, whereas the public [robots.txt](https://www.startupjobs.cz/robots.txt) permits general-agent crawling outside specified admin paths. The B2C terms have a different scope. The applicable permission for this integration is not verified; the configured Store Actor remains in the inventory.
 - **Jobs.cz** — [robots.txt](https://www.jobs.cz/robots.txt) disallows particular paths, including API paths; it is not a site-wide crawling prohibition or a data reuse license. Existing Store Actor configuration is retained.
-- **Atmoskop.cz** — the previously checked [robots.txt](https://www.atmoskop.cz/robots.txt) restricts selected paths and a named crawler, rather than all general-agent public listings. The candidate is not in the default selection and Actor-style HTTP transport is still unverified.
+- **Atmoskop.cz** — the previously checked [robots.txt](https://www.atmoskop.cz/robots.txt) restricts selected paths and a named crawler, rather than all general-agent public listings. Actor-style HTTP transport is still unverified.
 
 - **CzechCrunch Jobs** — [listings](https://cc.cz/jobs/) link out to employer or other portal details, rather than supplying a native full ad ([operator description](https://cc.cz/nova-verze-czechcrunch-jobs-usnadni-zivot-inzerentum-kreditovy-system-urychluje-vyvesovani-pracovnich-pozic/)); [terms](https://cc.cz/podminky-uzivani/) restrict reuse outside personal purposes. Not a confirmed blanket automated-access ban; no complete native postings or authorized general read feed verified. Manual discovery until individual underlying-source access and reuse are established; potential duplicate aggregator.
 - **Expats.cz** — [job listings](https://www.expats.cz/jobs/offers), including data roles. The [operator terms, Copyrights section](https://www.expats.cz/czech-news/article/expats-terms) restrict copying or reproducing site and third-party advertiser content without express authorization. This matters for the requested full-text Notion copies. No general approved read feed verified. Manual discovery retained; no automated full-text integration.
 
 ### Technical access refused — not a finding of a site-wide prohibition
 
-- **Inwork.cz** — direct access refused in earlier testing; not selected by default.
-- **Tip-prace.cz** — HTTP 403 in earlier testing; not selected by default. No verified alternative feed.
+- **Inwork.cz** — direct access refused in earlier testing. Skipped without requests.
+- **Tip-prace.cz** — HTTP 403 in earlier testing. Skipped without requests. No verified alternative feed.
 
 ### Permission not verified
 
@@ -97,4 +101,4 @@ For all other sources listed here, this review did not establish a general permi
 
 ## Tracked for future evaluation
 
-- **Inwork.cz** ([website](https://www.inwork.cz/)): retained in the inventory. The existing repository files stay unchanged and it is not selected by default.
+- **Inwork.cz** ([website](https://www.inwork.cz/)): retained in the inventory. The runner is skipped before collection.
