@@ -52,13 +52,19 @@ describe("Glassdoor Store Actor source", () => {
       {
         keyword: "data engineer",
         maxItems: 2,
-        baseUrl: "https://www.glassdoor.com",
+        country: "https://www.glassdoor.com",
+        scrapeDetails: true,
+        scrapeCompanyDetails: false,
+        salaryBenchmark: false,
         location: "Praha",
       },
       {
         keyword: "python",
         maxItems: 2,
-        baseUrl: "https://www.glassdoor.com",
+        country: "https://www.glassdoor.com",
+        scrapeDetails: true,
+        scrapeCompanyDetails: false,
+        salaryBenchmark: false,
         location: "Praha",
       },
     ]);
@@ -93,7 +99,10 @@ describe("Glassdoor Store Actor source", () => {
     expect(mocks.call).toHaveBeenCalledExactlyOnceWith("t2FNNV3J6mvckgV2g", {
       keyword: "data engineer",
       maxItems: 5,
-      baseUrl: "https://www.glassdoor.com",
+      country: "https://www.glassdoor.com",
+      scrapeDetails: true,
+      scrapeCompanyDetails: false,
+      salaryBenchmark: false,
       location: "Czech Republic",
     });
   });

@@ -6,6 +6,7 @@ export type SourceWork = {
   reason?:
     | ReturnType<typeof failureReason>
     | "child_failed"
+    | "child_auth_failed"
     | "access_refused"
     | "listing_page_only";
   listingRequests: number;

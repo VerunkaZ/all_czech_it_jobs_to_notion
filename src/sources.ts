@@ -265,30 +265,57 @@ export async function runGlassdoorJobs(
   cities: string[],
 ): Promise<JobOffer[]> {
   const offers: JobOffer[] = [];
-  const locations = cities.length > 0 ? cities : ["Czech Republic"];
+  const places = uniqueCities(cities);
+  const locations = places.length ? places : ["Czech Republic"];
   if (maxItems < 1) return offers;
 
-  for (const query of queries) {
+  const blocked = (message: string) =>
+    /\bauth(?:entication)?[-_ ]failed\b|cookie.{0,80}(?:failed|HTTP 502|503|403)|\bHTTP (?:401|403|429)\b/i.test(
+      message,
+    );
+  function recordBlocked() {
+    const work = sourceWork.getStore()?.report;
+    if (work) work.reason = "child_auth_failed";
+  }
+  for (const query of new Set(queries)) {
     for (const location of locations) {
       if (!reserveRequest()) return offers;
-      const run = await callChild(GLASSDOOR_JOBS_ACTOR, {
-        keyword: query,
-        maxItems,
-        baseUrl: "https://www.glassdoor.com",
-        location,
-      });
-      const items = await readDataset(run.defaultDatasetId);
-      log.info(
-        `glassdoor.com "${query}" in "${location}": ${items.length} items from ${GLASSDOOR_JOBS_ACTOR}`,
-      );
-      for (const item of items) {
-        const offer = toGlassdoorOffer(item, query);
-        if (offer.url && !offers.some((existing) => existing.id === offer.id))
-          offers.push(offer);
+      try {
+        const run = await callChild(GLASSDOOR_JOBS_ACTOR, {
+          keyword: query,
+          maxItems,
+          country: "https://www.glassdoor.com",
+          location,
+          scrapeDetails: true,
+          scrapeCompanyDetails: false,
+          salaryBenchmark: false,
+        });
+        const hardStop =
+          run.status === "FAILED" && blocked(run.statusMessage ?? "");
+        const items = run.defaultDatasetId
+          ? await readDataset(run.defaultDatasetId)
+          : [];
+        log.info(
+          `glassdoor.com "${query}" in "${location}": ${items.length} items`,
+        );
+        for (const item of items) {
+          const offer = toGlassdoorOffer(item, query);
+          if (offer.url && !offers.some((existing) => existing.id === offer.id))
+            offers.push(offer);
+        }
+        if (hardStop) {
+          recordBlocked();
+          return offers;
+        }
+      } catch (error) {
+        recordSourceError(error);
+        if (error instanceof Error && blocked(error.message)) {
+          recordBlocked();
+          return offers;
+        }
       }
     }
   }
-
   return offers;
 }
 

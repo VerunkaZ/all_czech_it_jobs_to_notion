@@ -1541,3 +1541,26 @@ test("StartupJobs uses documented native filters and returns full descriptions",
   ).toBe("Complete synthetic StartupJobs description.");
   expect(io.data.mock.calls[0][0][0]).not.toHaveProperty("descriptionText");
 });
+
+test("Glassdoor stops after a confirmed child authentication-service failure", async () => {
+  input(["glassdoor.com"], ["data", "sql", "etl"]);
+  io.call.mockResolvedValue({
+    defaultDatasetId: "empty",
+    status: "FAILED",
+    statusMessage:
+      "auth-failed: cookie service returned HTTP 502 private-marker",
+    usageTotalUsd: 0.125,
+  });
+  io.items.mockResolvedValue({ items: [] });
+  await import("../src/main.js");
+  expect(io.call).toHaveBeenCalledTimes(1);
+  expect(quality("glassdoor.com")).toMatchObject({
+    status: "failed",
+    discovery: "failed",
+    reason: "child_auth_failed",
+    child: { calls: 1, failed: 1, reportedUsd: 0.125 },
+  });
+  expect(
+    JSON.stringify([io.info.mock.calls, io.warning.mock.calls]),
+  ).not.toContain("private-marker");
+});
