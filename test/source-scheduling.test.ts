@@ -657,3 +657,22 @@ test("one separate backfill slot does not consume the one new offer slot", async
     backfillCandidates: 1,
   });
 });
+
+test("per-source cap takes a turn from each relevant search before a second offer from one search", async () => {
+  selection(["profesia.cz"], {
+    searchQueries: ["data", "sql"],
+    maxItemsPerSource: 2,
+  });
+  io.call.mockImplementation(async (_actor, p) => ({
+    defaultDatasetId: p.searchQuery,
+    status: "SUCCEEDED",
+  }));
+  io.items.mockImplementation(async (id) => ({
+    items: id === "data" ? [row(1), row(2)] : [row(3), row(4)],
+  }));
+  await import("../src/main.js");
+  expect(io.data.mock.calls[0][0].map((r) => r.url)).toEqual([
+    row(1).url,
+    row(3).url,
+  ]);
+});

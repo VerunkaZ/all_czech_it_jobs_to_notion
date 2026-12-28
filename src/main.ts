@@ -662,6 +662,28 @@ const distinct = new Set(deduplicateOffers(collected));
 for (const offer of collected) {
   if (!distinct.has(offer)) reportFor(offer.source).duplicates++;
 }
+// Keep source priority, then share a source's quota across its surviving search terms.
+function fairTake(offers: JobOffer[], limit: number): JobOffer[] {
+  if (offers.length <= limit) return offers;
+  const groups = new Map<string, JobOffer[]>();
+  for (const offer of offers) {
+    const group = groups.get(offer.query) ?? [];
+    group.push(offer);
+    groups.set(offer.query, group);
+  }
+  const chosen: JobOffer[] = [];
+  for (let i = 0; chosen.length < limit; i++) {
+    for (const group of groups.values()) {
+      if (group[i]) chosen.push(group[i]);
+      if (chosen.length === limit) break;
+    }
+  }
+  return chosen;
+}
+const eligibleBySource = new Map<
+  SourceQuality,
+  { fresh: JobOffer[]; repairs: JobOffer[] }
+>();
 for (const offer of distinct) {
   const report = reportFor(offer.source);
   const pages = existingIds(offer);
@@ -670,21 +692,29 @@ for (const offer of distinct) {
     report.duplicates++;
     continue;
   }
-  if (repair) {
-    if (
-      report.backfillCandidates >= sourceLimit ||
-      backfillPageIds.has(pages[0])
-    )
-      continue;
+  const group = eligibleBySource.get(report) ?? { fresh: [], repairs: [] };
+  if (repair) group.repairs.push(offer);
+  else group.fresh.push(offer);
+  eligibleBySource.set(report, group);
+}
+for (const [report, group] of eligibleBySource) {
+  const uniquePages = new Set(backfillPageIds);
+  const repairs = group.repairs.filter((offer) => {
+    const page = existingIds(offer)[0];
+    if (uniquePages.has(page)) return false;
+    uniquePages.add(page);
+    return true;
+  });
+  for (const offer of fairTake(repairs, sourceLimit)) {
+    backfillPageIds.add(existingIds(offer)[0]);
     report.backfillCandidates++;
-    backfillPageIds.add(pages[0]);
     report.kept++;
     candidates.push(withDescriptionField(offer));
-  } else {
-    if (report.matched >= sourceLimit) continue;
+  }
+  for (const offer of fairTake(group.fresh, sourceLimit)) {
     report.kept++;
-    matching.push(withDescriptionField(offer));
     report.matched++;
+    matching.push(withDescriptionField(offer));
   }
 }
 log.info(
