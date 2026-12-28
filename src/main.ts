@@ -124,6 +124,16 @@ function parseIndeedExport(
   return [...offers.values()];
 }
 
+function normalizeSearchQueries(queries: readonly string[]): string[] {
+  const unique = new Map<string, string>();
+  for (const query of queries) {
+    const normalized = query.trim().replace(/\s+/g, " ");
+    const key = normalized.normalize("NFKC").toLowerCase();
+    if (normalized && !unique.has(key)) unique.set(key, normalized);
+  }
+  return [...unique.values()];
+}
+
 await Actor.init();
 
 const input = ((await Actor.getInput<Input>()) ?? {}) as Input;
@@ -142,13 +152,7 @@ const useRoleDefaults =
   groupNames.every((g) => input[g as keyof Input] === undefined);
 
 const {
-  searchQueries = [
-    "data engineer",
-    "data analyst",
-    "python",
-    "machine learning",
-    "bi developer",
-  ],
+  searchQueries,
   sources = [
     "jobs.cz",
     "profesia.cz",
@@ -200,6 +204,9 @@ const enabledGroups = useRoleDefaults
   ? ["groupDataBi"]
   : groupNames.filter((g) => input[g as keyof Input] === true);
 const keywords = activeKeywords(enabledGroups, customKeywords);
+const effectiveSearchQueries = normalizeSearchQueries(
+  searchQueries ?? keywords,
+);
 
 // Enforce a single result budget per parser, not per search term.
 if (
@@ -223,7 +230,7 @@ const effectiveSources: JobOffer["source"][] = manualIndeed
   ? ["indeed.com"]
   : [...new Set<JobOffer["source"]>(sources)];
 const indeedPreview = manualIndeed && input.indeedExportWriteToNotion !== true;
-const uniqueQueries = [...new Set(searchQueries)];
+const uniqueQueries = effectiveSearchQueries;
 const jobs: ReadonlyArray<{
   sources: ReadonlyArray<JobOffer["source"]>;
   run: () => Promise<JobOffer[]>;
@@ -239,23 +246,24 @@ const jobs: ReadonlyArray<{
   },
   {
     sources: ["jobs.cz"],
-    run: () => runJobsCz(uniqueQueries, sourceLimit, countsTowardLimit),
+    run: () => runJobsCz(uniqueQueries, sourceLimit),
   },
   {
     sources: ["profesia.cz"],
-    run: () => runProfesiaCz(uniqueQueries, sourceLimit, countsTowardLimit),
+    run: () => runProfesiaCz(uniqueQueries, sourceLimit),
   },
   {
     sources: ["getjob.cz"],
-    run: () => runGetJob(searchQueries, sourceLimit, acceptsLegacyOffer),
+    run: () =>
+      runGetJob(effectiveSearchQueries, sourceLimit, acceptsLegacyOffer),
   },
   {
     sources: ["junior.guru"],
-    run: () => runJuniorGuru(searchQueries, fetchText),
+    run: () => runJuniorGuru(effectiveSearchQueries, fetchText),
   },
   {
     sources: ["datatalk.cz"],
-    run: () => runDatatalk(fetchText, searchQueries),
+    run: () => runDatatalk(fetchText, effectiveSearchQueries),
   },
   {
     sources: ["titans.cz", "join.titans.eu"],
@@ -264,11 +272,11 @@ const jobs: ReadonlyArray<{
   },
   {
     sources: ["startupjobs.cz"],
-    run: () => runStartupJobs(searchQueries, sourceLimit),
+    run: () => runStartupJobs(effectiveSearchQueries, sourceLimit),
   },
   {
     sources: ["linkedin.com"],
-    run: () => runLinkedInJobs(searchQueries, sourceLimit, cities),
+    run: () => runLinkedInJobs(effectiveSearchQueries, sourceLimit, cities),
   },
   {
     sources: ["glassdoor.com"],
@@ -283,7 +291,7 @@ const jobs: ReadonlyArray<{
     sources: ["jobsik.cz"],
     run: () => runJobsik(sourceLimit, countsTowardLimit),
   },
-  { sources: ["jobstack.it"], run: () => runJobstack(searchQueries) },
+  { sources: ["jobstack.it"], run: () => runJobstack(effectiveSearchQueries) },
   { sources: ["inwork.cz"], run: () => runInwork() },
   {
     sources: ["cocuma.cz"],
@@ -293,7 +301,7 @@ const jobs: ReadonlyArray<{
   { sources: ["jenfirmy.cz"], run: () => runJenFirmy() },
   { sources: ["prace.katalog.cz"], run: () => runPraceKatalog() },
   { sources: ["tip-prace.cz"], run: () => runTipPrace(sourceLimit) },
-  { sources: ["cz.jooble.org"], run: () => runJooble(searchQueries) },
+  { sources: ["cz.jooble.org"], run: () => runJooble(effectiveSearchQueries) },
   {
     sources: ["asociace.ai"],
     run: () => runAsociaceAi(fetchText, sourceLimit, acceptsLegacyOffer),

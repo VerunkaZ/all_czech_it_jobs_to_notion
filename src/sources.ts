@@ -31,7 +31,14 @@ async function callChild(actorId: string, input: unknown) {
   if (!work) return Actor.call(actorId, input);
   const child = (work.child ??= { calls: 0, priced: 0, reportedUsd: null });
   child.calls++;
-  const run = await Actor.call(actorId, input);
+  let run: Awaited<ReturnType<typeof Actor.call>>;
+  try {
+    run = await Actor.call(actorId, input);
+  } catch (error) {
+    child.failed = (child.failed ?? 0) + 1;
+    work.reason ??= failureReason(error);
+    throw error;
+  }
   // Actor.call can resolve with a failed run that still has dataset items.
   if (
     run.status === "FAILED" ||
@@ -49,62 +56,53 @@ async function callChild(actorId: string, input: unknown) {
   return run;
 }
 
-// Both child Actors take one query per run. Keep raw rows for the parent's
-// quality counters and deduplication, but size the next call by eligible IDs.
+// Both child Actors take one query per run. Run each distinct supplied query
+// once; the parent applies the per-source result cap after filtering/deduping.
 async function searchByQuery(
   source: "jobs.cz" | "profesia.cz",
   queries: string[],
   maxItems: number,
-  accepts: (offer: JobOffer) => boolean,
 ): Promise<JobOffer[]> {
   const offers: JobOffer[] = [];
-  const eligible = new Set<string>();
+  let completedCalls = 0;
+  let firstError: unknown;
   for (const query of queries) {
-    const remaining = maxItems - eligible.size;
-    if (remaining <= 0 || !reserveRequest()) break;
+    if (!reserveRequest()) break;
     try {
       const run =
         source === "jobs.cz"
           ? await callChild(JOBS_CZ_ACTOR, {
               keyword: query,
-              results_wanted: remaining,
+              results_wanted: maxItems,
               collectDetails: true,
             })
           : await callChild(PROFESIA_CZ_ACTOR, {
               searchQuery: query,
-              maxItems: remaining,
+              maxItems,
             });
       const items = await readDataset(run.defaultDatasetId);
+      completedCalls++;
       log.info(`${source} "${query}": ${items.length} items`);
       for (const item of items) {
         const offer = toOffer(source, item, "", query);
         if (!offer.url) continue;
         offers.push(offer);
-        if (accepts(offer)) eligible.add(offer.id);
       }
     } catch (error) {
-      if (!eligible.size) throw error;
+      firstError ??= error;
       recordSourceError(error);
-      break;
     }
   }
+  if (completedCalls === 0 && firstError) throw firstError;
   return offers;
 }
 
-export function runJobsCz(
-  queries: string[],
-  maxItems: number,
-  accepts: (offer: JobOffer) => boolean,
-) {
-  return searchByQuery("jobs.cz", queries, maxItems, accepts);
+export function runJobsCz(queries: string[], maxItems: number) {
+  return searchByQuery("jobs.cz", queries, maxItems);
 }
 
-export function runProfesiaCz(
-  queries: string[],
-  maxItems: number,
-  accepts: (offer: JobOffer) => boolean,
-) {
-  return searchByQuery("profesia.cz", queries, maxItems, accepts);
+export function runProfesiaCz(queries: string[], maxItems: number) {
+  return searchByQuery("profesia.cz", queries, maxItems);
 }
 
 /**
@@ -182,15 +180,14 @@ export async function runGlassdoorJobs(
 ): Promise<JobOffer[]> {
   const offers: JobOffer[] = [];
   const locations = cities.length > 0 ? cities : ["Czech Republic"];
+  if (maxItems < 1) return offers;
 
   for (const query of queries) {
     for (const location of locations) {
-      const remaining = maxItems - offers.length;
-      if (remaining <= 0) return offers;
       if (!reserveRequest()) return offers;
       const run = await callChild(GLASSDOOR_JOBS_ACTOR, {
         keyword: query,
-        maxItems: remaining,
+        maxItems,
         baseUrl: "https://www.glassdoor.com",
         location,
       });
@@ -202,7 +199,6 @@ export async function runGlassdoorJobs(
         const offer = toGlassdoorOffer(item, query);
         if (offer.url && !offers.some((existing) => existing.id === offer.id))
           offers.push(offer);
-        if (offers.length >= maxItems) return offers;
       }
     }
   }

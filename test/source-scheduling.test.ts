@@ -419,7 +419,7 @@ test.each([
 for (const source of ["jobs.cz", "profesia.cz"]) {
   test(
     source +
-      " requests only the missing slots after filtering and checking identities",
+      " searches all unique terms before filtering and checking identities",
     async () => {
       selection([source], {
         searchQueries: ["data", "data", "sql", "etl", "unused"],
@@ -458,7 +458,8 @@ for (const source of ["jobs.cz", "profesia.cz"]) {
       expect(used).toEqual([
         ["data", 3],
         ["sql", 3],
-        ["etl", 1],
+        ["etl", 3],
+        ["unused", 3],
       ]);
       expect(pages().map((p) => p.properties.URL.url)).toEqual(
         [1, 5, 6].map((n) => row(n).url),
@@ -467,7 +468,7 @@ for (const source of ["jobs.cz", "profesia.cz"]) {
         status: "ok",
         kept: 3,
         written: 3,
-        child: { calls: 3 },
+        child: { calls: 4 },
       });
     },
   );

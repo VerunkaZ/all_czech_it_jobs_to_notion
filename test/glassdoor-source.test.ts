@@ -22,7 +22,7 @@ describe("Glassdoor Store Actor source", () => {
     mocks.dataset.mockReturnValue({ listItems: mocks.listItems });
   });
 
-  it("sends one keyword/location search, caps and deduplicates results, and normalizes postings", async () => {
+  it("searches every keyword/location and deduplicates normalized postings", async () => {
     mocks.call.mockResolvedValue({ defaultDatasetId: "dataset" });
     mocks.listItems.mockResolvedValue({
       items: [
@@ -48,13 +48,21 @@ describe("Glassdoor Store Actor source", () => {
       "Praha",
     ]);
 
-    expect(mocks.call).toHaveBeenCalledExactlyOnceWith("t2FNNV3J6mvckgV2g", {
-      keyword: "data engineer",
-      maxItems: 2,
-      baseUrl: "https://www.glassdoor.com",
-      location: "Praha",
-    });
-    expect(mocks.listItems).toHaveBeenCalledTimes(1);
+    expect(mocks.call.mock.calls.map(([, input]) => input)).toEqual([
+      {
+        keyword: "data engineer",
+        maxItems: 2,
+        baseUrl: "https://www.glassdoor.com",
+        location: "Praha",
+      },
+      {
+        keyword: "python",
+        maxItems: 2,
+        baseUrl: "https://www.glassdoor.com",
+        location: "Praha",
+      },
+    ]);
+    expect(mocks.listItems).toHaveBeenCalledTimes(2);
     expect(offers).toMatchObject([
       {
         id: "https://www.glassdoor.com/job-listing/data-engineer-123",

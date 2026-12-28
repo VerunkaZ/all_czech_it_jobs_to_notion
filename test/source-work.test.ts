@@ -94,7 +94,7 @@ test("child cost coverage distinguishes missing prices from free runs and counts
     };
   });
   await import("../src/main.js");
-  expect(io.call).toHaveBeenCalledTimes(5);
+  expect(io.call).toHaveBeenCalledTimes(7);
   expect(io.items).toHaveBeenCalledTimes(4);
   expect(io.request).not.toHaveBeenCalled();
   expect(quality("jobs.cz")).toMatchObject({
@@ -105,8 +105,8 @@ test("child cost coverage distinguishes missing prices from free runs and counts
   });
   expect(quality("profesia.cz")).toMatchObject({
     status: "failed",
-    collectionMs: 7,
-    child: { calls: 1, priced: 0, reportedUsd: null },
+    collectionMs: 14,
+    child: { calls: 3, failed: 3, priced: 0, reportedUsd: null },
   });
   expect(quality("startupjobs.cz").child).toEqual({
     calls: 1,
@@ -450,6 +450,40 @@ test("duplicate query and city entries do not repeat child searches or listing r
     ]);
   expect.soft(quality("cocuma.cz").listingRequests).toBe(2);
   expect(io.data).not.toHaveBeenCalled();
+});
+
+test("default job searches include the selected role terms and console keywords", async () => {
+  io.input.mockReturnValue({ sources: ["jobs.cz"], maxItemsPerSource: 1 });
+  io.call.mockImplementation(async (_actor, params) => ({
+    defaultDatasetId: params.keyword,
+    status: "SUCCEEDED",
+  }));
+  io.items.mockResolvedValue({ items: [] });
+  await import("../src/main.js");
+  const terms = io.call.mock.calls.map(([, params]) => params.keyword);
+  expect(terms).toContain("data governance");
+  expect(terms).toContain("agentic AI");
+  expect(terms).toContain("AI data");
+  expect(new Set(terms).size).toBe(terms.length);
+  expect(terms.length).toBeGreaterThan(30);
+});
+
+test("explicit query terms are whitespace-normalized and case-insensitively deduplicated", async () => {
+  io.input.mockReturnValue({
+    sources: ["jobs.cz"],
+    searchQueries: [" Data Engineer ", "data   engineer", " SQL "],
+    maxItemsPerSource: 1,
+  });
+  io.call.mockImplementation(async (_actor, params) => ({
+    defaultDatasetId: params.keyword,
+    status: "SUCCEEDED",
+  }));
+  io.items.mockResolvedValue({ items: [] });
+  await import("../src/main.js");
+  expect(io.call.mock.calls.map(([, params]) => params.keyword)).toEqual([
+    "Data Engineer",
+    "SQL",
+  ]);
 });
 
 test("Cooljobs applies the title filter before allocating a single detail slot", async () => {
@@ -1049,6 +1083,36 @@ test("a successful empty child search remains distinguishable from a failed sear
   expect(quality("glassdoor.com")).toMatchObject({ status: "ok", returned: 0 });
 });
 
+test("Glassdoor searches every supplied term before the parent applies the result cap", async () => {
+  io.input.mockReturnValue({
+    sources: ["glassdoor.com"],
+    searchQueries: ["data", "sql"],
+    cities: ["Praha"],
+    groupDataBi: true,
+    maxItemsPerSource: 1,
+  });
+  io.call.mockImplementation(async (_actor, params) => ({
+    defaultDatasetId: params.keyword,
+    status: "SUCCEEDED",
+  }));
+  io.items.mockImplementation(async (datasetId) => ({
+    items: [
+      {
+        jobTitle: "Data Engineer",
+        jobUrl: "https://www.glassdoor.com/job-listing/one-123",
+        locationName: "Praha",
+        query: datasetId,
+      },
+    ],
+  }));
+  await import("../src/main.js");
+  expect(io.call.mock.calls.map(([, params]) => params.keyword)).toEqual([
+    "data",
+    "sql",
+  ]);
+  expect(io.data.mock.calls[0][0]).toHaveLength(1);
+});
+
 test.each([
   ["SUCCEEDED", 1],
   ["FAILED", 2],
@@ -1285,7 +1349,7 @@ test("Jobs.cz child details supply the workplace before filtering and the full t
   ]);
   expect(io.data.mock.calls[0][0][0]).not.toHaveProperty("descriptionText");
   expect(io.call.mock.calls.map(([, p]) => p)).toEqual(
-    ["data", "sql"].map((keyword) => ({
+    ["data", "sql", "unused"].map((keyword) => ({
       keyword,
       results_wanted: 1,
       collectDetails: true,
