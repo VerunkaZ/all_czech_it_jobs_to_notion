@@ -282,6 +282,12 @@ Parsers were checked against saved HTML (`datatalk.html`, `junior.html`): datata
 
 - [Jobs.cz input schema](https://apify.com/shahidirfan/Jobs-cz-Scraper/input): `keyword`, `location`, `results_wanted`, `collectDetails`.
 - [Profesia.cz input schema](https://apify.com/unfenced-group/profesia-cz-scraper/input): `searchQuery`, `maxItems`, `fetchDetails`; no separate location parameter.
-- [StartupJobs input schema](https://apify.com/tsutseisoftware/startupjobs-scraper/input): `searchQueries`, `titleKeywords`, `locations`, `includeRemoteJobs`, `includeDetails`, `descriptionMaxLength`. Additional company/rating enrichment remains off. The broader fallback preserves postings whose location is not supplied.
+- [StartupJobs input schema](https://apify.com/tsutseisoftware/startupjobs-scraper/input): `searchQueries`, `titleKeywords`, `locations`, `includeRemoteJobs`, `includeDetails`, `descriptionMaxLength`. Additional company/rating enrichment remains off. The broader fallback preserves postings whose location is not supplied. Ambiguous foreign-city remote offers are excluded; an explicit Czech remote location is accepted, but a hybrid job still requires a selected city.
 
 Deterministic tests cover per-town request shape, fallback, no town, and full StartupJobs description. The code has not been live-tested against these providers.
+
+### Selection quotas and all-query LinkedIn collection
+
+`maxItemsPerSource` caps new distinct offers after validation. If `descriptionBackfill` is enabled, the same value independently caps attempts to repair unique existing pages; repairs do not consume new slots and aliases cannot retry a page in the same run. Early-capped adapters receive a bounded combined scan capacity, and newly admitted and repair IDs are counted separately where the adapter supports an acceptance callback. A source may return fewer than either quota because of source or request limits. Manual page content and uncertain writes are left untouched.
+
+The existing LinkedIn child Actor is called once per unique configured query and selected city while existing request/time limits allow it. Raw child rows no longer consume the retained-offer quota; deduplication and title/location/known-ID checks precede selection. Child errors are recorded and do not erase already returned results. No credentials, source-access workaround, new integration, or live LinkedIn run is part of this change. This fixes a reproduced early-stop bug, not proven historical causes of the zero-output run.

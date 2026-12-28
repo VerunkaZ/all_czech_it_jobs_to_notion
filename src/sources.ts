@@ -217,35 +217,43 @@ export async function runLinkedInJobs(
   maxItems: number,
   cities: string[],
 ): Promise<JobOffer[]> {
-  const offers: JobOffer[] = [];
-  const locations = cities.length > 0 ? cities : ["Czech Republic"];
-
-  for (const query of queries) {
+  const offers = new Map<string, JobOffer>();
+  const selected = uniqueCities(cities);
+  const locations = selected.length ? selected : ["Czech Republic"];
+  if (maxItems < 1) return [];
+  let completedCalls = 0;
+  let firstError: unknown;
+  for (const query of new Set(queries)) {
     for (const location of locations) {
-      const remaining = maxItems - offers.length;
-      if (remaining <= 0) return offers;
-      if (!reserveRequest()) return offers;
-      const run = await Actor.call(LINKEDIN_JOBS_ACTOR, {
-        titles: [query],
-        locations: [location],
-        rows: remaining,
-        companyProfile: false,
-        enrichCompany: false,
-      });
-      const items = await readDataset(run.defaultDatasetId);
-      log.info(
-        `linkedin.com "${query}" in "${location}": ${items.length} items from ${LINKEDIN_JOBS_ACTOR}`,
-      );
-      for (const item of items) {
-        const offer = toOffer("linkedin.com", item, "", query);
-        if (offer.url && !offers.some((existing) => existing.id === offer.id))
-          offers.push(offer);
-        if (offers.length >= maxItems) return offers;
+      if (!reserveRequest()) return [...offers.values()];
+      try {
+        const run = await callChild(LINKEDIN_JOBS_ACTOR, {
+          titles: [query],
+          locations: [location],
+          rows: maxItems,
+          companyProfile: false,
+          enrichCompany: false,
+        });
+        const items = await readDataset(run.defaultDatasetId);
+        completedCalls++;
+        log.info(
+          `linkedin.com "${query}" in "${location}": ${items.length} items`,
+        );
+        for (const item of items) {
+          const offer = toOffer("linkedin.com", item, "", query);
+          if (!offer.url) continue;
+          const previous = offers.get(offer.id);
+          if (!previous || (!previous.descriptionText && offer.descriptionText))
+            offers.set(offer.id, offer);
+        }
+      } catch (error) {
+        firstError ??= error;
+        recordSourceError(error);
       }
     }
   }
-
-  return offers;
+  if (!completedCalls && firstError) throw firstError;
+  return [...offers.values()];
 }
 
 /**

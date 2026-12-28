@@ -217,6 +217,11 @@ if (
   throw new Error("maxItemsPerSource must be an integer from 1 to 500");
 }
 const sourceLimit = maxItemsPerSource;
+const shouldBackfill = input.descriptionBackfill === true;
+// Independent new and repair slots; adapter scans remain bounded.
+const adapterLimit = shouldBackfill
+  ? Math.min(500, sourceLimit * 2)
+  : sourceLimit;
 const manualIndeed =
   Array.isArray(input.indeedExport) && input.indeedExport.length > 0;
 if (
@@ -240,22 +245,22 @@ const jobs: ReadonlyArray<{
     run: async () =>
       parseIndeedExport(
         input.indeedExport ?? [],
-        sourceLimit,
+        adapterLimit,
         acceptsLegacyOffer,
       ),
   },
   {
     sources: ["jobs.cz"],
-    run: () => runJobsCz(uniqueQueries, sourceLimit, cities),
+    run: () => runJobsCz(uniqueQueries, adapterLimit, cities),
   },
   {
     sources: ["profesia.cz"],
-    run: () => runProfesiaCz(uniqueQueries, sourceLimit),
+    run: () => runProfesiaCz(uniqueQueries, adapterLimit),
   },
   {
     sources: ["getjob.cz"],
     run: () =>
-      runGetJob(effectiveSearchQueries, sourceLimit, acceptsLegacyOffer),
+      runGetJob(effectiveSearchQueries, adapterLimit, acceptsLegacyOffer),
   },
   {
     sources: ["junior.guru"],
@@ -268,63 +273,66 @@ const jobs: ReadonlyArray<{
   {
     sources: ["titans.cz", "join.titans.eu"],
     run: () =>
-      runTitans(sourceLimit, shouldBackfill ? new Set() : existingNotionUrls),
+      runTitans(adapterLimit, shouldBackfill ? new Set() : existingNotionUrls),
   },
   {
     sources: ["startupjobs.cz"],
     run: () =>
-      runStartupJobs(effectiveSearchQueries, sourceLimit, cities, keywords),
+      runStartupJobs(effectiveSearchQueries, adapterLimit, cities, keywords),
   },
   {
     sources: ["linkedin.com"],
-    run: () => runLinkedInJobs(effectiveSearchQueries, sourceLimit, cities),
+    run: () => runLinkedInJobs(effectiveSearchQueries, adapterLimit, cities),
   },
   {
     sources: ["glassdoor.com"],
     run: () =>
-      runGlassdoorJobs(uniqueQueries, sourceLimit, [...new Set(cities)]),
+      runGlassdoorJobs(uniqueQueries, adapterLimit, [...new Set(cities)]),
   },
   {
     sources: ["cooljobs.eu"],
-    run: () => runCooljobs(sourceLimit, acceptsCandidate, acceptsLegacyOffer),
+    run: () => runCooljobs(adapterLimit, acceptsCandidate, acceptsLegacyOffer),
   },
   {
     sources: ["jobsik.cz"],
-    run: () => runJobsik(sourceLimit, countsTowardLimit),
+    run: () => runJobsik(adapterLimit, countsTowardLimit),
   },
   { sources: ["jobstack.it"], run: () => runJobstack(effectiveSearchQueries) },
   { sources: ["inwork.cz"], run: () => runInwork() },
   {
     sources: ["cocuma.cz"],
-    run: () => runCocuma(uniqueQueries, 1, sourceLimit, cities),
+    run: () => runCocuma(uniqueQueries, 1, adapterLimit, cities),
   },
   { sources: ["prace-brigady.cz"], run: () => runPraceBrigady() },
   { sources: ["jenfirmy.cz"], run: () => runJenFirmy() },
   { sources: ["prace.katalog.cz"], run: () => runPraceKatalog() },
-  { sources: ["tip-prace.cz"], run: () => runTipPrace(sourceLimit) },
+  { sources: ["tip-prace.cz"], run: () => runTipPrace(adapterLimit) },
   { sources: ["cz.jooble.org"], run: () => runJooble(effectiveSearchQueries) },
   {
     sources: ["asociace.ai"],
-    run: () => runAsociaceAi(fetchText, sourceLimit, acceptsLegacyOffer),
+    run: () => runAsociaceAi(fetchText, adapterLimit, acceptsLegacyOffer),
   },
   {
     sources: ["jenprace.cz"],
-    run: () => runJenPrace(fetchText, sourceLimit, acceptsLegacyOffer),
+    run: () => runJenPrace(fetchText, adapterLimit, acceptsLegacyOffer),
   },
   {
     sources: ["dobraprace.cz"],
-    run: () => runDobraPrace(fetchText, sourceLimit, acceptsLegacyOffer),
+    run: () => runDobraPrace(fetchText, adapterLimit, acceptsLegacyOffer),
   },
-  { sources: ["mpsv.cz"], run: () => runMpsv(sourceLimit, acceptsLegacyOffer) },
+  {
+    sources: ["mpsv.cz"],
+    run: () => runMpsv(adapterLimit, acceptsLegacyOffer),
+  },
   {
     sources: ["atmoskop.cz"],
-    run: () => runAtmoskop(sourceLimit, acceptsLegacyOffer),
+    run: () => runAtmoskop(adapterLimit, acceptsLegacyOffer),
   },
   {
     sources: ["contractors.cz"],
     run: () =>
       runContractors(
-        sourceLimit,
+        adapterLimit,
         acceptsLegacyOffer,
         undefined,
         acceptsCandidate,
@@ -334,7 +342,7 @@ const jobs: ReadonlyArray<{
     sources: ["lever.co"],
     run: () =>
       runLever(
-        sourceLimit,
+        adapterLimit,
         acceptsLegacyOffer,
         input.leverBoards ?? DEFAULT_LEVER_BOARDS,
       ),
@@ -343,7 +351,7 @@ const jobs: ReadonlyArray<{
     sources: ["greenhouse.io"],
     run: () =>
       runGreenhouse(
-        sourceLimit,
+        adapterLimit,
         acceptsLegacyOffer,
         input.greenhouseBoards ?? DEFAULT_GREENHOUSE_BOARDS,
       ),
@@ -351,16 +359,21 @@ const jobs: ReadonlyArray<{
   {
     sources: ["itjobs.cz"],
     run: () =>
-      runItjobs(sourceLimit, acceptsLegacyOffer, undefined, acceptsCandidate),
+      runItjobs(adapterLimit, acceptsLegacyOffer, undefined, acceptsCandidate),
   },
   {
     sources: ["manpowerit.cz"],
     run: () =>
-      runManpower(sourceLimit, acceptsLegacyOffer, undefined, acceptsCandidate),
+      runManpower(
+        adapterLimit,
+        acceptsLegacyOffer,
+        undefined,
+        acceptsCandidate,
+      ),
   },
   {
     sources: ["hitprace.cz"],
-    run: () => runHitPrace(fetchText, cities, sourceLimit, acceptsLegacyOffer),
+    run: () => runHitPrace(fetchText, cities, adapterLimit, acceptsLegacyOffer),
   },
 ];
 const unknownSources = effectiveSources.filter(
@@ -389,7 +402,6 @@ const existingNotionPages =
 if (notionAuthToken && notionDatabaseId)
   timing.notionLookupMs = Math.round(performance.now() - lookupStart);
 const existingNotionUrls = new Set(existingNotionPages.keys());
-const shouldBackfill = input.descriptionBackfill === true;
 const existingIds = (offer: JobOffer) => [
   ...new Set([
     ...(existingNotionPages.get(canonicalId(offer.url)) ?? []),
@@ -405,10 +417,29 @@ if (existingNotionUrls.size > 0) {
 }
 
 const seen = await loadSeenIds();
-const acceptsLegacyOffer = (offer: JobOffer) =>
-  matchesCity(offer, cities) &&
-  matchesFilters(offer, keywords, excludeKeywords) &&
-  (shouldBackfill || !existingIds(offer).length);
+// Early-capped adapters must reserve separate eligible new and repair slots.
+const admitted = new Map<string, Set<string>>();
+const acceptsLegacyOffer = (offer: JobOffer) => {
+  if (
+    !matchesCity(offer, cities) ||
+    !matchesFilters(offer, keywords, excludeKeywords)
+  )
+    return false;
+  const pages = existingIds(offer);
+  if (!shouldBackfill) return pages.length === 0;
+  if (
+    pages.length > 1 ||
+    (!pages.length && (seen.has(offer.id) || seen.has(canonicalId(offer.url))))
+  )
+    return false;
+  const key = `${offer.source}:${pages.length ? "repair" : "new"}`;
+  const ids = admitted.get(key) ?? new Set<string>();
+  const id = pages[0] ?? canonicalId(offer.url);
+  if (!ids.has(id) && ids.size >= sourceLimit) return false;
+  ids.add(id);
+  admitted.set(key, ids);
+  return true;
+};
 // The native listings already supply an exact title and posting identity. Location still needs the detail.
 const acceptsCandidate = (
   candidate: Pick<JobOffer, "id" | "url" | "title">,
@@ -437,6 +468,7 @@ type SourceQuality = SourceWork & {
   valid: number;
   duplicates: number;
   kept: number;
+  backfillCandidates: number;
   outsideCity: number;
   filteredOut: number;
   matched: number;
@@ -461,6 +493,7 @@ const reportFor = (source: JobOffer["source"]): SourceQuality => {
     valid: 0,
     duplicates: 0,
     kept: 0,
+    backfillCandidates: 0,
     outsideCity: 0,
     filteredOut: 0,
     matched: 0,
@@ -621,6 +654,7 @@ const collected = bySource.flat();
 const fresh = new Set(filterNew(collected, seen));
 const matching: JobOffer[] = [];
 const candidates: JobOffer[] = [];
+const backfillPageIds = new Set<string>();
 const distinct = new Set(deduplicateOffers(collected));
 for (const offer of collected) {
   if (!distinct.has(offer)) reportFor(offer.source).duplicates++;
@@ -633,10 +667,19 @@ for (const offer of distinct) {
     report.duplicates++;
     continue;
   }
-  if (report.kept >= sourceLimit) continue;
-  report.kept++;
-  if (repair) candidates.push(withDescriptionField(offer));
-  else {
+  if (repair) {
+    if (
+      report.backfillCandidates >= sourceLimit ||
+      backfillPageIds.has(pages[0])
+    )
+      continue;
+    report.backfillCandidates++;
+    backfillPageIds.add(pages[0]);
+    report.kept++;
+    candidates.push(withDescriptionField(offer));
+  } else {
+    if (report.matched >= sourceLimit) continue;
+    report.kept++;
     matching.push(withDescriptionField(offer));
     report.matched++;
   }
@@ -703,6 +746,12 @@ if (matching.length === 0) {
     for (const offer of deduplicateOffers(enriched).filter(
       (o) => existingIds(o).length === 1,
     )) {
+      const report = reportFor(offer.source);
+      const page = existingIds(offer)[0];
+      if (report.backfillCandidates >= sourceLimit || backfillPageIds.has(page))
+        continue;
+      report.backfillCandidates++;
+      backfillPageIds.add(page);
       const result = await backfill(offer, token);
       log.info("NOTION_ALIAS_BACKFILL " + result);
     }

@@ -294,11 +294,21 @@ const PRAGUE_CITY_WORD =
 const REMOTE_ONLY_LOCATION =
   /^(?:100\s*%\s*|fully\s+|plne\s+)?(?:remote|home[ -]?office|z domova|anywhere)(?:\s*[-–—,(/]\s*(?:cz|cr|cesko|czechia|czech republic|eu|europe|worldwide)\)?)?$/;
 
+// A foreign office does not establish remote eligibility for Czechia. Accept an
+// explicitly stated Czech remote location, not an ambiguous remote flag or hybrid.
+const EXPLICIT_CZECH_REMOTE =
+  /(?:^|[;,/\s-])(?:fully\s+|100\s*%\s*)?remote\s*(?:(?:from|z)\s+|[-–—,(/]\s*)(?:cz|cr|cesko|ceska republika|czechia|czech republic)\)?\s*$/;
+
 export function matchesCity(job: JobOffer, cities: string[]): boolean {
   const names = cities.map(normalizeCity).filter(Boolean);
   if (!names.length || !job.location?.trim()) return true;
   const location = normalizeCity(job.location).replace(/\s+/g, " ");
   if (REMOTE_ONLY_LOCATION.test(location)) return true;
+  if (
+    !/\b(?:hybrid|hybridni|onsite|on-site)\b/.test(location) &&
+    EXPLICIT_CZECH_REMOTE.test(location)
+  )
+    return true;
   const includePrague = names.some((name) => PRAGUE_NAMES.has(name));
   if (includePrague && PRAGUE_CITY_WORD.test(location)) return true;
   if (

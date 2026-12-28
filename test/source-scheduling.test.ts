@@ -560,3 +560,100 @@ test("rejects malformed source arrays with a safe field error", async () => {
   await expect(import("../src/main.js")).rejects.toThrow(/sources/);
   expect(io.request).not.toHaveBeenCalled();
 });
+
+test("LinkedIn searches later terms despite an earlier raw cap and reports rejected or known offers", async () => {
+  selection(["linkedin.com"], {
+    searchQueries: ["data", "sql"],
+    maxItemsPerSource: 1,
+    excludeKeywords: ["senior"],
+  });
+  const known = row(10);
+  io.call.mockImplementation(async (_actor, params) => ({
+    defaultDatasetId: params.titles[0],
+    status: "SUCCEEDED",
+  }));
+  io.items.mockImplementation(async (id) => ({
+    items:
+      id === "data"
+        ? [{ ...row(1), title: "Senior Data Engineer" }, known, known]
+        : [row(3)],
+  }));
+  io.request.mockImplementation(async (url) =>
+    String(url).endsWith("/query")
+      ? Response.json({
+          results: [
+            {
+              id: "2a3b4c5d-0000-4000-8000-000000000001",
+              properties: { URL: { url: known.url } },
+            },
+          ],
+          has_more: false,
+        })
+      : Response.json({}),
+  );
+  await import("../src/main.js");
+  expect(io.call.mock.calls.map(([, p]) => p.titles[0])).toEqual([
+    "data",
+    "sql",
+  ]);
+  expect(io.data.mock.calls[0][0].map((r) => r.url)).toEqual([row(3).url]);
+  expect(quality("linkedin.com")).toMatchObject({
+    filteredOut: 1,
+    duplicates: 1,
+    matched: 1,
+    child: { calls: 2 },
+  });
+});
+
+test("one separate backfill slot does not consume the one new offer slot", async () => {
+  selection(["profesia.cz"], {
+    descriptionBackfill: true,
+    maxItemsPerSource: 1,
+  });
+  const known = [row(1), row(2)];
+  const pageIds = [
+    "2a3b4c5d-0000-4000-8000-000000000001",
+    "2a3b4c5d-0000-4000-8000-000000000002",
+  ];
+  io.call.mockResolvedValue({
+    defaultDatasetId: "fixture",
+    status: "SUCCEEDED",
+  });
+  io.items.mockResolvedValue({ items: [...known, row(3), row(4)] });
+  const checked: string[] = [];
+  io.request.mockImplementation(async (url) => {
+    const u = String(url);
+    if (u.endsWith("/query"))
+      return Response.json({
+        results: known.map((r, i) => ({
+          id: pageIds[i],
+          properties: { URL: { url: r.url } },
+        })),
+        has_more: false,
+      });
+    if (u.includes("/blocks/") && u.endsWith("?page_size=100")) {
+      checked.push(u);
+      return Response.json({
+        results: [
+          {
+            type: "paragraph",
+            paragraph: {
+              rich_text: [
+                { type: "text", text: { content: "Manual text must stay" } },
+              ],
+            },
+          },
+        ],
+        has_more: false,
+      });
+    }
+    return Response.json({});
+  });
+  await import("../src/main.js");
+  expect(checked).toHaveLength(1);
+  expect(io.data.mock.calls[0][0].map((r) => r.url)).toEqual([row(3).url]);
+  expect(quality("profesia.cz")).toMatchObject({
+    matched: 1,
+    backfillCandidates: 1,
+  });
+});
