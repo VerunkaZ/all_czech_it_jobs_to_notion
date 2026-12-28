@@ -313,7 +313,13 @@ const jobs: ReadonlyArray<{
   },
   {
     sources: ["contractors.cz"],
-    run: () => runContractors(sourceLimit, acceptsLegacyOffer),
+    run: () =>
+      runContractors(
+        sourceLimit,
+        acceptsLegacyOffer,
+        undefined,
+        acceptsCandidate,
+      ),
   },
   {
     sources: ["lever.co"],

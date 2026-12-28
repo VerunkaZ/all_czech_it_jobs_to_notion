@@ -56,7 +56,7 @@ LinkedIn uses the Store Actor with one title search, a location, and a per-run r
 
 ## Operator-authorized default adapters
 
-- **contractors.cz** — native detail adapter. Public [listings](https://www.contractors.cz/cz/nabizene-pozice), [robots.txt](https://www.contractors.cz/robots.txt) and [service terms](https://www.contractors.cz/cz/obchodni-podminky) checked. Authorization is specific to the operator's use.
+- **contractors.cz** — native detail adapter. Listing titles are checked before detail requests; city matching still uses the detail. Public [listings](https://www.contractors.cz/cz/nabizene-pozice), [robots.txt](https://www.contractors.cz/robots.txt) and [service terms](https://www.contractors.cz/cz/obchodni-podminky) checked. Authorization is specific to the operator's use.
 - **atmoskop.cz** — native browser DOM observed. Direct Actor-style HTTP transport remains unverified.
 
 ## Restricted sources — automated collection not permitted by default
