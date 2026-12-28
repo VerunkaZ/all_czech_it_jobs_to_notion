@@ -956,3 +956,69 @@ test.each([
     });
   },
 );
+
+test.each([
+  [
+    "a Jobs.cz detail with a structured introduction",
+    intro +
+      heading +
+      '<h2 class="JobDescriptionHeading">Náplň práce</h2><div class="RichContent">' +
+      sections +
+      "</div>",
+  ],
+  [
+    "a nested body and a structured introduction",
+    intro +
+      marked('<div class="job-description-content">' + sections + "</div>"),
+  ],
+  [
+    "a JSON-LD script with a charset",
+    '<script type="application/ld+json; charset=UTF-8">' +
+      JSON.stringify({
+        "@type": "JobPosting",
+        title: role,
+        description: sections,
+      }) +
+      "</script>",
+  ],
+])("delivers all sections once for %s", async (_label, html) => {
+  const page = await descriptionRun([html]);
+  const children = page.children?.[0].toggle.children;
+  expect(children?.[0].paragraph.rich_text[0].text.content).toBe(expectedText);
+  expect(children?.[1].paragraph.rich_text[1].text.link?.url).toBe(vacancy);
+  expect(quality("jobs.cz").writtenWithText).toBe(1);
+});
+
+test.each([
+  ["hidden", '<div class="RichContent" hidden>' + sections + "</div>"],
+  ["unrelated", '<div class="RichContent">Another employer</div>'],
+  ["truncated", '<div class="RichContent">' + sections + "…</div>"],
+  [
+    "ambiguous",
+    '<div class="RichContent">' +
+      sections +
+      '</div><div class="JobDescriptionHeading"></div><div class="RichContent">' +
+      sections +
+      "</div>",
+  ],
+])(
+  "does not extend an introduction with %s Jobs.cz content",
+  async (_label, detail) => {
+    const page = await descriptionRun([
+      intro +
+        heading +
+        '<h2 class="JobDescriptionHeading">Náplň práce</h2>' +
+        detail,
+    ]);
+    expect(
+      page.children?.[0].toggle.children[0].paragraph.rich_text[0].text.content,
+    ).toBe("Build pipelines.");
+  },
+);
+
+test("a non-JSON-LD script cannot supply a job description", async () => {
+  const page = await descriptionRun([
+    intro.replace("application/ld+json", "application/ld+json-other"),
+  ]);
+  expect(page.children).toBeUndefined();
+});

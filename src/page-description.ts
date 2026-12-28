@@ -26,7 +26,8 @@ export function extractPageDescription(html: string, url: URL, title: string, on
     const $ = load(html);
     const structured = new Set<string>();
 
-    for (const script of $('script[type="application/ld+json"]').toArray()) {
+    for (const script of $('script[type]').toArray()) {
+        if (!/^\s*application\/ld\+json\s*(?:;|$)/i.test($(script).attr('type') ?? '')) continue;
         try {
             const todo: unknown[] = [JSON.parse($(script).text())];
             for (let count = 0; todo.length && count < 2000; count++) {
@@ -56,6 +57,14 @@ export function extractPageDescription(html: string, url: URL, title: string, on
 
     if (structured.size > 1) return null;
     const [intro] = structured;
+    function jobsBody() {
+        if (!['www.jobs.cz', 'jobs.cz'].includes(url.hostname) || !/^\/rpd\/\d+\/$/.test(url.pathname)) return $();
+        const rich = $('.RichContent').filter((_, element) =>
+            $(element).prev().find('.JobDescriptionHeading').addBack('.JobDescriptionHeading').length > 0);
+        const body = rich.length === 0 && $('.JobDescriptionHeading').length > 0 ? $('.RichContent') : rich;
+        return body.length === 1 && body.is('div') ? body : $();
+    }
+
     let nestedText: string | null = null;
     const headings = $('h1, [itemprop="title"]');
     const matchingHeading = headings.toArray().some((element) => sameTitle($(element).text(), title));
@@ -66,26 +75,26 @@ export function extractPageDescription(html: string, url: URL, title: string, on
             '#job-description, #jobDescriptionText, [id*="job-description"], [class*="job-description"], ' +
             '[data-automation-id="jobPostingDescription"], [data-testid*="description"]',
         );
-        if (intro) {
-            // A structured introduction can omit sections on the same vacancy page.
-            if (marked.length !== 1) return intro;
-            const elements = headings.add(marked);
-            if (elements.closest('[hidden], [aria-hidden="true"], form, nav, noscript').length) return intro;
-            const hidden = elements.add(elements.parents()).add(elements.find('[style]')).toArray()
-                .some(element => /(?:display\s*:\s*none|visibility\s*:\s*hidden)/i.test($(element).attr('style') ?? ''));
-            if (hidden) return intro;
-            const full = asText(marked);
-            return full?.startsWith(intro) && /^\s/.test(full.slice(intro.length)) ? full : intro;
-        }
-        if (marked.length === 1) return asText(marked, onTruncated);
         // Two selectors can identify a wrapper and its single identical body.
-        // Leave distinct sections and existing source-specific extractors alone.
         if (marked.length === 2 && $.contains(marked[0], marked[1]) &&
             !marked.closest('[hidden], [aria-hidden="true"], form, nav, noscript').length) {
             const outer = asText(marked.first().clone(), onTruncated);
             const inner = asText(marked.last().clone(), onTruncated);
             if (outer === inner) nestedText = outer;
         }
+        if (intro) {
+            // Extend only from the same unambiguous detail, including native Jobs.cz markup.
+            const body = nestedText ? marked.first() : marked.length ? marked : jobsBody();
+            if (body.length !== 1) return intro;
+            const elements = headings.add(body);
+            if (elements.closest('[hidden], [aria-hidden="true"], form, nav, noscript').length) return intro;
+            const hidden = elements.add(elements.parents()).add(elements.find('[style]')).toArray()
+                .some(element => /(?:display\s*:\s*none|visibility\s*:\s*hidden)/i.test($(element).attr('style') ?? ''));
+            if (hidden) return intro;
+            const full = nestedText ?? asText(body);
+            return full?.startsWith(intro) && /^\s/.test(full.slice(intro.length)) ? full : intro;
+        }
+        if (marked.length === 1) return asText(marked, onTruncated);
     }
 
     if (['www.cocuma.cz', 'cocuma.cz'].includes(url.hostname) && /^\/job\/[^/]+\/\d+\/?$/.test(url.pathname)) {
@@ -122,13 +131,8 @@ export function extractPageDescription(html: string, url: URL, title: string, on
         }
     }
 
-    if (['www.jobs.cz', 'jobs.cz'].includes(url.hostname) && /^\/rpd\/\d+\/$/.test(url.pathname)) {
-        const rich = $('.RichContent').filter((_, element) =>
-            $(element).prev().find('.JobDescriptionHeading').addBack('.JobDescriptionHeading').length > 0);
-        const body = rich.length === 0 && $('.JobDescriptionHeading').length > 0 ? $('.RichContent') : rich;
-        if (body.length === 1 && body.is('div')) return asText(body, onTruncated);
-    }
-
+    const body = jobsBody();
+    if (body.length) return asText(body, onTruncated);
     return nestedText;
 }
 

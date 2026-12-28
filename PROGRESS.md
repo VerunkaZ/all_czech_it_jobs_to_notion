@@ -1,5 +1,9 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Description sections and JSON-LD parameters — offline verification
+
+Three entry-point cases failed before the fix. Two kept only the structured introduction. One ignored a JSON-LD script with a charset parameter. All 229 scoped tests and 26 independent offline source replays then passed. A compiled local SDK run followed a synthetic junior.guru listing to a Jobs.cz detail and delivered the Czech body, requirements, benefits and original URL to one simulated Notion card. Only metadata reached the dataset. These fixtures do not identify the cause of any individual live omission.
+
 ## Child run diagnostics — offline verification
 
 Five regression cases initially reported `ok` after unsuccessful child runs. All 221 scoped tests and 26 independent offline source replays passed after the fix. In a separate compiled entry-point replay, five simulated failed runs produced an empty dataset and a failed source report. The reported costs were preserved. No live requests were made.
