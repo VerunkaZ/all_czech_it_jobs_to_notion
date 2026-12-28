@@ -8,6 +8,7 @@ import { Actor, log } from "apify";
 import type { JobOffer } from "./types.js";
 import { canonicalId } from "./canonical.js";
 import { descriptionFields, missingReasons } from "./description.js";
+import { matchesCity } from "./filters.js";
 import {
   extractPageDescription,
   extractEmployerDetailLink,
@@ -59,7 +60,7 @@ async function callChild(actorId: string, input: unknown) {
 // Both child Actors take one query per run. Run each distinct supplied query
 // once; the parent applies the per-source result cap after filtering/deduping.
 async function searchByQuery(
-  source: "jobs.cz" | "profesia.cz",
+  source: "profesia.cz",
   queries: string[],
   maxItems: number,
 ): Promise<JobOffer[]> {
@@ -69,17 +70,11 @@ async function searchByQuery(
   for (const query of queries) {
     if (!reserveRequest()) break;
     try {
-      const run =
-        source === "jobs.cz"
-          ? await callChild(JOBS_CZ_ACTOR, {
-              keyword: query,
-              results_wanted: maxItems,
-              collectDetails: true,
-            })
-          : await callChild(PROFESIA_CZ_ACTOR, {
-              searchQuery: query,
-              maxItems,
-            });
+      const run = await callChild(PROFESIA_CZ_ACTOR, {
+        searchQuery: query,
+        maxItems,
+        fetchDetails: true,
+      });
       const items = await readDataset(run.defaultDatasetId);
       completedCalls++;
       log.info(`${source} "${query}": ${items.length} items`);
@@ -97,8 +92,59 @@ async function searchByQuery(
   return offers;
 }
 
-export function runJobsCz(queries: string[], maxItems: number) {
-  return searchByQuery("jobs.cz", queries, maxItems);
+function uniqueCities(cities: string[]): string[] {
+  const values = new Map<string, string>();
+  for (const city of cities) {
+    const clean = city.trim();
+    if (!clean) continue;
+    const key = clean.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    if (!values.has(key)) values.set(key, clean);
+  }
+  return [...values.values()];
+}
+
+export async function runJobsCz(
+  queries: string[],
+  maxItems: number,
+  cities: string[] = [],
+): Promise<JobOffer[]> {
+  const selectedCities = uniqueCities(cities);
+  const locations: (string | undefined)[] = selectedCities.length
+    ? [...selectedCities, undefined]
+    : [undefined];
+  const offers = new Map<string, JobOffer>();
+  let completedCalls = 0;
+  let firstError: unknown;
+  for (const query of queries) {
+    for (const location of locations) {
+      if (!reserveRequest()) return [...offers.values()];
+      try {
+        const run = await callChild(JOBS_CZ_ACTOR, {
+          keyword: query,
+          ...(location ? { location } : {}),
+          results_wanted: maxItems,
+          collectDetails: true,
+        });
+        const items = await readDataset(run.defaultDatasetId);
+        completedCalls++;
+        log.info(
+          `jobs.cz "${query}"${location ? ` in "${location}"` : " without a city filter"}: ${items.length} items`,
+        );
+        for (const item of items) {
+          const offer = toOffer("jobs.cz", item, "", query);
+          if (!offer.url || !matchesCity(offer, selectedCities)) continue;
+          const previous = offers.get(offer.id);
+          if (!previous || (!previous.descriptionText && offer.descriptionText))
+            offers.set(offer.id, offer);
+        }
+      } catch (error) {
+        firstError ??= error;
+        recordSourceError(error);
+      }
+    }
+  }
+  if (completedCalls === 0 && firstError) throw firstError;
+  return [...offers.values()];
 }
 
 export function runProfesiaCz(queries: string[], maxItems: number) {
@@ -112,22 +158,54 @@ export function runProfesiaCz(queries: string[], maxItems: number) {
 export async function runStartupJobs(
   queries: string[],
   maxItems: number,
+  cities: string[] = [],
+  titleKeywords: string[] = [],
 ): Promise<JobOffer[]> {
-  if (!reserveRequest()) return [];
-  const run = await callChild(STARTUPJOBS_CZ_ACTOR, {
-    searchQueries: [...new Set(queries)],
-    maxItemsPerSearch: maxItems,
-    includeDetails: false,
-    includeCompanyInfo: false,
-    includeEmployerRating: false,
-    marketOverview: false,
-    sendErrorReports: false,
-  });
-  const items = await readDataset(run.defaultDatasetId);
-  log.info(
-    `startupjobs.cz: ${items.length} items from ${STARTUPJOBS_CZ_ACTOR}`,
-  );
-  return items.map((item) => toStartupOffer(item, queries.join(", ")));
+  if (!queries.length) return [];
+  const locations = uniqueCities(cities);
+  const passInputs: Record<string, unknown>[] = locations.length
+    ? [{ locations, includeRemoteJobs: true }, {}]
+    : [{}];
+  const offers = new Map<string, JobOffer>();
+  let completedCalls = 0;
+  let firstError: unknown;
+  for (const filters of passInputs) {
+    if (!reserveRequest()) break;
+    try {
+      const run = await callChild(STARTUPJOBS_CZ_ACTOR, {
+        searchQueries: [...new Set(queries)],
+        titleKeywords: [...new Set(titleKeywords)],
+        // The actor's exclusion is substring based; shared filtering is whole-word.
+        // Keep the shared filter authoritative to avoid dropping titles like "seniority".
+        ...filters,
+        maxItems: maxItems * queries.length,
+        maxItemsPerSearch: maxItems,
+        includeDetails: true,
+        descriptionMaxLength: 0,
+        includeCompanyInfo: false,
+        includeEmployerRating: false,
+        marketOverview: false,
+        onlyNewOrChanged: false,
+        includeRemovedJobs: false,
+        sendErrorReports: false,
+      });
+      const items = await readDataset(run.defaultDatasetId);
+      completedCalls++;
+      log.info(
+        `startupjobs.cz: ${items.length} items from ${STARTUPJOBS_CZ_ACTOR}`,
+      );
+      for (const item of items) {
+        const offer = toStartupOffer(item, queries.join(", "));
+        if (!offer.url || !matchesCity(offer, locations)) continue;
+        if (!offers.has(offer.id)) offers.set(offer.id, offer);
+      }
+    } catch (error) {
+      firstError ??= error;
+      recordSourceError(error);
+    }
+  }
+  if (completedCalls === 0 && firstError) throw firstError;
+  return [...offers.values()];
 }
 
 /**
@@ -267,7 +345,10 @@ function toStartupOffer(
     url,
     query: text(item.query ?? item.keyword) ?? fallbackQuery,
     scrapedAt: new Date().toISOString(),
-    ...descriptionFields(item),
+    ...descriptionFields({
+      ...item,
+      description_text: item.description_text ?? item.description,
+    }),
   };
 }
 

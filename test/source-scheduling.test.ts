@@ -123,7 +123,10 @@ test("two child runs overlap, the earliest source wins a tie, and page writes re
   expect(finished[0]).toBe("profesia");
   expect(peakWrites).toBe(1);
   expect(pages).toEqual(childSources);
-  expect(quality("jobs.cz").child.reportedUsd).toBe(0.1);
+  expect(quality("jobs.cz").child).toMatchObject({
+    calls: 2,
+    reportedUsd: 0.2,
+  });
   expect(quality("profesia.cz")).toMatchObject({
     duplicates: 1,
     written: 1,
@@ -457,9 +460,13 @@ for (const source of ["jobs.cz", "profesia.cz"]) {
       await import("../src/main.js");
       expect(used).toEqual([
         ["data", 3],
+        ...(source === "jobs.cz" ? [["data", 3] as [string, number]] : []),
         ["sql", 3],
+        ...(source === "jobs.cz" ? [["sql", 3] as [string, number]] : []),
         ["etl", 3],
+        ...(source === "jobs.cz" ? [["etl", 3] as [string, number]] : []),
         ["unused", 3],
+        ...(source === "jobs.cz" ? [["unused", 3] as [string, number]] : []),
       ]);
       expect(pages().map((p) => p.properties.URL.url)).toEqual(
         [1, 5, 6].map((n) => row(n).url),
@@ -468,7 +475,7 @@ for (const source of ["jobs.cz", "profesia.cz"]) {
         status: "ok",
         kept: 3,
         written: 3,
-        child: { calls: 4 },
+        child: { calls: source === "jobs.cz" ? 8 : 4 },
       });
     },
   );
@@ -531,16 +538,19 @@ test.each(["jobs.cz", "profesia.cz"])(
   "%s retains earlier offers when a later query fails",
   async (source) => {
     selection([source], { searchQueries: ["data", "sql"] });
-    io.call
-      .mockResolvedValueOnce({ defaultDatasetId: "first" })
-      .mockRejectedValueOnce(Error("HTTP 503 private-marker"));
-    io.items.mockResolvedValueOnce({ items: [row(1)] });
+    io.call.mockImplementation(async (_actor, params) => {
+      if (params.keyword === "sql" && !params.location)
+        throw Error("HTTP 503 private-marker");
+      if (params.searchQuery === "sql") throw Error("HTTP 503 private-marker");
+      return { defaultDatasetId: "first" };
+    });
+    io.items.mockResolvedValue({ items: [row(1)] });
     await import("../src/main.js");
     expect(pages().map((p) => p.properties.URL.url)).toEqual([row(1).url]);
     expect(quality(source)).toMatchObject({
       status: "partial",
       reason: "http_503",
-      child: { calls: 2 },
+      child: { calls: source === "jobs.cz" ? 4 : 2, failed: 1 },
     });
     expect(JSON.stringify(io.warn.mock.calls)).not.toContain("private-marker");
   },

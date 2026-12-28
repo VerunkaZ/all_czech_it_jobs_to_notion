@@ -59,7 +59,7 @@ test("the first four wrong cities do not cost four of the five available slots",
   expect(await run("startupjobs.cz")).toEqual(
     rows.slice(4, 9).map((r) => r.url),
   );
-  expect(io.call).toHaveBeenCalledTimes(1);
+  expect(io.call).toHaveBeenCalledTimes(2);
 });
 
 test("one Cocuma page can fill the cap after exclusions, duplicates and seen IDs", async () => {
@@ -150,6 +150,6 @@ test.each(["jobs.cz", "profesia.cz"])(
     }));
     io.items.mockResolvedValue({ items: rows });
     expect(await run(source, 1)).toEqual([rows[1].url]);
-    expect(io.call).toHaveBeenCalledTimes(1);
+    expect(io.call).toHaveBeenCalledTimes(source === "jobs.cz" ? 2 : 1);
   },
 );

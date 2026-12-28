@@ -246,7 +246,7 @@ const jobs: ReadonlyArray<{
   },
   {
     sources: ["jobs.cz"],
-    run: () => runJobsCz(uniqueQueries, sourceLimit),
+    run: () => runJobsCz(uniqueQueries, sourceLimit, cities),
   },
   {
     sources: ["profesia.cz"],
@@ -272,7 +272,8 @@ const jobs: ReadonlyArray<{
   },
   {
     sources: ["startupjobs.cz"],
-    run: () => runStartupJobs(effectiveSearchQueries, sourceLimit),
+    run: () =>
+      runStartupJobs(effectiveSearchQueries, sourceLimit, cities, keywords),
   },
   {
     sources: ["linkedin.com"],

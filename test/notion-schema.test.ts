@@ -155,7 +155,7 @@ test("a temporary schema failure is retried before a single collection", async (
     url,
     url + "/query",
   ]);
-  expect(io.call).toHaveBeenCalledTimes(1);
+  expect(io.call).toHaveBeenCalledTimes(2);
 });
 test("manual export writes require the import source option", async () => {
   io.input.mockReturnValue({
