@@ -22,7 +22,7 @@ describe('LinkedIn Store Actor source', () => {
         mocks.dataset.mockReturnValue({ listItems: mocks.listItems });
     });
 
-    it('sends all titles and cities in one run, caps and deduplicates results, and normalizes postings', async () => {
+    it('stops after the first city when distinct normalized postings fill the cap', async () => {
         mocks.call.mockResolvedValue({ defaultDatasetId: 'dataset' });
         mocks.listItems.mockResolvedValue({
             items: [
@@ -56,14 +56,17 @@ describe('LinkedIn Store Actor source', () => {
         const offers = await runLinkedInJobs(['data engineer', 'python'], 3, ['Praha', 'Brno']);
 
         expect(mocks.call).toHaveBeenCalledExactlyOnceWith('BHzefUZlZRKWxkTck', {
-            titles: ['data engineer', 'python'],
-            locations: ['Praha', 'Brno'],
+            titles: ['data engineer'],
+            locations: ['Praha'],
+            companyProfile: false,
+            enrichCompany: false,
             rows: 3,
         });
         expect(mocks.listItems).toHaveBeenCalledTimes(1);
         expect(offers).toMatchObject([
             {
-                id: 'https://www.linkedin.com/jobs/view/123',
+                id: 'linkedin.com:123',
+                url: 'https://www.linkedin.com/jobs/view/123',
                 source: 'linkedin.com',
                 title: 'Data Engineer',
                 company: 'Example Co',
@@ -71,14 +74,16 @@ describe('LinkedIn Store Actor source', () => {
                 query: 'data engineer',
             },
             {
-                id: 'https://www.linkedin.com/jobs/view/456',
+                id: 'linkedin.com:456',
+                url: 'https://www.linkedin.com/jobs/view/456',
                 source: 'linkedin.com',
                 title: 'Data Analyst',
                 company: 'Another Co',
                 query: 'data analyst',
             },
             {
-                id: 'https://www.linkedin.com/jobs/view/789',
+                id: 'linkedin.com:789',
+                url: 'https://www.linkedin.com/jobs/view/789',
                 source: 'linkedin.com',
                 title: 'Python Engineer',
                 query: 'python',
@@ -97,12 +102,34 @@ describe('LinkedIn Store Actor source', () => {
 
         const offers = await runLinkedInJobs(['data engineer', 'data analyst'], 5, []);
 
-        expect(mocks.call).toHaveBeenCalledExactlyOnceWith('BHzefUZlZRKWxkTck', {
-            titles: ['data engineer', 'data analyst'],
-            locations: ['Czech Republic'],
-            rows: 5,
-        });
-        expect(offers).toHaveLength(2);
+        const options = { locations: ['Czech Republic'], companyProfile: false, enrichCompany: false };
+        expect(mocks.call.mock.calls).toEqual([
+            ['BHzefUZlZRKWxkTck', { ...options, titles: ['data engineer'], rows: 5 }],
+            ['BHzefUZlZRKWxkTck', { ...options, titles: ['data analyst'], rows: 3 }],
+        ]);
+        expect(mocks.listItems).toHaveBeenCalledTimes(2);
+        expect(offers.map(offer => offer.id)).toEqual(['linkedin.com:1', 'linkedin.com:2']);
+    });
+
+    it('searches each city in order and counts a repeated posting only once', async () => {
+        mocks.call.mockResolvedValue({ defaultDatasetId: 'dataset' });
+        const row = { title: 'Data Engineer', url: 'https://www.linkedin.com/jobs/view/123' };
+        mocks.listItems.mockResolvedValueOnce({ items: [row] })
+            .mockResolvedValueOnce({ items: [{ ...row, url: row.url + '?trackingId=fixture' }] })
+            .mockResolvedValueOnce({ items: [] })
+            .mockResolvedValueOnce({ items: [{ title: 'Data Analyst', url: 'https://www.linkedin.com/jobs/view/456' }] });
+        const offers = await runLinkedInJobs(['data engineer', 'data analyst'], 2, ['Praha', 'Brno']);
+        const call = (title: string, city: string, rows: number) => [
+            'BHzefUZlZRKWxkTck',
+            { titles: [title], locations: [city], rows, companyProfile: false, enrichCompany: false },
+        ];
+        expect(mocks.call.mock.calls).toEqual([
+            call('data engineer', 'Praha', 2),
+            call('data engineer', 'Brno', 1),
+            call('data analyst', 'Praha', 1),
+            call('data analyst', 'Brno', 1),
+        ]);
+        expect(offers.map(offer => offer.id)).toEqual(['linkedin.com:123', 'linkedin.com:456']);
     });
 
     it('does not start an Actor run when there are no titles or no result capacity', async () => {
