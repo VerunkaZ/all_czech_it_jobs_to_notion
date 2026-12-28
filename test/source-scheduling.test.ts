@@ -1,3 +1,4 @@
+import { withDatabaseSchema } from "./notion-schema-fixture.js";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -59,7 +60,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("NOTION_TOKEN", "synthetic");
   vi.stubEnv("notion_database_id", "fixture");
-  vi.stubGlobal("fetch", io.request);
+  vi.stubGlobal("fetch", withDatabaseSchema(io.request));
   now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   let time = Date.now();

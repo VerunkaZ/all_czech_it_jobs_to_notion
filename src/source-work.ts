@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 export type CollectionLimit = "time_limit" | "request_limit";
 export type SourceWork = {
   limitedBy?: CollectionLimit;
-  reason?: ReturnType<typeof failureReason> | "child_failed";
+  reason?: ReturnType<typeof failureReason> | "child_failed" | "access_refused";
   listingRequests: number;
   detailRequests: number;
   child?: {

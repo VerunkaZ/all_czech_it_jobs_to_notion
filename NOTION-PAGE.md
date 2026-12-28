@@ -20,7 +20,7 @@ The Actor creates one database page per matching new offer. This guide describes
 | Scraped | Date | Capture timestamp |
 | Job Description | URL (optional) | Existing shortcut, left untouched |
 
-The current code writes `Source` as a Select, whereas earlier revisions used rich text. Before deploying this branch to an existing database, change that property to Select and ensure it has an option for every source ID you use. The Actor does not migrate the database schema.
+Before collection, the Actor checks the types of the eight properties above and the `Source` Select options needed for this run. Both Titans selections use `titans.cz`. A manual import with writes enabled requires `indeed.com`. Skipped sources require no option. A missing option, a type mismatch or an unsuccessful schema read stops a write-enabled run before source requests. The Actor never changes the database schema or application statuses.
 
 4. Copy the database ID from its URL. Set the secret environment variable `NOTION_TOKEN` in Apify; set `notion_database_id` in the environment or supply the fallback `notionDatabaseId` input. Do not copy the token into code, input JSON, screenshots or chat.
 

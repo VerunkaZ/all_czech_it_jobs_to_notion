@@ -1,8 +1,8 @@
 # Job board sources — audited against Actor dispatch
 
-This inventory describes the repository source configuration on `refactor-reset` (`ee405c9`), not a deployed Apify build. The Console defaults to 27 source selections across 26 runner groups and five retained offers per source. Inwork is tracked for future access changes but is not part of the default run. The existing Profesia.cz integration and legacy Inwork files are unchanged.
+The repository defaults select 31 IDs across 30 runner groups. Two groups are skipped after access refusal. A maximum of 28 groups can collect offers. The retained limit defaults to five per source. Saved inputs and deployed builds may differ.
 
-This list distinguishes configured sources, inactive code, manual import and candidates from their access-policy status. The repository schema defaults to 27 source selections, including the two Titans aliases handled by one adapter. A listing or working adapter is not proof of permission to collect or reuse third-party data. Source availability, saved Actor input and deployed version are not established by this repository snapshot.
+This list distinguishes configured sources, inactive code, manual import and candidates from their access-policy status. The repository schema defaults to 31 source selections, including the two Titans aliases handled by one adapter. A listing or working adapter is not proof of permission to collect or reuse third-party data. Source availability, saved Actor input and deployed version are not established by this repository snapshot.
 
 The per-source cap limits retained, relevant, distinct offers after shared filtering and deduplication. It is not a request-count or runtime limit: adapters may fetch listings/details or run child-Actor queries sequentially, and upstream limits may stop the search before enough relevant offers are found.
 
@@ -49,13 +49,15 @@ ITjobs: the [live listing](https://www.itjobs.cz/cz/volna-mista-v-it/) displayed
 
 LinkedIn uses the Store Actor with one title search, a location, and a per-run row limit. The adapter is wired into the standard source list; confirm that your intended collection and use are authorized before running it live.
 
-## Implemented, not in the regular live input
+## Selected but skipped after access refusal
 
 - **inwork.cz**: src/sources/inwork.ts exists; live source disabled after access refused.
 - **tip-prace.cz**: src/sources/tip-prace.ts exists; live source disabled after HTTP 403. No bypass or public feed verified.
 
-- **contractors.cz** — proposed conservative native detail adapter for explicit JSON selection; not default. Public [listings](https://www.contractors.cz/cz/nabizene-pozice), [robots.txt](https://www.contractors.cz/robots.txt) and [service terms](https://www.contractors.cz/cz/obchodni-podminky) checked. No separate permission to reuse content verified.
-- **atmoskop.cz** — conservative candidate adapter for explicit selection; not default; current native browser DOM observed, direct Actor-style HTTP transport unverified.
+## Operator-authorized default adapters
+
+- **contractors.cz** — native detail adapter. Public [listings](https://www.contractors.cz/cz/nabizene-pozice), [robots.txt](https://www.contractors.cz/robots.txt) and [service terms](https://www.contractors.cz/cz/obchodni-podminky) checked. Authorization is specific to the operator's use.
+- **atmoskop.cz** — native browser DOM observed. Direct Actor-style HTTP transport remains unverified.
 
 ## Restricted sources — automated collection not permitted by default
 
@@ -79,15 +81,15 @@ The following sources have an explicit operator restriction relevant to automate
 
 - **StartupJobs.cz** — the [B2B terms, section 10.2](https://www.startupjobs.cz/vop) restrict database extraction and reuse, whereas the public [robots.txt](https://www.startupjobs.cz/robots.txt) permits general-agent crawling outside specified admin paths. The B2C terms have a different scope. The applicable permission for this integration is not verified; the configured Store Actor remains in the inventory.
 - **Jobs.cz** — [robots.txt](https://www.jobs.cz/robots.txt) disallows particular paths, including API paths; it is not a site-wide crawling prohibition or a data reuse license. Existing Store Actor configuration is retained.
-- **Atmoskop.cz** — the previously checked [robots.txt](https://www.atmoskop.cz/robots.txt) restricts selected paths and a named crawler, rather than all general-agent public listings. The candidate is not in the default selection and Actor-style HTTP transport is still unverified.
+- **Atmoskop.cz** — the previously checked [robots.txt](https://www.atmoskop.cz/robots.txt) restricts selected paths and a named crawler, rather than all general-agent public listings. Actor-style HTTP transport is still unverified.
 
 - **CzechCrunch Jobs** — [listings](https://cc.cz/jobs/) link out to employer or other portal details, rather than supplying a native full ad ([operator description](https://cc.cz/nova-verze-czechcrunch-jobs-usnadni-zivot-inzerentum-kreditovy-system-urychluje-vyvesovani-pracovnich-pozic/)); [terms](https://cc.cz/podminky-uzivani/) restrict reuse outside personal purposes. Not a confirmed blanket automated-access ban; no complete native postings or authorized general read feed verified. Manual discovery until individual underlying-source access and reuse are established; potential duplicate aggregator.
 - **Expats.cz** — [job listings](https://www.expats.cz/jobs/offers), including data roles. The [operator terms, Copyrights section](https://www.expats.cz/czech-news/article/expats-terms) restrict copying or reproducing site and third-party advertiser content without express authorization. This matters for the requested full-text Notion copies. No general approved read feed verified. Manual discovery retained; no automated full-text integration.
 
 ### Technical access refused — not a finding of a site-wide prohibition
 
-- **Inwork.cz** — direct access refused in earlier testing; not selected by default.
-- **Tip-prace.cz** — HTTP 403 in earlier testing; not selected by default. No verified alternative feed.
+- **Inwork.cz** — direct access refused in earlier testing. Skipped without requests.
+- **Tip-prace.cz** — HTTP 403 in earlier testing. Skipped without requests. No verified alternative feed.
 
 ### Permission not verified
 
@@ -99,4 +101,4 @@ For all other sources listed here, this review did not establish a general permi
 
 ## Tracked for future evaluation
 
-- **Inwork.cz** ([website](https://www.inwork.cz/)): retained in the inventory. The existing repository files stay unchanged and it is not selected by default.
+- **Inwork.cz** ([website](https://www.inwork.cz/)): retained in the inventory. The runner is skipped before collection.

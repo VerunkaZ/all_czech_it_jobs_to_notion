@@ -1,3 +1,4 @@
+import { withDatabaseSchema } from "./notion-schema-fixture.js";
 import type { DatasetRow, PageBody } from "./notion-fixture-types.js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -42,7 +43,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("NOTION_TOKEN", undefined);
   vi.stubEnv("notion_database_id", undefined);
-  vi.stubGlobal("fetch", io.request);
+  vi.stubGlobal("fetch", withDatabaseSchema(io.request));
   clock = 0;
   vi.spyOn(performance, "now").mockImplementation(() => clock);
   let time = Date.now();

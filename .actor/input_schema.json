@@ -39,7 +39,11 @@
         "lever.co",
         "greenhouse.io",
         "itjobs.cz",
-        "manpowerit.cz"
+        "manpowerit.cz",
+        "atmoskop.cz",
+        "contractors.cz",
+        "inwork.cz",
+        "tip-prace.cz"
       ],
       "prefill": [
         "jobs.cz",
@@ -68,7 +72,11 @@
         "lever.co",
         "greenhouse.io",
         "itjobs.cz",
-        "manpowerit.cz"
+        "manpowerit.cz",
+        "atmoskop.cz",
+        "contractors.cz",
+        "inwork.cz",
+        "tip-prace.cz"
       ]
     },
     "descriptionBackfill": {

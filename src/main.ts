@@ -3,7 +3,7 @@ import process from 'node:process';
 import { Actor, log } from 'apify';
 
 import { loadSeenIds, saveSeenIds, filterNew, deduplicateOffers } from './dedup.js';
-import { pushToNotion, loadExistingPages, backfillDescription } from './notion.js';
+import { pushToNotion, loadExistingPages, backfillDescription, checkNotionSchema } from './notion.js';
 import { matchesFilters, matchesCity, activeKeywords, KEYWORD_GROUPS } from './filters.js';
 import { runJobsCz, runProfesiaCz, runStartupJobs, runLinkedInJobs, runGlassdoorJobs } from './sources.js';
 import { runDatatalk } from './sources/datatalk.js';
@@ -86,6 +86,7 @@ const {
         'startupjobs.cz', 'linkedin.com', 'glassdoor.com', 'jobsik.cz', 'cocuma.cz', 'cooljobs.eu', 'jobstack.it',
         'prace-brigady.cz', 'jenfirmy.cz', 'prace.katalog.cz', 'cz.jooble.org', 'asociace.ai', 'jenprace.cz',
         'dobraprace.cz', 'mpsv.cz', 'hitprace.cz', 'lever.co', 'greenhouse.io', 'itjobs.cz', 'manpowerit.cz',
+        'atmoskop.cz', 'contractors.cz', 'inwork.cz', 'tip-prace.cz',
     ],
     maxItemsPerSource = 5,
     customKeywords = useRoleDefaults ? ['AI engineer', 'AI data', 'AI developer', 'Agentic'] : [],
@@ -153,7 +154,13 @@ if (unknownSources.length) throw new Error('Unknown source ID in sources');
 // Without a token and database ID, only the key-value store check applies.
 const notionAuthToken = process.env.NOTION_TOKEN;
 const timing = { notionLookupMs: 0, notionWriteMs: 0, enrichmentMs: 0 };
+const refusedSources = new Set(['inwork.cz', 'tip-prace.cz']);
 const lookupStart = performance.now();
+if (notionAuthToken && notionDatabaseId && !indeedPreview) {
+    const writingSources = effectiveSources.filter(id => !refusedSources.has(id))
+        .map(id => id === 'join.titans.eu' ? 'titans.cz' : id);
+    await checkNotionSchema(notionAuthToken, notionDatabaseId, [...new Set(writingSources)]);
+}
 const existingNotionPages = notionAuthToken && notionDatabaseId
     ? await loadExistingPages(notionAuthToken, notionDatabaseId)
     : new Map<string, string[]>();
@@ -182,7 +189,6 @@ function countsTowardLimit(offer: JobOffer) {
     if (pages.length) return shouldBackfill && pages.length === 1;
     return !seen.has(offer.id) && !seen.has(canonicalId(offer.url));
 }
-
 
 type SourceQuality = SourceWork & {
     collectionMs: number; notionMs: number; writtenWithText: number; writtenWithoutText: number;
@@ -233,6 +239,11 @@ function reserve() {
 
 async function collectSource(job: typeof jobs[number], source: JobOffer['source']): Promise<JobOffer[]> {
     const report = reportFor(source);
+    if (refusedSources.has(source)) {
+        report.status = 'skipped';
+        report.reason = 'access_refused';
+        return [];
+    }
     const limit = collectionLimit();
     if (limit) {
         report.limitedBy = limit;

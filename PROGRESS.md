@@ -1,5 +1,9 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Source selection and Notion preflight — offline verification
+
+Fifteen new cases reproduced missing checks or incorrect selection before the change. Console defaults, prefill and direct runs now agree on 31 automated source IDs. Two refused sources are skipped without requests. The manual import remains separate. All 260 scoped tests and 26 independent offline source replays passed. The compiled local SDK simulation checked the schema before collection and delivered the expected Czech sections and original URL to a simulated card. Hosted collection and delivery remain unverified.
+
 ## Eligible search limits and input validation — offline verification
 
 Fourteen new cases reproduced early stops, lost matches on follow-up failures or input errors discovered too late. All 245 scoped tests and 26 independent offline replays passed after the changes. For each of Jobs.cz and Profesia, the compiled Actor kept three distinct Prague matches after an out-of-city first query. Simulated child calls requested three, three and one slots. No live cost or coverage was measured.

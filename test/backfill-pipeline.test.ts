@@ -1,3 +1,4 @@
+import { withDatabaseSchema } from './notion-schema-fixture.js';
 import type { DatasetRow, Toggle } from './notion-fixture-types.js';
 import {expect,test,vi} from 'vitest';
 const state=vi.hoisted(()=>({dataset:[] as DatasetRow[],calls:[] as { u: string; method?: string; body?: { properties?: unknown } }[],seen:[] as string[]}));
@@ -8,7 +9,7 @@ vi.mock('apify',()=>({Actor:{init:vi.fn(),exit:vi.fn(),getInput:vi.fn(async()=>(
 test('main repairs existing seen offer in the same page, with no dataset or status update',async()=>{
  vi.stubEnv('NOTION_TOKEN','fixture-token');vi.stubEnv('notion_database_id','fixture-db');
  let saved:Toggle[]=[];
- vi.stubGlobal('fetch',vi.fn(async(input:string,init:RequestInit)=>{
+ vi.stubGlobal('fetch',withDatabaseSchema(vi.fn(async(input:string,init:RequestInit)=>{
   const u=String(input);const body=init.body?JSON.parse(init.body as string):undefined;state.calls.push({u,method:init.method,body});
   if(u.startsWith('https://api.lever.co/'))return new Response(JSON.stringify([{id:url.split('/').at(-1),text:'Data Engineer',categories:{location:'Brno'},country:'CZ',hostedUrl:url,lists:[],descriptionPlain:'Complete role description.\nRequirements and benefits.'}]),{headers:{'content-type':'application/json'}});
   if(u.endsWith('/query'))return new Response(JSON.stringify({results:[{id:page,properties:{URL:{url}}}],has_more:false}));
@@ -16,6 +17,6 @@ test('main repairs existing seen offer in the same page, with no dataset or stat
   if(u.endsWith(`/blocks/${page}/children`)&&init.method==='PATCH'){saved=body.children;return new Response(JSON.stringify({results:[{id:block,type:'toggle'}]}));}
   if(u.endsWith(`/blocks/${block}/children?page_size=100`))return new Response(JSON.stringify({results:saved[0].toggle.children,has_more:false}));
   throw Error('unapproved network');
- }));
+ })));
  try {await import('../src/main.js');expect(state.dataset).toHaveLength(0);expect(state.calls.filter(x=>x.u.endsWith('/pages'))).toHaveLength(0);const patch=state.calls.find(x=>x.method==='PATCH');expect(patch!.body!.properties).toBeUndefined();expect(saved[0].toggle.children[0].paragraph.rich_text[0].text.content).toContain('Complete role description');expect(saved[0].toggle.children.at(-1)!.paragraph.rich_text[1].text.link!.url).toBe(url);} finally {vi.unstubAllEnvs();vi.unstubAllGlobals();}
 });

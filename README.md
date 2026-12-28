@@ -4,7 +4,7 @@ A TypeScript Apify Actor that collects and normalizes Czech IT and Data job list
 
 ## First run
 
-Select only sources you are authorized to use. For example, choose Praha, Data and BI, and a cap of three offers per source. Review the selected sources before starting. Leaving the selection at its default enables 27 source IDs. Platform usage and paid child Actors can incur charges even when no offers match. The offer cap does not limit those charges.
+Select only sources you are authorized to use. For example, choose Praha, Data and BI, and a cap of three offers per source. Review the selected sources before starting. The default selection lists 31 IDs. Two are skipped because access was refused. Platform usage and paid child Actors can incur charges even when no offers match. The offer cap does not limit those charges.
 
 For a dataset-only run, use an environment without Notion credentials. Clearing the database field alone does not disable a connection configured through environment variables. Never put tokens in input JSON.
 
@@ -28,19 +28,20 @@ With Notion configured, the Actor saves available descriptions in job cards only
 
 ## Sources
 
-The repository input schema defaults to 27 source selections (26 runner groups, because both Titans selections share one runner and budget). The default cap is five retained offers per source.
+The repository input schema defaults to 31 source selections across 30 runner groups. Two groups are skipped, leaving up to 28 active groups because both Titans selections share one runner and budget. The default cap is five retained offers per source.
 
 | Collection method | Selections |
 |---|---|
 | Apify Store Actors | Jobs.cz, Profesia.cz, StartupJobs.cz, LinkedIn, Glassdoor |
 | Official API / open data | Jooble, MPSV, Lever and Greenhouse (five configured employer boards each) |
 | Public RSS and native detail | ITjobs.cz |
-| Direct native listings | GetJob.cz, Manpower IT |
+| Direct native listings | GetJob.cz, Manpower IT, Atmoskop, Contractors |
+| Skipped after access refusal | Inwork, Tip-prace |
 | Custom parsers | junior.guru, DataTalk, Titans, join.titans.eu, Jobsik, Cocuma, CoolJobs, Jobstack, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace, Hitprace |
 
-The [source inventory](sources-list.md) also tracks integrations outside the regular defaults. Indeed is a separate, authorized JSON export import, not a crawler. Legacy Inwork and Tip-prace are excluded from the defaults. A listed or implemented source is not proof of access permission, availability or complete retrieval. Confirm permission for the intended collection and storage before running a source.
+The [source inventory](sources-list.md) also tracks integrations outside the regular defaults. Indeed is a separate, authorized JSON export import, not a crawler. Inwork and Tip-prace report `access_refused` even when explicitly selected. A listed or implemented source is not proof of access permission, availability or complete retrieval. Confirm permission for the intended collection and storage before running a source.
 
-An unactivated Atmoskop candidate is proposed for explicit selection only; its observed browser markup is supported, but direct Actor-style HTTP retrieval remains unverified before adding it to the default list. See [the proposal checkpoint](PROGRESS.md). Contractors is another review-only candidate for explicit JSON selection; no default activation.
+Atmoskop and Contractors are included for the operator's authorized use. Their pipelines have been tested with simulated listings and detail pages. Hosted access and coverage remain unverified. Saved inputs keep their explicit selections.
 
 Lever reads published vacancies through the official [Postings API](https://github.com/lever/postings-api). The configurable employer-board list starts with Oddin.gg, Quantlane, Ataccama, Keboola and Integrators services; each board specifies the site slug, company name and global/EU instance. There is no separate location restriction, query keyword or Prague-only input on the API. Existing shared city and title filters apply, and a single source limit covers all five boards. The full description combines the opening/body, structured lists and closing sections; the parent dataset remains metadata-only. Deployment of the current repository revision has not been verified.
 
@@ -70,7 +71,7 @@ Source adapters may apply their own filters, request limits, and result limits b
 
 | Field | Purpose |
 |---|---|
-| `sources` | Select sources; the Console schema defaults to the 27 selections above (26 runner groups). |
+| `sources` | Select sources; the Console schema defaults to the 31 selections above (28 active groups and two skipped groups). |
 | `leverBoards` | JSON array of employer boards (`site`, `company`, `region`: `global` or `eu`); defaults to the five verified public boards. |
 | `greenhouseBoards` | JSON array of employer boards (`token`, `company`); defaults to the five verified public boards. |
 | `searchQueries` | Upstream searches used by relevant adapters. Code defaults: data engineer, data analyst, python, machine learning, bi developer. Supported by the Input type/runtime, but not exposed as a field in the current Console input schema. |
@@ -96,6 +97,8 @@ LinkedIn and Glassdoor issue one child search per query/location pair, in sequen
 - Set `NOTION_TOKEN` as a secret environment variable and `notion_database_id` as the database ID (or provide `notionDatabaseId`).
 - Jooble uses `JOOBLE_API_KEY`; Apify uses `APIFY_TOKEN` (legacy `Apify` is accepted when the standard variable is unset).
 - Never store tokens in source, input JSON or documentation.
+
+When writing to Notion, the Actor first checks the required property types and the selected Source options. A failed check stops collection before paid searches.
 
 Use [the Notion setup guide](NOTION-PAGE.md) for exact property types and page layout. The parent dataset contains metadata, not description text. When Notion is configured, the Actor attempts to enrich matching new offers with a description, using a recognized source-provided text or a supported public detail page. On a matching detail page, a single marked description can extend the exact structured introduction with further sections. Ambiguous matches keep the original text. The Actor can follow at most one HTTP redirect. No browser rendering is implemented. Missing or unverifiable descriptions still allow the normal metadata card to be created; full-text coverage is not guaranteed. Child Actor datasets are independent and may retain their own outputs.
 

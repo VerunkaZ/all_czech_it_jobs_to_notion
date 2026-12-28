@@ -1,3 +1,4 @@
+import { withDatabaseSchema } from './notion-schema-fixture.js';
 import type { CapturedRequest, DatasetRow } from './notion-fixture-types.js';
 import { test, expect, vi } from 'vitest';
 const state = vi.hoisted(() => ({ dataset: [] as DatasetRow[], requests: [] as CapturedRequest[], seen: [] as string[] }));
@@ -20,7 +21,7 @@ test('real main pipeline with synthetic source HTML, simulated storage and Notio
     vi.stubEnv('NOTION_TOKEN','fixture-token');
     vi.stubEnv('notion_database_id','fixture-db');
     const page=(body:string)=>new Response(body,{status:200,headers:{'content-type':'text/html'}});
-    vi.stubGlobal('fetch',vi.fn(async (input:string, init:RequestInit)=>{
+    vi.stubGlobal('fetch',withDatabaseSchema(vi.fn(async (input:string, init:RequestInit)=>{
       const u=String(input);
       if(u===a+'/prehled-pracovnich-pozic') return page([url(1),url(2),url(3),url(1)].map(x=>'<a href="'+x+'">Job</a>').join(''));
       if(u===a+'/prehled-pracovnich-pozic/2') return page('<h1>End</h1>');
@@ -34,7 +35,7 @@ test('real main pipeline with synthetic source HTML, simulated storage and Notio
         return new Response(JSON.stringify({id:'fixture-page'}));
       }
       throw Error('unexpected network URL');
-    }));
+    })));
     try {
       await import('../src/main.js');
       expect(state.dataset).toHaveLength(1);

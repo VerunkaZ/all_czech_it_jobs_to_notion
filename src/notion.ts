@@ -240,6 +240,33 @@ export async function backfillDescription(offer: JobOffer, pageId: string, token
     return 'failed';
 }
 
+// Validate only the fields we write. Never create select options or change the database.
+export async function checkNotionSchema(token: string, databaseId: string, sources: string[]) {
+    const response = await notionRequest(
+        `${NOTION_API}/databases/${encodeURIComponent(databaseId)}`, 'GET', token, undefined,
+    ).catch((error: unknown) => {
+        throw new Error('Notion schema check failed: ' + failureReason(error));
+    });
+    if (!response.ok) throw new Error('Notion schema check failed: HTTP ' + response.status);
+    const data = response.data as {
+        properties?: Record<string, { type?: string; select?: { options?: { name: string }[] } }>;
+    };
+    const required = {
+        Name: 'title', Company: 'rich_text', Location: 'rich_text', Salary: 'rich_text',
+        Source: 'select', URL: 'url', Query: 'rich_text', Scraped: 'date',
+    };
+    for (const [name, type] of Object.entries(required)) {
+        if (data?.properties?.[name]?.type !== type) {
+            throw new Error(`Notion schema mismatch: ${name} must be ${type}`);
+        }
+    }
+    const options = data.properties?.Source.select?.options;
+    if (!Array.isArray(options)) throw new Error('Notion schema check failed: missing Source options');
+    const names = new Set(options.map(option => option?.name));
+    const missing = sources.filter(id => !names.has(id));
+    if (missing.length) throw new Error('Notion Source options missing: ' + missing.join(', '));
+}
+
 /**
  * Reads every URL already stored in the Notion database, following pagination.
  * Used before scraping so offers already in Notion are skipped.

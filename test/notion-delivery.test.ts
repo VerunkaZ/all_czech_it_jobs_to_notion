@@ -1,3 +1,4 @@
+import { withDatabaseSchema } from './notion-schema-fixture.js';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { JobOffer } from '../src/types.js';
 import { backfillDescription, pushToNotion } from '../src/notion.js';
@@ -55,7 +56,7 @@ function endpoint(fault = '') {
     let properties: Record<string, unknown> | undefined;
     let listing = false;
     let throttled = false;
-    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    vi.stubGlobal('fetch', withDatabaseSchema(async (input: string, init: RequestInit) => {
         const u = new URL(input);
         if (u.hostname === 'api.lever.co' && u.pathname === '/v0/postings/fixture' && !listing) {
             listing = true;
@@ -123,7 +124,7 @@ function endpoint(fault = '') {
             });
         }
         throw Error('Unexpected endpoint');
-    });
+    }));
     return {
         saved,
         requests,
@@ -236,7 +237,7 @@ test.each([
     const fetcher = vi.fn(async () => Response.json({ results: [], has_more: false }));
     // A finite second response also prevents an unguarded cursor loop in the baseline.
     fetcher.mockImplementationOnce(async () => Response.json({ results: [], ...fields }));
-    vi.stubGlobal('fetch', fetcher);
+    vi.stubGlobal('fetch', withDatabaseSchema(fetcher));
     await expect(import('../src/main.js')).rejects.toThrow('Invalid Notion database pagination');
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(io.data).not.toHaveBeenCalled();
@@ -247,11 +248,11 @@ test('Actor detects a cycle in Notion cursors without logging their values', asy
     configureLookup();
     const cursors = ['private-a', 'private-b', 'private-a'];
     const requests: string[] = [];
-    vi.stubGlobal('fetch', async (input: string) => {
+    vi.stubGlobal('fetch', withDatabaseSchema(async (input: string) => {
         requests.push(input);
         const next = cursors.shift();
         return Response.json({ results: [], has_more: !!next, next_cursor: next ?? null });
-    });
+    }));
     await expect(import('../src/main.js')).rejects.toThrow('Invalid Notion database pagination');
     expect(requests).toEqual(Array(3).fill('https://api.notion.com/v1/databases/fixture/query'));
     expect(JSON.stringify(io.warn.mock.calls)).not.toContain('private-');
@@ -294,13 +295,13 @@ test('Actor reports a contradictory final readback for review without replaying 
     configureLookup();
     const mock = endpoint();
     const original = globalThis.fetch;
-    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    vi.stubGlobal('fetch', withDatabaseSchema(async (input: string, init: RequestInit) => {
         const response = await original(input, init);
         if (init.method !== 'GET') return response;
         const data = await response.json();
         if (data.has_more === false) data.next_cursor = 'unexpected';
         return Response.json(data);
-    });
+    }));
     await import('../src/main.js');
     expect(mock.created).toBe(1);
     expect(mock.requests.filter(s => s.startsWith('PATCH'))).toHaveLength(2);
@@ -310,7 +311,7 @@ test('Actor reports a contradictory final readback for review without replaying 
 
 test('Actor reports invalid lookup JSON without exposing the response body', async () => {
     configureLookup();
-    vi.stubGlobal('fetch', async () => new Response('private-response-marker'));
+    vi.stubGlobal('fetch', withDatabaseSchema(async () => new Response('private-response-marker')));
     await expect(import('../src/main.js')).rejects.toThrow(/^Notion database query failed: unexpected_format$/);
     expect(io.data).not.toHaveBeenCalled();
     expect(io.seen).not.toHaveBeenCalled();
@@ -375,7 +376,7 @@ test.each([500, 502, 503, 504])('readback recovers from HTTP %i without replayin
 test.each([[503, 3], [403, 1], [400, 1]])('lookup stops after bounded attempts for HTTP %i', async (status, attempts) => {
     configureLookup();
     const fetcher = vi.fn(async () => new Response(null, { status }));
-    vi.stubGlobal('fetch', fetcher);
+    vi.stubGlobal('fetch', withDatabaseSchema(fetcher));
     await expect(import('../src/main.js')).rejects.toThrow('Notion database query failed: ' + status);
     expect(fetcher).toHaveBeenCalledTimes(attempts);
     expect(io.data).not.toHaveBeenCalled();
