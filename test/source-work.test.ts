@@ -94,23 +94,22 @@ test("child cost coverage distinguishes missing prices from free runs and counts
     };
   });
   await import("../src/main.js");
-  expect(io.call).toHaveBeenCalledTimes(5);
-  expect(io.items).toHaveBeenCalledTimes(4);
+  expect(io.call).toHaveBeenCalledTimes(11);
+  expect(io.items).toHaveBeenCalledTimes(8);
   expect(io.request).not.toHaveBeenCalled();
   expect(quality("jobs.cz")).toMatchObject({
-    collectionMs: 21,
+    collectionMs: 42,
     listingRequests: 0,
     detailRequests: 0,
-    child: { calls: 3, priced: 2, reportedUsd: 0.375 },
+    child: { calls: 6, priced: 4, reportedUsd: 0.75 },
   });
   expect(quality("profesia.cz")).toMatchObject({
     status: "failed",
-    collectionMs: 7,
-    child: { calls: 1, priced: 0, reportedUsd: null },
+    child: { calls: 3, failed: 3, priced: 0, reportedUsd: null },
   });
   expect(quality("startupjobs.cz").child).toEqual({
-    calls: 1,
-    priced: 1,
+    calls: 2,
+    priced: 2,
     reportedUsd: 0,
   });
 });
@@ -135,6 +134,34 @@ test("a failed source request is counted and never charged to a later source", a
     status: "ok",
     collectionMs: 4,
     listingRequests: 1,
+  });
+});
+
+test("Jobsik searches another listing page when the first page has no relevant job", async () => {
+  input(["jobsik.cz"], ["data"]);
+  const pageOne =
+    '<div class="job-item"><h2 class="job-item__title"><a href="/nabidka-1/">Senior accountant</a></h2><span class="job-item__place">Brno</span></div>' +
+    '<a href="?paginator-page=2">Další</a>';
+  const pageTwo =
+    '<div class="job-item"><h2 class="job-item__title"><a href="/nabidka-2/">Data analyst</a></h2><span class="job-item__place">Brno</span></div>';
+  let listing = 0;
+  io.request.mockImplementation(async (url) => {
+    if (new URL(url).hostname === "www.jobsik.cz") {
+      listing++;
+      return new Response(listing === 1 ? pageOne : pageTwo);
+    }
+    return new Response("not found", { status: 404 });
+  });
+
+  await import("../src/main.js");
+
+  expect(listing).toBe(2);
+  expect(quality("jobsik.cz")).toMatchObject({
+    returned: 2,
+    filteredOut: 1,
+    kept: 1,
+    matched: 1,
+    listingRequests: 2,
   });
 });
 
@@ -404,24 +431,72 @@ test("duplicate query and city entries do not repeat child searches or listing r
   await import("../src/main.js");
   const inputs = io.call.mock.calls.map(([, params]) => params);
   expect
-    .soft(inputs.filter((p) => p.results_wanted).map((p) => p.keyword))
+    .soft([
+      ...new Set(inputs.filter((p) => p.results_wanted).map((p) => p.keyword)),
+    ])
     .toEqual(["data", "sql"]);
   expect
-    .soft(inputs.filter((p) => p.searchQuery).map((p) => p.searchQuery))
+    .soft([
+      ...new Set(inputs.filter((p) => p.searchQuery).map((p) => p.searchQuery)),
+    ])
     .toEqual(["data", "sql"]);
   expect
     .soft(inputs.find((p) => p.searchQueries).searchQueries)
     .toEqual(["data", "sql"]);
-  expect
-    .soft(inputs.filter((p) => p.location).map((p) => [p.keyword, p.location]))
-    .toEqual([
-      ["data", "Brno"],
-      ["data", "Praha"],
-      ["sql", "Brno"],
-      ["sql", "Praha"],
-    ]);
+  expect(
+    inputs
+      .filter((p) => p.location)
+      .map((p) => `${p.keyword}:${p.location}`)
+      .sort(),
+  ).toEqual(
+    [
+      "data:Brno",
+      "data:Praha",
+      "sql:Brno",
+      "sql:Praha",
+      "data:Brno",
+      "data:Praha",
+      "sql:Brno",
+      "sql:Praha",
+    ].sort(),
+  );
   expect.soft(quality("cocuma.cz").listingRequests).toBe(2);
   expect(io.data).not.toHaveBeenCalled();
+});
+
+test("default job searches include the selected role terms and console keywords", async () => {
+  io.input.mockReturnValue({ sources: ["jobs.cz"], maxItemsPerSource: 1 });
+  io.call.mockImplementation(async (_actor, params) => ({
+    defaultDatasetId: params.keyword,
+    status: "SUCCEEDED",
+  }));
+  io.items.mockResolvedValue({ items: [] });
+  await import("../src/main.js");
+  const terms = [
+    ...new Set(io.call.mock.calls.map(([, params]) => params.keyword)),
+  ];
+  expect(terms).toContain("data governance");
+  expect(terms).toContain("agentic AI");
+  expect(terms).toContain("AI data");
+  expect(new Set(terms).size).toBe(terms.length);
+  expect(terms.length).toBeGreaterThan(30);
+});
+
+test("explicit query terms are whitespace-normalized and case-insensitively deduplicated", async () => {
+  io.input.mockReturnValue({
+    sources: ["jobs.cz"],
+    searchQueries: [" Data Engineer ", "data   engineer", " SQL "],
+    maxItemsPerSource: 1,
+  });
+  io.call.mockImplementation(async (_actor, params) => ({
+    defaultDatasetId: params.keyword,
+    status: "SUCCEEDED",
+  }));
+  io.items.mockResolvedValue({ items: [] });
+  await import("../src/main.js");
+  expect([
+    ...new Set(io.call.mock.calls.map(([, params]) => params.keyword)),
+  ]).toEqual(["Data Engineer", "SQL"]);
 });
 
 test("Cooljobs applies the title filter before allocating a single detail slot", async () => {
@@ -456,12 +531,98 @@ test("Cooljobs applies the title filter before allocating a single detail slot",
   ]);
 });
 
+test("Cooljobs counts unique offers only after detail location filtering", async () => {
+  io.input.mockReturnValue({
+    sources: ["cooljobs.eu"],
+    cities: ["Brno"],
+    groupDataBi: true,
+    maxItemsPerSource: 1,
+  });
+  const card = (n: number, title: string, detail = true) =>
+    '<content class="feed_item" data-code="p' +
+    n +
+    '"><h1>' +
+    title +
+    "</h1>" +
+    (detail ? '<a href="/cz/job/' + n + '">Detail</a>' : "") +
+    "</content>";
+  io.request.mockImplementation(async (arg) => {
+    const url = String(arg);
+    if (url.endsWith("/cz"))
+      return new Response(
+        card(10, "Data Engineer", false) +
+          card(10, "Data Engineer") +
+          card(11, "Data Analyst"),
+        { headers: { "content-type": "text/html" } },
+      );
+    const number = url.endsWith("/10") ? "10" : "11";
+    const city = number === "10" ? "Praha" : "Brno";
+    return new Response(
+      "<h1>" +
+        (number === "10" ? "Data Engineer" : "Data Analyst") +
+        " (" +
+        number +
+        ') </h1><div class="field"><label>Místo</label><div>' +
+        city +
+        "</div></div>",
+      { headers: { "content-type": "text/html" } },
+    );
+  });
+  await import("../src/main.js");
+  expect(io.request.mock.calls.map(([url]) => url)).toEqual([
+    "https://www.cooljobs.eu/cz",
+    "https://www.cooljobs.eu/cz/job/10",
+    "https://www.cooljobs.eu/cz/job/11",
+  ]);
+  expect(io.data.mock.calls[0][0].map((row: DatasetRow) => row.url)).toEqual([
+    "https://www.cooljobs.eu/11",
+  ]);
+  expect(quality("cooljobs.eu")).toMatchObject({
+    discovery: "partial",
+    reason: "listing_page_only",
+  });
+});
+
+test("Cooljobs inspects no more than twelve detail candidates per listing", async () => {
+  io.input.mockReturnValue({
+    sources: ["cooljobs.eu"],
+    cities: ["Brno"],
+    groupDataBi: true,
+    maxItemsPerSource: 20,
+  });
+  const cards = Array.from(
+    { length: 13 },
+    (_, index) =>
+      '<content class="feed_item" data-code="p' +
+      (index + 20) +
+      '"><h1>Data Engineer</h1><a href="/cz/job/' +
+      (index + 20) +
+      '">Detail</a></content>',
+  ).join("");
+  io.request.mockImplementation(async (arg) => {
+    const url = String(arg);
+    if (url.endsWith("/cz")) return new Response(cards);
+    const number = new URL(url).pathname.split("/").at(-1);
+    return new Response(
+      "<h1>Data Engineer (" +
+        number +
+        ')</h1><div class="field"><label>Místo</label><div>Praha</div></div>',
+      { headers: { "content-type": "text/html" } },
+    );
+  });
+  await import("../src/main.js");
+  expect(io.request).toHaveBeenCalledTimes(13);
+  expect(quality("cooljobs.eu").detailRequests).toBe(12);
+  expect(io.data).not.toHaveBeenCalled();
+});
+
 test("Jobstack reports an unavailable listing instead of a successful empty search", async () => {
   input(["jobstack.it"], ["python"]);
   io.request.mockResolvedValue(new Response("", { status: 503 }));
   await import("../src/main.js");
   expect(quality("jobstack.it")).toMatchObject({
     status: "failed",
+    discovery: "failed",
     returned: 0,
     reason: "http_503",
   });
@@ -483,6 +644,7 @@ test("Jobstack retains page one and reports incomplete coverage when page two fa
   );
   expect(quality("jobstack.it")).toMatchObject({
     status: "partial",
+    discovery: "partial",
     reason: "timeout",
     matched: 1,
   });
@@ -502,10 +664,15 @@ test("distinguishes a valid empty response, missing configuration and a changed 
       : Response.json({ nabidky: [], ma_dalsi: false }),
   );
   await import("../src/main.js");
-  expect(quality("getjob.cz")).toMatchObject({ status: "ok", returned: 0 });
+  expect(quality("getjob.cz")).toMatchObject({
+    status: "ok",
+    discovery: "empty",
+    returned: 0,
+  });
   expect(quality("getjob.cz")).not.toHaveProperty("reason");
   expect(quality("itjobs.cz")).toMatchObject({
     status: "failed",
+    discovery: "failed",
     reason: "unexpected_format",
   });
   expect(quality("cz.jooble.org")).toMatchObject({
@@ -929,6 +1096,36 @@ test("a successful empty child search remains distinguishable from a failed sear
   expect(quality("glassdoor.com")).toMatchObject({ status: "ok", returned: 0 });
 });
 
+test("Glassdoor searches every supplied term before the parent applies the result cap", async () => {
+  io.input.mockReturnValue({
+    sources: ["glassdoor.com"],
+    searchQueries: ["data", "sql"],
+    cities: ["Praha"],
+    groupDataBi: true,
+    maxItemsPerSource: 1,
+  });
+  io.call.mockImplementation(async (_actor, params) => ({
+    defaultDatasetId: params.keyword,
+    status: "SUCCEEDED",
+  }));
+  io.items.mockImplementation(async (datasetId) => ({
+    items: [
+      {
+        jobTitle: "Data Engineer",
+        jobUrl: "https://www.glassdoor.com/job-listing/one-123",
+        locationName: "Praha",
+        query: datasetId,
+      },
+    ],
+  }));
+  await import("../src/main.js");
+  expect(io.call.mock.calls.map(([, params]) => params.keyword)).toEqual([
+    "data",
+    "sql",
+  ]);
+  expect(io.data.mock.calls[0][0]).toHaveLength(1);
+});
+
 test.each([
   ["SUCCEEDED", 1],
   ["FAILED", 2],
@@ -1165,11 +1362,10 @@ test("Jobs.cz child details supply the workplace before filtering and the full t
   ]);
   expect(io.data.mock.calls[0][0][0]).not.toHaveProperty("descriptionText");
   expect(io.call.mock.calls.map(([, p]) => p)).toEqual(
-    ["data", "sql"].map((keyword) => ({
-      keyword,
-      results_wanted: 1,
-      collectDetails: true,
-    })),
+    ["data", "sql", "unused"].flatMap((keyword) => [
+      { keyword, location: "Praha", results_wanted: 1, collectDetails: true },
+      { keyword, results_wanted: 1, collectDetails: true },
+    ]),
   );
   expect(io.detail).not.toHaveBeenCalled();
   expect(pages).toHaveLength(1);
@@ -1183,4 +1379,188 @@ test("Jobs.cz child details supply the workplace before filtering and the full t
   expect(
     children?.[0].toggle.children[1].paragraph.rich_text[1].text.link?.url,
   ).toBe(vacancy);
+});
+
+test("Jobs.cz searches each selected city plus one fallback for remote and unknown listings", async () => {
+  io.input.mockReturnValue({
+    sources: ["jobs.cz"],
+    searchQueries: ["data"],
+    cities: ["Praha", "Brno", "Brno"],
+    maxItemsPerSource: 1,
+    groupDataBi: true,
+  });
+  io.call.mockImplementation(async (_actor, params) => ({
+    defaultDatasetId: params.location ?? "unfiltered",
+    status: "SUCCEEDED",
+  }));
+  const offer = (id: number, location?: string) => ({
+    title: "Data Engineer",
+    url: `https://www.jobs.cz/rpd/${id}/`,
+    ...(location ? { location } : {}),
+  });
+  io.items
+    .mockResolvedValueOnce({ items: [offer(1, "Praha")] })
+    .mockResolvedValueOnce({ items: [offer(2, "Brno")] })
+    .mockResolvedValueOnce({
+      items: [
+        offer(1, "Praha"),
+        offer(3, "Remote"),
+        offer(4),
+        offer(5, "Ostrava (hybrid remote)"),
+      ],
+    });
+  await import("../src/main.js");
+  expect(io.call.mock.calls.map(([, params]) => params)).toEqual([
+    {
+      keyword: "data",
+      location: "Praha",
+      results_wanted: 1,
+      collectDetails: true,
+    },
+    {
+      keyword: "data",
+      location: "Brno",
+      results_wanted: 1,
+      collectDetails: true,
+    },
+    { keyword: "data", results_wanted: 1, collectDetails: true },
+  ]);
+  expect(quality("jobs.cz")).toMatchObject({ returned: 4, kept: 1 });
+  expect(io.data.mock.calls[0][0]).toHaveLength(1);
+});
+
+test("Jobs.cz performs one unfiltered search when no city is selected", async () => {
+  io.input.mockReturnValue({
+    sources: ["jobs.cz"],
+    searchQueries: ["data"],
+    cities: [],
+    maxItemsPerSource: 1,
+    groupDataBi: true,
+  });
+  io.call.mockResolvedValue({ defaultDatasetId: "jobs", status: "SUCCEEDED" });
+  io.items.mockResolvedValue({
+    items: [
+      {
+        title: "Data Engineer",
+        url: "https://www.jobs.cz/rpd/41/",
+      },
+    ],
+  });
+  await import("../src/main.js");
+  expect(io.call.mock.calls.map(([, params]) => params)).toEqual([
+    { keyword: "data", results_wanted: 1, collectDetails: true },
+  ]);
+  expect(io.data.mock.calls[0][0]).toHaveLength(1);
+});
+
+test("Profesia fetches details in its child run before the shared city filter", async () => {
+  io.input.mockReturnValue({
+    sources: ["profesia.cz"],
+    searchQueries: ["data"],
+    cities: ["Praha"],
+    maxItemsPerSource: 1,
+    groupDataBi: true,
+  });
+  io.call.mockResolvedValue({
+    defaultDatasetId: "profesia",
+    status: "SUCCEEDED",
+  });
+  io.items.mockResolvedValue({
+    items: [
+      {
+        title: "Data Engineer",
+        url: "https://www.profesia.cz/prace/data-engineer/C123",
+        location: "Praha",
+        description_text: "Complete synthetic job description.",
+      },
+    ],
+  });
+  await import("../src/main.js");
+  expect(io.call.mock.calls[0][1]).toEqual({
+    searchQuery: "data",
+    maxItems: 1,
+    fetchDetails: true,
+  });
+  expect(io.data.mock.calls[0][0][0].location).toBe("Praha");
+});
+
+test("StartupJobs uses documented native filters and returns full descriptions", async () => {
+  io.input.mockReturnValue({
+    sources: ["startupjobs.cz"],
+    searchQueries: ["data", "sql"],
+    cities: ["Praha"],
+    maxItemsPerSource: 1,
+    groupDataBi: true,
+  });
+  io.call.mockImplementation(async (_actor, params) => ({
+    defaultDatasetId: params.locations ? "city" : "fallback",
+    status: "SUCCEEDED",
+  }));
+  io.items.mockResolvedValue({
+    items: [
+      {
+        title: "Data Engineer",
+        url: "https://www.startupjobs.cz/nabidka/123/data-engineer",
+        location: "Praha",
+        description: "Complete synthetic StartupJobs description.",
+      },
+    ],
+  });
+  vi.stubEnv("NOTION_TOKEN", "synthetic");
+  vi.stubEnv("notion_database_id", "fixture");
+  const pages: PageBody[] = [];
+  io.request.mockImplementation(async (url, init) => {
+    const address = String(url);
+    if (address.endsWith("/query"))
+      return Response.json({ results: [], has_more: false });
+    if (!address.endsWith("/pages")) throw Error("Unexpected fixture request");
+    pages.push(JSON.parse(init.body));
+    return Response.json({ id: "fixture-page" });
+  });
+  await import("../src/main.js");
+  expect(io.call.mock.calls.map(([, params]) => params)).toEqual([
+    expect.objectContaining({
+      searchQueries: ["data", "sql"],
+      locations: ["Praha"],
+      includeRemoteJobs: true,
+      titleKeywords: expect.arrayContaining(["data engineer", "SQL"]),
+      maxItems: 2,
+      maxItemsPerSearch: 1,
+      includeDetails: true,
+      descriptionMaxLength: 0,
+      includeCompanyInfo: false,
+      includeEmployerRating: false,
+      marketOverview: false,
+    }),
+    expect.not.objectContaining({ locations: expect.anything() }),
+  ]);
+  expect(pages).toHaveLength(1);
+  expect(
+    pages[0].children?.[0].toggle.children[0].paragraph.rich_text[0].text
+      .content,
+  ).toBe("Complete synthetic StartupJobs description.");
+  expect(io.data.mock.calls[0][0][0]).not.toHaveProperty("descriptionText");
+});
+
+test("Glassdoor stops after a confirmed child authentication-service failure", async () => {
+  input(["glassdoor.com"], ["data", "sql", "etl"]);
+  io.call.mockResolvedValue({
+    defaultDatasetId: "empty",
+    status: "FAILED",
+    statusMessage:
+      "auth-failed: cookie service returned HTTP 502 private-marker",
+    usageTotalUsd: 0.125,
+  });
+  io.items.mockResolvedValue({ items: [] });
+  await import("../src/main.js");
+  expect(io.call).toHaveBeenCalledTimes(1);
+  expect(quality("glassdoor.com")).toMatchObject({
+    status: "failed",
+    discovery: "failed",
+    reason: "child_auth_failed",
+    child: { calls: 1, failed: 1, reportedUsd: 0.125 },
+  });
+  expect(
+    JSON.stringify([io.info.mock.calls, io.warning.mock.calls]),
+  ).not.toContain("private-marker");
 });

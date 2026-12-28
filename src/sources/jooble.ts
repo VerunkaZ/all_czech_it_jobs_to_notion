@@ -1,4 +1,9 @@
-import { countRequest } from "../source-work.js";
+import {
+  CollectionStopped,
+  countRequest,
+  recordPartialCoverage,
+  recordSourceError,
+} from "../source-work.js";
 import type { JobOffer } from "../types.js";
 
 const ENDPOINT = "https://cz.jooble.org/api/";
@@ -58,33 +63,70 @@ export async function runJooble(
   searchQueries: string[],
   apiKey = process.env.JOOBLE_API_KEY,
   request: typeof fetch = fetch,
+  cities: string[] = [],
 ): Promise<JobOffer[]> {
   const key = apiKey?.trim();
   if (!key)
     throw new Error("Jooble: configure the Czech JOOBLE_API_KEY secret first.");
-  const queries = [...new Set(searchQueries.map(clean).filter(Boolean))].slice(
-    0,
-    5,
-  );
+  const queries = [...new Set(searchQueries.map(clean).filter(Boolean))];
   if (!queries.length) return [];
-  // One API request and only page one. Never log the request URL, which contains the key.
+  // The documented API accepts comma-separated terms and a required location.
+  // Keep the Czech nationwide pass for remote and unspecified workplaces.
   const query = queries.join(", ");
-  let response: Response;
-  countRequest("listing");
-  try {
-    response = await request(ENDPOINT + encodeURIComponent(key), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ keywords: query, page: "1" }),
-      redirect: "error",
-      signal: AbortSignal.timeout(15_000),
-    });
-  } catch {
-    throw new Error("Jooble: request failed.");
+  const locations = [
+    ...new Set([...cities.map(clean).filter(Boolean), "Czech Republic"]),
+  ];
+  const offers = new Map<string, JobOffer>();
+  let completed = 0;
+  let firstError: unknown;
+  for (const location of locations) {
+    try {
+      countRequest("listing");
+    } catch (error) {
+      if (error instanceof CollectionStopped) break;
+      throw error;
+    }
+    let response: Response;
+    try {
+      response = await request(ENDPOINT + encodeURIComponent(key), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keywords: query, location, page: "1" }),
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      firstError ??= Error("Jooble: request failed.");
+      recordSourceError(firstError);
+      continue;
+    }
+    if (!response.ok) {
+      const error = Error(`Jooble: HTTP ${response.status}.`);
+      firstError ??= error;
+      recordSourceError(error);
+      // Do not retry or continue on authentication, access or quota refusal.
+      if ([401, 403, 429].includes(response.status)) break;
+      continue;
+    }
+    try {
+      const value: unknown = await response.json().catch(() => {
+        throw new Error("Jooble: invalid JSON response.");
+      });
+      const rows = parseJoobleResults(value, query);
+      completed++;
+      const result = value as { jobs: unknown[]; totalCount?: number };
+      if (
+        result.totalCount === undefined ||
+        result.totalCount > result.jobs.length
+      )
+        recordPartialCoverage("listing_page_only");
+      for (const offer of rows)
+        if (!offers.has(offer.id)) offers.set(offer.id, offer);
+    } catch (error) {
+      firstError ??= error;
+      recordSourceError(error);
+    }
   }
-  if (!response.ok) throw new Error(`Jooble: HTTP ${response.status}.`);
-  const value: unknown = await response.json().catch(() => {
-    throw new Error("Jooble: invalid JSON response.");
-  });
-  return parseJoobleResults(value, query);
+  if (!completed && firstError) throw firstError;
+  return [...offers.values()];
 }

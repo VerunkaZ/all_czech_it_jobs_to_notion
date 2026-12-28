@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   dataset: [] as DatasetRow[],
   requests: [] as CapturedRequest[],
   seen: [] as string[],
+  detailFetches: [] as string[],
 }));
 vi.mock("apify", () => ({
   Actor: {
@@ -71,6 +72,7 @@ test("real Actor main applies common filters and writes full description only to
               card(3, "Sales Assistant") +
               "</main>",
           );
+        if ([url(1), url(2), url(3)].includes(u)) state.detailFetches.push(u);
         if (u === url(1)) return page(detail("Data Engineer", "Praha"));
         if (u === url(2)) return page(detail("Data Engineer", "Brno"));
         if (u === url(3)) return page(detail("Sales Assistant", "Praha"));
@@ -94,6 +96,7 @@ test("real Actor main applies common filters and writes full description only to
     expect(state.dataset).toHaveLength(1);
     expect(state.dataset[0]).not.toHaveProperty("descriptionText");
     expect(state.dataset[0].url).toBe(url(1));
+    expect(state.detailFetches).not.toContain(url(3));
     const create = state.requests.find((x) => x.u.endsWith("/pages"))!.body;
     expect(
       create.children![0].toggle.children[0].paragraph.rich_text[0].text

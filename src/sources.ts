@@ -8,6 +8,7 @@ import { Actor, log } from "apify";
 import type { JobOffer } from "./types.js";
 import { canonicalId } from "./canonical.js";
 import { descriptionFields, missingReasons } from "./description.js";
+import { matchesCity } from "./filters.js";
 import {
   extractPageDescription,
   extractEmployerDetailLink,
@@ -31,7 +32,14 @@ async function callChild(actorId: string, input: unknown) {
   if (!work) return Actor.call(actorId, input);
   const child = (work.child ??= { calls: 0, priced: 0, reportedUsd: null });
   child.calls++;
-  const run = await Actor.call(actorId, input);
+  let run: Awaited<ReturnType<typeof Actor.call>>;
+  try {
+    run = await Actor.call(actorId, input);
+  } catch (error) {
+    child.failed = (child.failed ?? 0) + 1;
+    work.reason ??= failureReason(error);
+    throw error;
+  }
   // Actor.call can resolve with a failed run that still has dataset items.
   if (
     run.status === "FAILED" ||
@@ -49,62 +57,98 @@ async function callChild(actorId: string, input: unknown) {
   return run;
 }
 
-// Both child Actors take one query per run. Keep raw rows for the parent's
-// quality counters and deduplication, but size the next call by eligible IDs.
+// Both child Actors take one query per run. Run each distinct supplied query
+// once; the parent applies the per-source result cap after filtering/deduping.
 async function searchByQuery(
-  source: "jobs.cz" | "profesia.cz",
+  source: "profesia.cz",
   queries: string[],
   maxItems: number,
-  accepts: (offer: JobOffer) => boolean,
 ): Promise<JobOffer[]> {
   const offers: JobOffer[] = [];
-  const eligible = new Set<string>();
+  let completedCalls = 0;
+  let firstError: unknown;
   for (const query of queries) {
-    const remaining = maxItems - eligible.size;
-    if (remaining <= 0 || !reserveRequest()) break;
+    if (!reserveRequest()) break;
     try {
-      const run =
-        source === "jobs.cz"
-          ? await callChild(JOBS_CZ_ACTOR, {
-              keyword: query,
-              results_wanted: remaining,
-              collectDetails: true,
-            })
-          : await callChild(PROFESIA_CZ_ACTOR, {
-              searchQuery: query,
-              maxItems: remaining,
-            });
+      const run = await callChild(PROFESIA_CZ_ACTOR, {
+        searchQuery: query,
+        maxItems,
+        fetchDetails: true,
+      });
       const items = await readDataset(run.defaultDatasetId);
+      completedCalls++;
       log.info(`${source} "${query}": ${items.length} items`);
       for (const item of items) {
         const offer = toOffer(source, item, "", query);
         if (!offer.url) continue;
         offers.push(offer);
-        if (accepts(offer)) eligible.add(offer.id);
       }
     } catch (error) {
-      if (!eligible.size) throw error;
+      firstError ??= error;
       recordSourceError(error);
-      break;
     }
   }
+  if (completedCalls === 0 && firstError) throw firstError;
   return offers;
 }
 
-export function runJobsCz(
-  queries: string[],
-  maxItems: number,
-  accepts: (offer: JobOffer) => boolean,
-) {
-  return searchByQuery("jobs.cz", queries, maxItems, accepts);
+function uniqueCities(cities: string[]): string[] {
+  const values = new Map<string, string>();
+  for (const city of cities) {
+    const clean = city.trim();
+    if (!clean) continue;
+    const key = clean.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    if (!values.has(key)) values.set(key, clean);
+  }
+  return [...values.values()];
 }
 
-export function runProfesiaCz(
+export async function runJobsCz(
   queries: string[],
   maxItems: number,
-  accepts: (offer: JobOffer) => boolean,
-) {
-  return searchByQuery("profesia.cz", queries, maxItems, accepts);
+  cities: string[] = [],
+): Promise<JobOffer[]> {
+  const selectedCities = uniqueCities(cities);
+  const locations: (string | undefined)[] = selectedCities.length
+    ? [...selectedCities, undefined]
+    : [undefined];
+  const offers = new Map<string, JobOffer>();
+  let completedCalls = 0;
+  let firstError: unknown;
+  for (const query of queries) {
+    for (const location of locations) {
+      if (!reserveRequest()) return [...offers.values()];
+      try {
+        const run = await callChild(JOBS_CZ_ACTOR, {
+          keyword: query,
+          ...(location ? { location } : {}),
+          results_wanted: maxItems,
+          collectDetails: true,
+        });
+        const items = await readDataset(run.defaultDatasetId);
+        completedCalls++;
+        log.info(
+          `jobs.cz "${query}"${location ? ` in "${location}"` : " without a city filter"}: ${items.length} items`,
+        );
+        for (const item of items) {
+          const offer = toOffer("jobs.cz", item, "", query);
+          if (!offer.url || !matchesCity(offer, selectedCities)) continue;
+          const previous = offers.get(offer.id);
+          if (!previous || (!previous.descriptionText && offer.descriptionText))
+            offers.set(offer.id, offer);
+        }
+      } catch (error) {
+        firstError ??= error;
+        recordSourceError(error);
+      }
+    }
+  }
+  if (completedCalls === 0 && firstError) throw firstError;
+  return [...offers.values()];
+}
+
+export function runProfesiaCz(queries: string[], maxItems: number) {
+  return searchByQuery("profesia.cz", queries, maxItems);
 }
 
 /**
@@ -114,22 +158,54 @@ export function runProfesiaCz(
 export async function runStartupJobs(
   queries: string[],
   maxItems: number,
+  cities: string[] = [],
+  titleKeywords: string[] = [],
 ): Promise<JobOffer[]> {
-  if (!reserveRequest()) return [];
-  const run = await callChild(STARTUPJOBS_CZ_ACTOR, {
-    searchQueries: [...new Set(queries)],
-    maxItemsPerSearch: maxItems,
-    includeDetails: false,
-    includeCompanyInfo: false,
-    includeEmployerRating: false,
-    marketOverview: false,
-    sendErrorReports: false,
-  });
-  const items = await readDataset(run.defaultDatasetId);
-  log.info(
-    `startupjobs.cz: ${items.length} items from ${STARTUPJOBS_CZ_ACTOR}`,
-  );
-  return items.map((item) => toStartupOffer(item, queries.join(", ")));
+  if (!queries.length) return [];
+  const locations = uniqueCities(cities);
+  const passInputs: Record<string, unknown>[] = locations.length
+    ? [{ locations, includeRemoteJobs: true }, {}]
+    : [{}];
+  const offers = new Map<string, JobOffer>();
+  let completedCalls = 0;
+  let firstError: unknown;
+  for (const filters of passInputs) {
+    if (!reserveRequest()) break;
+    try {
+      const run = await callChild(STARTUPJOBS_CZ_ACTOR, {
+        searchQueries: [...new Set(queries)],
+        titleKeywords: [...new Set(titleKeywords)],
+        // The actor's exclusion is substring based; shared filtering is whole-word.
+        // Keep the shared filter authoritative to avoid dropping titles like "seniority".
+        ...filters,
+        maxItems: maxItems * queries.length,
+        maxItemsPerSearch: maxItems,
+        includeDetails: true,
+        descriptionMaxLength: 0,
+        includeCompanyInfo: false,
+        includeEmployerRating: false,
+        marketOverview: false,
+        onlyNewOrChanged: false,
+        includeRemovedJobs: false,
+        sendErrorReports: false,
+      });
+      const items = await readDataset(run.defaultDatasetId);
+      completedCalls++;
+      log.info(
+        `startupjobs.cz: ${items.length} items from ${STARTUPJOBS_CZ_ACTOR}`,
+      );
+      for (const item of items) {
+        const offer = toStartupOffer(item, queries.join(", "));
+        if (!offer.url || !matchesCity(offer, locations)) continue;
+        if (!offers.has(offer.id)) offers.set(offer.id, offer);
+      }
+    } catch (error) {
+      firstError ??= error;
+      recordSourceError(error);
+    }
+  }
+  if (completedCalls === 0 && firstError) throw firstError;
+  return [...offers.values()];
 }
 
 /**
@@ -141,35 +217,43 @@ export async function runLinkedInJobs(
   maxItems: number,
   cities: string[],
 ): Promise<JobOffer[]> {
-  const offers: JobOffer[] = [];
-  const locations = cities.length > 0 ? cities : ["Czech Republic"];
-
-  for (const query of queries) {
+  const offers = new Map<string, JobOffer>();
+  const selected = uniqueCities(cities);
+  const locations = selected.length ? selected : ["Czech Republic"];
+  if (maxItems < 1) return [];
+  let completedCalls = 0;
+  let firstError: unknown;
+  for (const query of new Set(queries)) {
     for (const location of locations) {
-      const remaining = maxItems - offers.length;
-      if (remaining <= 0) return offers;
-      if (!reserveRequest()) return offers;
-      const run = await Actor.call(LINKEDIN_JOBS_ACTOR, {
-        titles: [query],
-        locations: [location],
-        rows: remaining,
-        companyProfile: false,
-        enrichCompany: false,
-      });
-      const items = await readDataset(run.defaultDatasetId);
-      log.info(
-        `linkedin.com "${query}" in "${location}": ${items.length} items from ${LINKEDIN_JOBS_ACTOR}`,
-      );
-      for (const item of items) {
-        const offer = toOffer("linkedin.com", item, "", query);
-        if (offer.url && !offers.some((existing) => existing.id === offer.id))
-          offers.push(offer);
-        if (offers.length >= maxItems) return offers;
+      if (!reserveRequest()) return [...offers.values()];
+      try {
+        const run = await callChild(LINKEDIN_JOBS_ACTOR, {
+          titles: [query],
+          locations: [location],
+          rows: maxItems,
+          companyProfile: false,
+          enrichCompany: false,
+        });
+        const items = await readDataset(run.defaultDatasetId);
+        completedCalls++;
+        log.info(
+          `linkedin.com "${query}" in "${location}": ${items.length} items`,
+        );
+        for (const item of items) {
+          const offer = toOffer("linkedin.com", item, "", query);
+          if (!offer.url) continue;
+          const previous = offers.get(offer.id);
+          if (!previous || (!previous.descriptionText && offer.descriptionText))
+            offers.set(offer.id, offer);
+        }
+      } catch (error) {
+        firstError ??= error;
+        recordSourceError(error);
       }
     }
   }
-
-  return offers;
+  if (!completedCalls && firstError) throw firstError;
+  return [...offers.values()];
 }
 
 /**
@@ -181,32 +265,57 @@ export async function runGlassdoorJobs(
   cities: string[],
 ): Promise<JobOffer[]> {
   const offers: JobOffer[] = [];
-  const locations = cities.length > 0 ? cities : ["Czech Republic"];
+  const places = uniqueCities(cities);
+  const locations = places.length ? places : ["Czech Republic"];
+  if (maxItems < 1) return offers;
 
-  for (const query of queries) {
+  const blocked = (message: string) =>
+    /\bauth(?:entication)?[-_ ]failed\b|cookie.{0,80}(?:failed|HTTP 502|503|403)|\bHTTP (?:401|403|429)\b/i.test(
+      message,
+    );
+  function recordBlocked() {
+    const work = sourceWork.getStore()?.report;
+    if (work) work.reason = "child_auth_failed";
+  }
+  for (const query of new Set(queries)) {
     for (const location of locations) {
-      const remaining = maxItems - offers.length;
-      if (remaining <= 0) return offers;
       if (!reserveRequest()) return offers;
-      const run = await callChild(GLASSDOOR_JOBS_ACTOR, {
-        keyword: query,
-        maxItems: remaining,
-        baseUrl: "https://www.glassdoor.com",
-        location,
-      });
-      const items = await readDataset(run.defaultDatasetId);
-      log.info(
-        `glassdoor.com "${query}" in "${location}": ${items.length} items from ${GLASSDOOR_JOBS_ACTOR}`,
-      );
-      for (const item of items) {
-        const offer = toGlassdoorOffer(item, query);
-        if (offer.url && !offers.some((existing) => existing.id === offer.id))
-          offers.push(offer);
-        if (offers.length >= maxItems) return offers;
+      try {
+        const run = await callChild(GLASSDOOR_JOBS_ACTOR, {
+          keyword: query,
+          maxItems,
+          country: "https://www.glassdoor.com",
+          location,
+          scrapeDetails: true,
+          scrapeCompanyDetails: false,
+          salaryBenchmark: false,
+        });
+        const hardStop =
+          run.status === "FAILED" && blocked(run.statusMessage ?? "");
+        const items = run.defaultDatasetId
+          ? await readDataset(run.defaultDatasetId)
+          : [];
+        log.info(
+          `glassdoor.com "${query}" in "${location}": ${items.length} items`,
+        );
+        for (const item of items) {
+          const offer = toGlassdoorOffer(item, query);
+          if (offer.url && !offers.some((existing) => existing.id === offer.id))
+            offers.push(offer);
+        }
+        if (hardStop) {
+          recordBlocked();
+          return offers;
+        }
+      } catch (error) {
+        recordSourceError(error);
+        if (error instanceof Error && blocked(error.message)) {
+          recordBlocked();
+          return offers;
+        }
       }
     }
   }
-
   return offers;
 }
 
@@ -271,7 +380,10 @@ function toStartupOffer(
     url,
     query: text(item.query ?? item.keyword) ?? fallbackQuery,
     scrapedAt: new Date().toISOString(),
-    ...descriptionFields(item),
+    ...descriptionFields({
+      ...item,
+      description_text: item.description_text ?? item.description,
+    }),
   };
 }
 

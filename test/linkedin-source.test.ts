@@ -22,7 +22,7 @@ describe("LinkedIn Store Actor source", () => {
     mocks.dataset.mockReturnValue({ listItems: mocks.listItems });
   });
 
-  it("stops after the first city when distinct normalized postings fill the cap", async () => {
+  it("visits each query and city before the parent applies its cap", async () => {
     mocks.call.mockResolvedValue({ defaultDatasetId: "dataset" });
     mocks.listItems.mockResolvedValue({
       items: [
@@ -61,14 +61,19 @@ describe("LinkedIn Store Actor source", () => {
       "Brno",
     ]);
 
-    expect(mocks.call).toHaveBeenCalledExactlyOnceWith("BHzefUZlZRKWxkTck", {
-      titles: ["data engineer"],
-      locations: ["Praha"],
-      companyProfile: false,
-      enrichCompany: false,
-      rows: 3,
-    });
-    expect(mocks.listItems).toHaveBeenCalledTimes(1);
+    expect(
+      mocks.call.mock.calls.map(([, p]) => [
+        p.titles[0],
+        p.locations[0],
+        p.rows,
+      ]),
+    ).toEqual([
+      ["data engineer", "Praha", 3],
+      ["data engineer", "Brno", 3],
+      ["python", "Praha", 3],
+      ["python", "Brno", 3],
+    ]);
+    expect(mocks.listItems).toHaveBeenCalledTimes(4);
     expect(offers).toMatchObject([
       {
         id: "linkedin.com:123",
@@ -93,6 +98,11 @@ describe("LinkedIn Store Actor source", () => {
         source: "linkedin.com",
         title: "Python Engineer",
         query: "python",
+      },
+      {
+        id: "linkedin.com:999",
+        title: "Data Scientist",
+        query: "data scientist",
       },
     ]);
   });
@@ -119,7 +129,7 @@ describe("LinkedIn Store Actor source", () => {
     };
     expect(mocks.call.mock.calls).toEqual([
       ["BHzefUZlZRKWxkTck", { ...options, titles: ["data engineer"], rows: 5 }],
-      ["BHzefUZlZRKWxkTck", { ...options, titles: ["data analyst"], rows: 3 }],
+      ["BHzefUZlZRKWxkTck", { ...options, titles: ["data analyst"], rows: 5 }],
     ]);
     expect(mocks.listItems).toHaveBeenCalledTimes(2);
     expect(offers.map((offer) => offer.id)).toEqual([
@@ -164,9 +174,9 @@ describe("LinkedIn Store Actor source", () => {
     ];
     expect(mocks.call.mock.calls).toEqual([
       call("data engineer", "Praha", 2),
-      call("data engineer", "Brno", 1),
-      call("data analyst", "Praha", 1),
-      call("data analyst", "Brno", 1),
+      call("data engineer", "Brno", 2),
+      call("data analyst", "Praha", 2),
+      call("data analyst", "Brno", 2),
     ]);
     expect(offers.map((offer) => offer.id)).toEqual([
       "linkedin.com:123",

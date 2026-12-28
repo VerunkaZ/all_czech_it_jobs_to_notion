@@ -141,3 +141,20 @@ test("a saved custom selection does not inherit other roles", async () => {
 test("a saved group does not inherit the default group or extra keywords", async () => {
   expect(await rolePreview({ groupQaTesting: true })).toEqual(["Tester"]);
 });
+
+test("foreign city remote is rejected unless Czech remote availability is explicit", async () => {
+  expect(
+    await preview(
+      ["Praha"],
+      [
+        "Berlin / remote possible",
+        "Bratislava (remote)",
+        "Berlin / Remote (CZ)",
+        "Berlin / hybrid remote (CZ)",
+        "Remote - EU",
+        "",
+      ],
+      10,
+    ),
+  ).toEqual(["Berlin / Remote (CZ)", "Remote - EU", null]);
+});

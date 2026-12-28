@@ -3,7 +3,12 @@ import { AsyncLocalStorage } from "node:async_hooks";
 export type CollectionLimit = "time_limit" | "request_limit";
 export type SourceWork = {
   limitedBy?: CollectionLimit;
-  reason?: ReturnType<typeof failureReason> | "child_failed" | "access_refused";
+  reason?:
+    | ReturnType<typeof failureReason>
+    | "child_failed"
+    | "child_auth_failed"
+    | "access_refused"
+    | "listing_page_only";
   listingRequests: number;
   detailRequests: number;
   child?: {
@@ -74,4 +79,9 @@ export function recordSourceError(error: unknown) {
   const work = sourceWork.getStore()?.report;
   if (work) work.reason ??= reason;
   return reason;
+}
+
+export function recordPartialCoverage(reason: "listing_page_only") {
+  const work = sourceWork.getStore()?.report;
+  if (work) work.reason ??= reason;
 }

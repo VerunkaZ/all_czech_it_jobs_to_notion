@@ -76,14 +76,18 @@ export function nextJobsikPageUrl(
   return found ? new URL(found, JOBSIK_BASE).toString() : null;
 }
 
-export async function runJobsik(maxItems: number): Promise<JobOffer[]> {
+export async function runJobsik(
+  maxItems: number,
+  accepts: (offer: JobOffer) => boolean = () => true,
+): Promise<JobOffer[]> {
   const all: JobOffer[] = [];
   const seen = new Set<string>();
+  const accepted = new Set<string>();
   let url: string | null = JOBSIK_URL;
   let page = 1;
 
-  // Limit page discovery, but pass the entire last page to the shared filters.
-  while (url && page <= MAX_PAGES_GUARD && all.length < maxItems) {
+  // Continue past raw rows that the shared filters reject.
+  while (url && page <= MAX_PAGES_GUARD && accepted.size < maxItems) {
     const html = await untilLimit(fetchText(url));
     if (html === undefined) break;
     const pageOffers = parseJobsikListing(html, "jobsik.cz/it");
@@ -93,6 +97,7 @@ export async function runJobsik(maxItems: number): Promise<JobOffer[]> {
       if (seen.has(offer.url)) continue;
       seen.add(offer.url);
       all.push(offer);
+      if (accepts(offer)) accepted.add(offer.id);
     }
 
     url = nextJobsikPageUrl(html, page);

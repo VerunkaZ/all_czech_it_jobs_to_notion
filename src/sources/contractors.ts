@@ -195,6 +195,9 @@ export async function runContractors(
   maxItems: number,
   accepts: (offer: JobOffer) => boolean,
   read: Reader = readContractorsHtml,
+  acceptsCandidate?: (
+    candidate: Pick<JobOffer, "id" | "url" | "title">,
+  ) => boolean,
 ): Promise<JobOffer[]> {
   const offers: JobOffer[] = [],
     visited = new Set<string>(),
@@ -215,6 +218,15 @@ export async function runContractors(
     for (const candidate of listing.jobs) {
       if (seen.has(candidate.url)) continue;
       seen.add(candidate.url);
+      if (
+        acceptsCandidate &&
+        !acceptsCandidate({
+          id: canonicalId(candidate.url),
+          url: candidate.url,
+          title: candidate.title,
+        })
+      )
+        continue;
       if (++checked > 40) return offers;
       const detail = await untilLimit(read(candidate.url));
       if (detail === undefined) return offers;

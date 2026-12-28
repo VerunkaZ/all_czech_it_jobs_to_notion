@@ -123,7 +123,10 @@ test("two child runs overlap, the earliest source wins a tie, and page writes re
   expect(finished[0]).toBe("profesia");
   expect(peakWrites).toBe(1);
   expect(pages).toEqual(childSources);
-  expect(quality("jobs.cz").child.reportedUsd).toBe(0.1);
+  expect(quality("jobs.cz").child).toMatchObject({
+    calls: 2,
+    reportedUsd: 0.2,
+  });
   expect(quality("profesia.cz")).toMatchObject({
     duplicates: 1,
     written: 1,
@@ -419,7 +422,7 @@ test.each([
 for (const source of ["jobs.cz", "profesia.cz"]) {
   test(
     source +
-      " requests only the missing slots after filtering and checking identities",
+      " searches all unique terms before filtering and checking identities",
     async () => {
       selection([source], {
         searchQueries: ["data", "data", "sql", "etl", "unused"],
@@ -457,8 +460,13 @@ for (const source of ["jobs.cz", "profesia.cz"]) {
       await import("../src/main.js");
       expect(used).toEqual([
         ["data", 3],
+        ...(source === "jobs.cz" ? [["data", 3] as [string, number]] : []),
         ["sql", 3],
-        ["etl", 1],
+        ...(source === "jobs.cz" ? [["sql", 3] as [string, number]] : []),
+        ["etl", 3],
+        ...(source === "jobs.cz" ? [["etl", 3] as [string, number]] : []),
+        ["unused", 3],
+        ...(source === "jobs.cz" ? [["unused", 3] as [string, number]] : []),
       ]);
       expect(pages().map((p) => p.properties.URL.url)).toEqual(
         [1, 5, 6].map((n) => row(n).url),
@@ -467,7 +475,7 @@ for (const source of ["jobs.cz", "profesia.cz"]) {
         status: "ok",
         kept: 3,
         written: 3,
-        child: { calls: 3 },
+        child: { calls: source === "jobs.cz" ? 8 : 4 },
       });
     },
   );
@@ -530,16 +538,19 @@ test.each(["jobs.cz", "profesia.cz"])(
   "%s retains earlier offers when a later query fails",
   async (source) => {
     selection([source], { searchQueries: ["data", "sql"] });
-    io.call
-      .mockResolvedValueOnce({ defaultDatasetId: "first" })
-      .mockRejectedValueOnce(Error("HTTP 503 private-marker"));
-    io.items.mockResolvedValueOnce({ items: [row(1)] });
+    io.call.mockImplementation(async (_actor, params) => {
+      if (params.keyword === "sql" && !params.location)
+        throw Error("HTTP 503 private-marker");
+      if (params.searchQuery === "sql") throw Error("HTTP 503 private-marker");
+      return { defaultDatasetId: "first" };
+    });
+    io.items.mockResolvedValue({ items: [row(1)] });
     await import("../src/main.js");
     expect(pages().map((p) => p.properties.URL.url)).toEqual([row(1).url]);
     expect(quality(source)).toMatchObject({
       status: "partial",
       reason: "http_503",
-      child: { calls: 2 },
+      child: { calls: source === "jobs.cz" ? 4 : 2, failed: 1 },
     });
     expect(JSON.stringify(io.warn.mock.calls)).not.toContain("private-marker");
   },
@@ -548,4 +559,120 @@ test("rejects malformed source arrays with a safe field error", async () => {
   selection(["jobs.cz"], { sources: [null] });
   await expect(import("../src/main.js")).rejects.toThrow(/sources/);
   expect(io.request).not.toHaveBeenCalled();
+});
+
+test("LinkedIn searches later terms despite an earlier raw cap and reports rejected or known offers", async () => {
+  selection(["linkedin.com"], {
+    searchQueries: ["data", "sql"],
+    maxItemsPerSource: 1,
+    excludeKeywords: ["senior"],
+  });
+  const known = row(10);
+  io.call.mockImplementation(async (_actor, params) => ({
+    defaultDatasetId: params.titles[0],
+    status: "SUCCEEDED",
+  }));
+  io.items.mockImplementation(async (id) => ({
+    items:
+      id === "data"
+        ? [{ ...row(1), title: "Senior Data Engineer" }, known, known]
+        : [row(3)],
+  }));
+  io.request.mockImplementation(async (url) =>
+    String(url).endsWith("/query")
+      ? Response.json({
+          results: [
+            {
+              id: "2a3b4c5d-0000-4000-8000-000000000001",
+              properties: { URL: { url: known.url } },
+            },
+          ],
+          has_more: false,
+        })
+      : Response.json({}),
+  );
+  await import("../src/main.js");
+  expect(io.call.mock.calls.map(([, p]) => p.titles[0])).toEqual([
+    "data",
+    "sql",
+  ]);
+  expect(io.data.mock.calls[0][0].map((r) => r.url)).toEqual([row(3).url]);
+  expect(quality("linkedin.com")).toMatchObject({
+    filteredOut: 1,
+    duplicates: 1,
+    matched: 1,
+    child: { calls: 2 },
+  });
+});
+
+test("one separate backfill slot does not consume the one new offer slot", async () => {
+  selection(["profesia.cz"], {
+    descriptionBackfill: true,
+    maxItemsPerSource: 1,
+  });
+  const known = [row(1), row(2)];
+  const pageIds = [
+    "2a3b4c5d-0000-4000-8000-000000000001",
+    "2a3b4c5d-0000-4000-8000-000000000002",
+  ];
+  io.call.mockResolvedValue({
+    defaultDatasetId: "fixture",
+    status: "SUCCEEDED",
+  });
+  io.items.mockResolvedValue({ items: [...known, row(3), row(4)] });
+  const checked: string[] = [];
+  io.request.mockImplementation(async (url) => {
+    const u = String(url);
+    if (u.endsWith("/query"))
+      return Response.json({
+        results: known.map((r, i) => ({
+          id: pageIds[i],
+          properties: { URL: { url: r.url } },
+        })),
+        has_more: false,
+      });
+    if (u.includes("/blocks/") && u.endsWith("?page_size=100")) {
+      checked.push(u);
+      return Response.json({
+        results: [
+          {
+            type: "paragraph",
+            paragraph: {
+              rich_text: [
+                { type: "text", text: { content: "Manual text must stay" } },
+              ],
+            },
+          },
+        ],
+        has_more: false,
+      });
+    }
+    return Response.json({});
+  });
+  await import("../src/main.js");
+  expect(checked).toHaveLength(1);
+  expect(io.data.mock.calls[0][0].map((r) => r.url)).toEqual([row(3).url]);
+  expect(quality("profesia.cz")).toMatchObject({
+    matched: 1,
+    backfillCandidates: 1,
+  });
+});
+
+test("per-source cap takes a turn from each relevant search before a second offer from one search", async () => {
+  selection(["profesia.cz"], {
+    searchQueries: ["data", "sql"],
+    maxItemsPerSource: 2,
+  });
+  io.call.mockImplementation(async (_actor, p) => ({
+    defaultDatasetId: p.searchQuery,
+    status: "SUCCEEDED",
+  }));
+  io.items.mockImplementation(async (id) => ({
+    items: id === "data" ? [row(1), row(2)] : [row(3), row(4)],
+  }));
+  await import("../src/main.js");
+  expect(io.data.mock.calls[0][0].map((r) => r.url)).toEqual([
+    row(1).url,
+    row(3).url,
+  ]);
 });
