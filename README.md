@@ -108,7 +108,7 @@ The original URL is kept. Open the Name cell's page to view the description togg
 
 ## Run locally or on Apify
 
-Use Node.js 24 and npm for the same major version as the Dockerfile. The package declares Node.js 22 or newer. An Apify account is needed for hosted runs and Store Actors. Notion integration is optional.
+Use Node.js 24 and npm for the same major version as the Dockerfile. The patched HTML dependencies require Node.js 22.12 or newer for synchronous ESM loading. An Apify account is needed for hosted runs and Store Actors. Notion integration is optional.
 
 ```sh
 npm ci

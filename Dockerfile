@@ -9,6 +9,7 @@ RUN npm ls @crawlee/core apify puppeteer playwright
 # Copy just package.json and package-lock.json
 # to speed up the build using Docker layer cache.
 COPY --chown=myuser:myuser package.json package-lock.json ./
+COPY --chown=myuser:myuser compat/domutils/ ./compat/domutils/
 
 # Build with the same locked versions as CI.
 RUN npm ci --include=dev
@@ -28,6 +29,7 @@ RUN npm ls @crawlee/core apify puppeteer playwright
 # Copy just package.json and package-lock.json
 # to speed up the build using Docker layer cache.
 COPY --chown=myuser:myuser package.json package-lock.json ./
+COPY --chown=myuser:myuser compat/domutils/ ./compat/domutils/
 
 # Install NPM packages, skip optional and development dependencies to
 # keep the image small. Avoid logging too much and print the dependency

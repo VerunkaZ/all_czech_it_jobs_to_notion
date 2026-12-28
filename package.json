@@ -4,13 +4,14 @@
     "type": "module",
     "description": "Collects new Czech IT and Data job offers from job boards and writes them to Notion.",
     "engines": {
-        "node": ">=22"
+        "node": ">=22.12.0"
     },
     "dependencies": {
         "apify": "^3.7.0",
         "@crawlee/cheerio": "^3.15.3",
         "cheerio": "^1.0.0",
-        "undici": "^7.0.0"
+        "undici": "^7.0.0",
+        "domutils": "file:compat/domutils"
     },
     "devDependencies": {
         "@apify/eslint-config": "^2.0.0",
@@ -37,5 +38,14 @@
         "test": "vitest run"
     },
     "author": "",
-    "license": "ISC"
+    "license": "ISC",
+    "overrides": {
+        "basic-ftp": "6.2.8",
+        "css-what": "8.1.0",
+        "@crawlee/core": {
+            "minimatch": "11.0.28"
+        },
+        "parse5": "8.1.1",
+        "domutils@3": "$domutils"
+    }
 }
