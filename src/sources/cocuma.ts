@@ -1,9 +1,9 @@
-import { untilLimit } from '../source-work.js';
-import * as cheerio from 'cheerio';
-import type { JobOffer } from '../types.js';
-import { canonicalId } from '../canonical.js';
-import { matchesCity } from '../filters.js';
-import { fetchText } from './fetch.js';
+import { untilLimit } from "../source-work.js";
+import * as cheerio from "cheerio";
+import type { JobOffer } from "../types.js";
+import { canonicalId } from "../canonical.js";
+import { matchesCity } from "../filters.js";
+import { fetchText } from "./fetch.js";
 
 /**
  * Parser for https://www.cocuma.cz/jobs/
@@ -18,22 +18,37 @@ import { fetchText } from './fetch.js';
  * the global Cities input (matchesCity) decides which offers are kept, the same
  * rule every other source uses.
  */
-export const COCUMA_URL = 'https://www.cocuma.cz/jobs/';
-const COCUMA_BASE = 'https://www.cocuma.cz';
+export const COCUMA_URL = "https://www.cocuma.cz/jobs/";
+const COCUMA_BASE = "https://www.cocuma.cz";
 
 export function parseCocumaListing(html: string, query: string): JobOffer[] {
   const $ = cheerio.load(html);
   const offers: JobOffer[] = [];
 
-  $('a.job-thumbnail').each((_, el) => {
+  $("a.job-thumbnail").each((_, el) => {
     const $el = $(el);
-    const href = $el.attr('href');
-    const title = $el.find('.job-thumbnail-title').first().text().replace(/\s+/g, ' ').trim();
+    const href = $el.attr("href");
+    const title = $el
+      .find(".job-thumbnail-title")
+      .first()
+      .text()
+      .replace(/\s+/g, " ")
+      .trim();
     if (!title || !href) return;
 
     const url = new URL(href, COCUMA_BASE).toString();
-    const company = $el.find('.job-thumbnail-company').first().text().replace(/\s+/g, ' ').trim();
-    const location = $el.find('.job-thumbnail-city').first().text().replace(/\s+/g, ' ').trim();
+    const company = $el
+      .find(".job-thumbnail-company")
+      .first()
+      .text()
+      .replace(/\s+/g, " ")
+      .trim();
+    const location = $el
+      .find(".job-thumbnail-city")
+      .first()
+      .text()
+      .replace(/\s+/g, " ")
+      .trim();
 
     offers.push({
       id: canonicalId(url),
@@ -42,7 +57,7 @@ export function parseCocumaListing(html: string, query: string): JobOffer[] {
       location: location || null,
       salary: null,
       url,
-      source: 'cocuma.cz',
+      source: "cocuma.cz",
       query,
       scrapedAt: new Date().toISOString(),
     });
@@ -58,7 +73,7 @@ export function parseCocumaListing(html: string, query: string): JobOffer[] {
  */
 export function cocumaListingUrl(query: string, page: number): string {
   const params = new URLSearchParams();
-  if (query) params.set('q', query);
+  if (query) params.set("q", query);
   if (page === 1) {
     return `${COCUMA_URL}?${params.toString()}`;
   }

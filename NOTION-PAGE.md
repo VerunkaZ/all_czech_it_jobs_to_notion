@@ -8,17 +8,17 @@ The Actor creates one database page per matching new offer. This guide describes
 2. Connect the integration to the target database, with permission to read and insert pages and append blocks.
 3. Create the following properties. Names and types must match:
 
-| Property | Type | Purpose |
-|---|---|---|
-| Name | Title | Offer title; opens the individual offer page |
-| Company | Text | Employer |
-| Location | Text | Reported location |
-| Salary | Text | Reported salary, if available |
-| Source | Select | Existing option matching the source ID |
-| URL | URL | Original offer link |
-| Query | Text | Source query |
-| Scraped | Date | Capture timestamp |
-| Job Description | URL (optional) | Existing shortcut, left untouched |
+| Property        | Type           | Purpose                                      |
+| --------------- | -------------- | -------------------------------------------- |
+| Name            | Title          | Offer title; opens the individual offer page |
+| Company         | Text           | Employer                                     |
+| Location        | Text           | Reported location                            |
+| Salary          | Text           | Reported salary, if available                |
+| Source          | Select         | Existing option matching the source ID       |
+| URL             | URL            | Original offer link                          |
+| Query           | Text           | Source query                                 |
+| Scraped         | Date           | Capture timestamp                            |
+| Job Description | URL (optional) | Existing shortcut, left untouched            |
 
 Before collection, the Actor checks the types of the eight properties above and the `Source` Select options needed for this run. Both Titans selections use `titans.cz`. A manual import with writes enabled requires `indeed.com`. Skipped sources require no option. A missing option, a type mismatch or an unsuccessful schema read stops a write-enabled run before source requests. The Actor never changes the database schema or application statuses.
 

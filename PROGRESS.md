@@ -82,7 +82,6 @@ TypeScript check and 7/7 focused synthetic tests passed, including the actual mo
 
 The other four requested candidates were assessed: No Fluff Jobs (§2(8)–(9)) and Skilleto (Art.9.1) explicitly restrict systematic/automatic downloading; Expats.cz copyright clause requires express authority for copying job-ad content; CzechCrunch links out to the underlying ads, and the site's terms restrict reuse outside personal purposes (not a blanket scraping prohibition). These four remain source-inventory entries for manual or authorized feed review, without fake integrations. No provider credential or full real posting text is in tests or documentation.
 
-
 ## Greenhouse public Job Board API integration — 22 December 2026
 
 Verified five public board responses via direct JSON GET `content=true`: Similarweb 41 published jobs, Everpure 467, Second Foundation 25, Bloomreach 50 and Capco 660 (1,243 total; 96 identified as Czech-location candidates by primary/office metadata in this snapshot). Second Foundation returns native EU-hosted job URLs. The canonical board is secondfoundation, not the overlapping sfweb. No accounts, application forms or candidate records were accessed. Actual source HTML was parsed successfully for all 726 rows from Similarweb, Second Foundation and Capco in a separate read-only sample: Similarweb Data Analyst (Big Data) 6,226 characters; Data Engineer - Big Data 7,033; Second Foundation Data Engineer 2,976; Capco Databricks Data Engineer in Brno 4,583. The other two boards' direct content fields were also observed, but not replayed through the parser in that sample. Results are point-in-time, not a hosted Actor run. Explicit job-specific alternate offices are retained (unless the posting location states an exclusive restriction), so a role offered in Bratislava and Brno is eligible when Brno is selected; a foreign-only role is not converted into a Czech role.
@@ -101,13 +100,11 @@ Prace.centrum.cz was removed from the current source inventory at the owner's re
 
 GigaPráce remains restricted by its visitor terms section 3; Práce za rohem remains manual discovery pending a permitted public read feed or agreement. Its public native postings can contain complete descriptions, but Alma's job-board interfaces cover employer publication and client-specific exports, not an unrestricted public job search. No parser was added for either.
 
-
 ## Proposed Contractors adapter — 22 December 2026 (not activated)
 
 Verified the public listing page and a native detail by ordinary browser. The wildcard robots policy disallows internal paths including /api/ but not /cz/nabizene-pozice. The published service terms did not provide an explicit automated-data license; review intended reuse before activation. Observed pagination uses a labelled next-page link with ?start=6. The job detail contains a dedicated contract-inner block with the introductory description, responsibilities, requirements, pay and benefits, while the application form is separate. The candidate requires active status and matching heading, location and full description. No default selection or Console enum is changed. TypeScript check and five targeted synthetic tests passed (including the actual main entry point with simulated storage and Notion endpoints). A direct raw HTML listing response showed six cards and the expected next-page aria label. A subsequent direct listing request timed out; the real native detail parsed successfully from raw HTTP HTML (2,588 description characters, requirements included, application form excluded). Hosted Actor fetch reliability remains unverified. No live Actor or Notion write was run.
 
 The owner explicitly removed prace.kurzy.cz from the source inventory on 22 December 2026: it republishes labour-office vacancy lists already covered by MPSV. A direct page request displayed a human-verification screen. No redundant crawler was added; the MPSV adapter and selection are unchanged. GigaPráce offers relevant vacancies but its published visitor terms section 3 restrict bulk extraction or copying without approval; no approved feed was established and no crawler was written.
-
 
 ## Proposed Atmoskop adapter — 22 December 2026 (not activated)
 
@@ -129,14 +126,14 @@ The main snapshot already used sequential LinkedIn query/location searches with 
 
 ### Main snapshot at `9e9f29e`
 
-| Area | Implementation | Remaining verification or limitation |
-|---|---|---|
-| Sources | 27 default selections; Titans aliases share a runner. Manual authorized Indeed export is separate. | Source-by-source access, availability and coverage depend on the actual run. |
-| Filtering | Source adapters and the parent capped raw/unique results before the shared city/title filters. | Irrelevant results could consume capacity before relevant offers were found; upstream query and child-Actor limits also bounded discovery. |
-| Deduplication | IDs, prior successful writes and exact existing Notion URLs. | Different URLs can still duplicate; overlapping runs are not protected atomically. |
-| Descriptions | Shared enrichment, one redirect, metadata-only parent dataset, page-body toggle. | Not every source/detail returns verifiable text; metadata-only pages have no explicit pending marker; child datasets are independent. |
-| Notion | Source property written as rich text; descriptions were included in the create-page request when they fit. | No append batching for oversized descriptions; live target schema and real writes were unverified. |
-| Maintenance | TypeScript project, Vitest suite, npm scripts. | No lockfile, CI workflow, standalone LICENSE file or ESLint config; LinkedIn tests are stale. |
+| Area          | Implementation                                                                                             | Remaining verification or limitation                                                                                                       |
+| ------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sources       | 27 default selections; Titans aliases share a runner. Manual authorized Indeed export is separate.         | Source-by-source access, availability and coverage depend on the actual run.                                                               |
+| Filtering     | Source adapters and the parent capped raw/unique results before the shared city/title filters.             | Irrelevant results could consume capacity before relevant offers were found; upstream query and child-Actor limits also bounded discovery. |
+| Deduplication | IDs, prior successful writes and exact existing Notion URLs.                                               | Different URLs can still duplicate; overlapping runs are not protected atomically.                                                         |
+| Descriptions  | Shared enrichment, one redirect, metadata-only parent dataset, page-body toggle.                           | Not every source/detail returns verifiable text; metadata-only pages have no explicit pending marker; child datasets are independent.      |
+| Notion        | Source property written as rich text; descriptions were included in the create-page request when they fit. | No append batching for oversized descriptions; live target schema and real writes were unverified.                                         |
+| Maintenance   | TypeScript project, Vitest suite, npm scripts.                                                             | No lockfile, CI workflow, standalone LICENSE file or ESLint config; LinkedIn tests are stale.                                              |
 
 ### Next verification milestones
 
@@ -176,7 +173,6 @@ The following notes retain the statuses as they were recorded at the time; terms
 - Keyword filter: 8 user-selectable groups, custom keywords, custom exclude keywords, whole-word title matching.
 - Notion code reads the token from `NOTION_TOKEN`.
 - Build 0.1.4 failed on a TypeScript error (`fetchText` not defined in `src/main.ts`). Fixed in build 0.1.5.
-
 
 ### Earlier live observations
 

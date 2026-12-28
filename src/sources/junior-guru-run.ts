@@ -1,5 +1,5 @@
-import { JUNIOR_GURU_URL, parseJuniorGuruListing } from './junior-guru.js';
-import type { JobOffer } from '../types.js';
+import { JUNIOR_GURU_URL, parseJuniorGuruListing } from "./junior-guru.js";
+import type { JobOffer } from "../types.js";
 
 /**
  * Fetches the junior.guru listing and tags each offer with the query it matched.
@@ -7,17 +7,19 @@ import type { JobOffer } from '../types.js';
  * the title contains the query (case-insensitive), or for every query when none is given.
  */
 export async function runJuniorGuru(
-    queries: string[],
-    fetchPage: (url: string) => Promise<string>,
+  queries: string[],
+  fetchPage: (url: string) => Promise<string>,
 ): Promise<JobOffer[]> {
-    const html = await fetchPage(JUNIOR_GURU_URL);
-    const all = parseJuniorGuruListing(html);
+  const html = await fetchPage(JUNIOR_GURU_URL);
+  const all = parseJuniorGuruListing(html);
 
-    const result: JobOffer[] = [];
-    for (const offer of all) {
-        const matched = queries.find((q) => offer.title.toLowerCase().includes(q.toLowerCase()));
-        if (queries.length > 0 && !matched) continue;
-        result.push({ ...offer, query: matched ?? '' });
-    }
-    return result;
+  const result: JobOffer[] = [];
+  for (const offer of all) {
+    const matched = queries.find((q) =>
+      offer.title.toLowerCase().includes(q.toLowerCase()),
+    );
+    if (queries.length > 0 && !matched) continue;
+    result.push({ ...offer, query: matched ?? "" });
+  }
+  return result;
 }

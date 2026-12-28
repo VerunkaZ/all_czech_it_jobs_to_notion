@@ -30,14 +30,14 @@ With Notion configured, the Actor saves available descriptions in job cards only
 
 The repository input schema defaults to 31 source selections across 30 runner groups. Two groups are skipped, leaving up to 28 active groups because both Titans selections share one runner and budget. The default cap is five retained offers per source.
 
-| Collection method | Selections |
-|---|---|
-| Apify Store Actors | Jobs.cz, Profesia.cz, StartupJobs.cz, LinkedIn, Glassdoor |
-| Official API / open data | Jooble, MPSV, Lever and Greenhouse (five configured employer boards each) |
-| Public RSS and native detail | ITjobs.cz |
-| Direct native listings | GetJob.cz, Manpower IT, Atmoskop, Contractors |
-| Skipped after access refusal | Inwork, Tip-prace |
-| Custom parsers | junior.guru, DataTalk, Titans, join.titans.eu, Jobsik, Cocuma, CoolJobs, Jobstack, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace, Hitprace |
+| Collection method            | Selections                                                                                                                                                             |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Apify Store Actors           | Jobs.cz, Profesia.cz, StartupJobs.cz, LinkedIn, Glassdoor                                                                                                              |
+| Official API / open data     | Jooble, MPSV, Lever and Greenhouse (five configured employer boards each)                                                                                              |
+| Public RSS and native detail | ITjobs.cz                                                                                                                                                              |
+| Direct native listings       | GetJob.cz, Manpower IT, Atmoskop, Contractors                                                                                                                          |
+| Skipped after access refusal | Inwork, Tip-prace                                                                                                                                                      |
+| Custom parsers               | junior.guru, DataTalk, Titans, join.titans.eu, Jobsik, Cocuma, CoolJobs, Jobstack, Prace-brigady, Jenfirmy, Prace.katalog, Asociace AI, Jenprace, Dobraprace, Hitprace |
 
 The [source inventory](sources-list.md) also tracks integrations outside the regular defaults. Indeed is a separate, authorized JSON export import, not a crawler. Inwork and Tip-prace report `access_refused` even when explicitly selected. A listed or implemented source is not proof of access permission, availability or complete retrieval. Confirm permission for the intended collection and storage before running a source.
 
@@ -69,20 +69,20 @@ Source adapters may apply their own filters, request limits, and result limits b
 
 ## Input and defaults
 
-| Field | Purpose |
-|---|---|
-| `sources` | Select sources; the Console schema defaults to the 31 selections above (28 active groups and two skipped groups). |
-| `leverBoards` | JSON array of employer boards (`site`, `company`, `region`: `global` or `eu`); defaults to the five verified public boards. |
-| `greenhouseBoards` | JSON array of employer boards (`token`, `company`); defaults to the five verified public boards. |
-| `searchQueries` | Upstream searches used by relevant adapters. Code defaults: data engineer, data analyst, python, machine learning, bi developer. Supported by the Input type/runtime, but not exposed as a field in the current Console input schema. |
-| `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Title keyword groups; Data and BI is the Console default. When the Actor receives no group flags and no custom keywords, it applies the Console role defaults as a fallback. |
-| `customKeywords`, `excludeKeywords` | Additional title include/exclude phrases. A title must match at least one enabled include phrase. |
-| `maxItemsPerSource` | Console range 1–500; default 5. A maximum on retained source offers, not a guarantee of matching or written offers, nor a request-count limit. |
-| `maxCollectionSeconds` | Optional positive integer. Stop starting new collection requests after this many seconds. In-flight work may finish later. |
-| `maxCollectionRequests` | Optional positive integer. Each explicit listing or detail request during collection and each child Actor start counts once across all sources. |
-| `cities` | Console and runtime default Praha. Empty means no city restriction. Prague and recognized district aliases match; unknown locations and remote-only labels pass. Hybrid or multi-city locations must include a selected city; a known nonmatching city is not accepted solely because home office is mentioned. |
-| `notionDatabaseId` | Fallback database ID for Notion. |
-| `indeedExport`, `indeedExportWriteToNotion` | Authorized Czech JSON export, preview by default. A nonempty export runs independently of normal sources. |
+| Field                                                                                                                                                | Purpose                                                                                                                                                                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sources`                                                                                                                                            | Select sources; the Console schema defaults to the 31 selections above (28 active groups and two skipped groups).                                                                                                                                                                                               |
+| `leverBoards`                                                                                                                                        | JSON array of employer boards (`site`, `company`, `region`: `global` or `eu`); defaults to the five verified public boards.                                                                                                                                                                                     |
+| `greenhouseBoards`                                                                                                                                   | JSON array of employer boards (`token`, `company`); defaults to the five verified public boards.                                                                                                                                                                                                                |
+| `searchQueries`                                                                                                                                      | Upstream searches used by relevant adapters. Code defaults: data engineer, data analyst, python, machine learning, bi developer. Supported by the Input type/runtime, but not exposed as a field in the current Console input schema.                                                                           |
+| `groupDataBi`, `groupBackendFrontend`, `groupQaTesting`, `groupDevopsCloud`, `groupSecurity`, `groupItSupport`, `groupProjectProduct`, `groupSapErp` | Title keyword groups; Data and BI is the Console default. When the Actor receives no group flags and no custom keywords, it applies the Console role defaults as a fallback.                                                                                                                                    |
+| `customKeywords`, `excludeKeywords`                                                                                                                  | Additional title include/exclude phrases. A title must match at least one enabled include phrase.                                                                                                                                                                                                               |
+| `maxItemsPerSource`                                                                                                                                  | Console range 1–500; default 5. A maximum on retained source offers, not a guarantee of matching or written offers, nor a request-count limit.                                                                                                                                                                  |
+| `maxCollectionSeconds`                                                                                                                               | Optional positive integer. Stop starting new collection requests after this many seconds. In-flight work may finish later.                                                                                                                                                                                      |
+| `maxCollectionRequests`                                                                                                                              | Optional positive integer. Each explicit listing or detail request during collection and each child Actor start counts once across all sources.                                                                                                                                                                 |
+| `cities`                                                                                                                                             | Console and runtime default Praha. Empty means no city restriction. Prague and recognized district aliases match; unknown locations and remote-only labels pass. Hybrid or multi-city locations must include a selected city; a known nonmatching city is not accepted solely because home office is mentioned. |
+| `notionDatabaseId`                                                                                                                                   | Fallback database ID for Notion.                                                                                                                                                                                                                                                                                |
+| `indeedExport`, `indeedExportWriteToNotion`                                                                                                          | Authorized Czech JSON export, preview by default. A nonempty export runs independently of normal sources.                                                                                                                                                                                                       |
 
 Jobs.cz and Profesia can run additional configured queries when earlier results fail the filters or repeat known offers. Each distinct query runs at most once. This can increase child Actor costs.
 
@@ -124,17 +124,17 @@ For an authorized live smoke test, use a small cap (5–10), explicitly select s
 
 ## Project structure
 
-| Path | Responsibility |
-|---|---|
-| `src/main.ts` | Source dispatch, shared pipeline, manual Indeed import, quality reports |
-| `src/sources.ts` | Store Actor adapters and description enrichment |
-| `src/sources/` | Custom source adapters and fetch helpers |
-| `src/types.ts`, `src/offer-fields.ts` | Input/offer contracts and normalized fields |
-| `src/canonical.ts`, `src/dedup.ts`, `src/filters.ts` | Identity, seen IDs, city and title filters |
-| `src/description.ts`, `src/page-description.ts`, `src/page-redirect.ts` | Description eligibility, extraction and controlled redirect handling |
-| `src/notion.ts` | URL lookup, page creation and verified description batches |
-| `.actor/`, `Dockerfile`, `package.json`, `tsconfig.json` | Runtime and input configuration |
-| `test/` | Parser, description, offer-field and integration-payload tests |
+| Path                                                                    | Responsibility                                                          |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `src/main.ts`                                                           | Source dispatch, shared pipeline, manual Indeed import, quality reports |
+| `src/sources.ts`                                                        | Store Actor adapters and description enrichment                         |
+| `src/sources/`                                                          | Custom source adapters and fetch helpers                                |
+| `src/types.ts`, `src/offer-fields.ts`                                   | Input/offer contracts and normalized fields                             |
+| `src/canonical.ts`, `src/dedup.ts`, `src/filters.ts`                    | Identity, seen IDs, city and title filters                              |
+| `src/description.ts`, `src/page-description.ts`, `src/page-redirect.ts` | Description eligibility, extraction and controlled redirect handling    |
+| `src/notion.ts`                                                         | URL lookup, page creation and verified description batches              |
+| `.actor/`, `Dockerfile`, `package.json`, `tsconfig.json`                | Runtime and input configuration                                         |
+| `test/`                                                                 | Parser, description, offer-field and integration-payload tests          |
 
 ## Documentation
 

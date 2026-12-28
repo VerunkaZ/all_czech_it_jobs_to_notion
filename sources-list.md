@@ -12,34 +12,34 @@ The per-source cap limits retained, relevant, distinct offers after shared filte
 
 ## Standard sources
 
-| Source | Implementation |
-| --- | --- |
-| jobs.cz | External Apify Store Actor, called through src/sources.ts |
-| profesia.cz | External Apify Store Actor, called through src/sources.ts |
-| getjob.cz | Direct public IT listings; native postings only, shared filters and one source cap. |
-| startupjobs.cz | External Apify Store Actor, called through src/sources.ts; see scope-specific restrictions below |
-| linkedin.com | External Apify Store Actor `BHzefUZlZRKWxkTck`, called through src/sources.ts; see restricted sources below |
-| glassdoor.com | External Apify Store Actor `t2FNNV3J6mvckgV2g`, called through src/sources.ts for internally authorized use only; see restricted sources below |
-| jobstack.it | Own src/sources/jobstack.ts |
-| cocuma.cz | Own src/sources/cocuma.ts |
-| cooljobs.eu | Own src/sources/cooljobs.ts; matched detail supplies the location |
-| jobsik.cz | Own src/sources/jobsik.ts |
-| asociace.ai | Own src/sources/asociace-ai.ts; structured or explicit employer data |
-| datatalk.cz | Own src/sources/datatalk.ts |
-| junior.guru | Own src/sources/junior-guru.ts and runner |
-| titans.cz | Own src/sources/titans.ts; join.titans.eu is an alias, not a second source |
-| cz.jooble.org | Own src/sources/jooble.ts adapter to the official API |
-| dobraprace.cz | Own src/sources/dobraprace.ts |
-| hitprace.cz | Own src/sources/hitprace.ts; see restricted sources below |
-| jenprace.cz | Own src/sources/jenprace.ts |
-| prace-brigady.cz | Own src/sources/prace-brigady.ts |
-| prace.katalog.cz | Own src/sources/prace-katalog.ts |
-| jenfirmy.cz | Own src/sources/jenfirmy.ts |
-| mpsv.cz | Own src/sources/mpsv.ts; previously missing in this inventory |
-| lever.co | Own src/sources/lever.ts; official [public Postings API](https://github.com/lever/postings-api), five configurable employer boards, one shared source cap. |
-| greenhouse.io | Own src/sources/greenhouse.ts; official [public Job Board API](https://docs.greenhouse.io/job-board.html), full published content and one shared source cap. |
-| itjobs.cz | Operator-published [RSS feed](https://www.itjobs.cz/cz/rss/) plus native complete HTML detail; one shared source cap. |
-| manpowerit.cz | Own native public listing/detail parser; ID in explicit query retained; one shared source cap. |
+| Source           | Implementation                                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| jobs.cz          | External Apify Store Actor, called through src/sources.ts                                                                                                    |
+| profesia.cz      | External Apify Store Actor, called through src/sources.ts                                                                                                    |
+| getjob.cz        | Direct public IT listings; native postings only, shared filters and one source cap.                                                                          |
+| startupjobs.cz   | External Apify Store Actor, called through src/sources.ts; see scope-specific restrictions below                                                             |
+| linkedin.com     | External Apify Store Actor `BHzefUZlZRKWxkTck`, called through src/sources.ts; see restricted sources below                                                  |
+| glassdoor.com    | External Apify Store Actor `t2FNNV3J6mvckgV2g`, called through src/sources.ts for internally authorized use only; see restricted sources below               |
+| jobstack.it      | Own src/sources/jobstack.ts                                                                                                                                  |
+| cocuma.cz        | Own src/sources/cocuma.ts                                                                                                                                    |
+| cooljobs.eu      | Own src/sources/cooljobs.ts; matched detail supplies the location                                                                                            |
+| jobsik.cz        | Own src/sources/jobsik.ts                                                                                                                                    |
+| asociace.ai      | Own src/sources/asociace-ai.ts; structured or explicit employer data                                                                                         |
+| datatalk.cz      | Own src/sources/datatalk.ts                                                                                                                                  |
+| junior.guru      | Own src/sources/junior-guru.ts and runner                                                                                                                    |
+| titans.cz        | Own src/sources/titans.ts; join.titans.eu is an alias, not a second source                                                                                   |
+| cz.jooble.org    | Own src/sources/jooble.ts adapter to the official API                                                                                                        |
+| dobraprace.cz    | Own src/sources/dobraprace.ts                                                                                                                                |
+| hitprace.cz      | Own src/sources/hitprace.ts; see restricted sources below                                                                                                    |
+| jenprace.cz      | Own src/sources/jenprace.ts                                                                                                                                  |
+| prace-brigady.cz | Own src/sources/prace-brigady.ts                                                                                                                             |
+| prace.katalog.cz | Own src/sources/prace-katalog.ts                                                                                                                             |
+| jenfirmy.cz      | Own src/sources/jenfirmy.ts                                                                                                                                  |
+| mpsv.cz          | Own src/sources/mpsv.ts; previously missing in this inventory                                                                                                |
+| lever.co         | Own src/sources/lever.ts; official [public Postings API](https://github.com/lever/postings-api), five configurable employer boards, one shared source cap.   |
+| greenhouse.io    | Own src/sources/greenhouse.ts; official [public Job Board API](https://docs.greenhouse.io/job-board.html), full published content and one shared source cap. |
+| itjobs.cz        | Operator-published [RSS feed](https://www.itjobs.cz/cz/rss/) plus native complete HTML detail; one shared source cap.                                        |
+| manpowerit.cz    | Own native public listing/detail parser; ID in explicit query retained; one shared source cap.                                                               |
 
 Lever is a public published-job feed from selected employer boards, not a global job search engine. The configured initial boards were verified by direct JSON GET: [Oddin.gg](https://jobs.lever.co/oddin), [Quantlane](https://jobs.lever.co/quantlane), [Ataccama](https://jobs.lever.co/ataccama), [Keboola](https://jobs.lever.co/keboola) and [Integrators](https://jobs.lever.co/integrators.cz). Lever's documentation allows third-party collection of published postings; review employer-specific reuse rights and do not access nonpublic jobs. The source proposal has no separate city restriction, and uses the existing common filter and Notion writer.
 

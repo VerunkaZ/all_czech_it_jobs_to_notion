@@ -1,9 +1,9 @@
-import * as cheerio from 'cheerio';
-import { log } from 'apify';
-import type { JobOffer } from '../types.js';
-import { canonicalId } from '../canonical.js';
-import { CollectionStopped, recordSourceError } from '../source-work.js';
-import { fetchText } from './fetch.js';
+import * as cheerio from "cheerio";
+import { log } from "apify";
+import type { JobOffer } from "../types.js";
+import { canonicalId } from "../canonical.js";
+import { CollectionStopped, recordSourceError } from "../source-work.js";
+import { fetchText } from "./fetch.js";
 
 /**
  * Parser for jobstack.it (IT jobs board).
@@ -17,53 +17,74 @@ import { fetchText } from './fetch.js';
  * Pages are read with ?page=N, up to MAX_PAGES_PER_CATEGORY per search term.
  */
 export const JOBSTACK_CATEGORY_BY_QUERY: Record<string, string> = {
-  'data engineer': 'specialista-data-bi-dwh-bigdata',
-  'data analyst': 'analytik',
-  'bi developer': 'specialista-data-bi-dwh-bigdata',
-  'machine learning': 'specialista-data-bi-dwh-bigdata',
-  python: 'python-developer',
+  "data engineer": "specialista-data-bi-dwh-bigdata",
+  "data analyst": "analytik",
+  "bi developer": "specialista-data-bi-dwh-bigdata",
+  "machine learning": "specialista-data-bi-dwh-bigdata",
+  python: "python-developer",
 };
-const JOBSTACK_BASE = 'https://www.jobstack.it';
+const JOBSTACK_BASE = "https://www.jobstack.it";
 const MAX_PAGES_PER_CATEGORY = 2;
 
 const COMPANY_SUFFIX = /\b(?:s\.\s*r\.\s*o\.|a\.\s*s\.)$/i;
-const SALARY_RE = /(až\s+[\d\s]+Kč\s*\/\s*měsíc|[\d\s]+Kč\s*\/\s*měsíc|Navrhni si mzdu)/i;
+const SALARY_RE =
+  /(až\s+[\d\s]+Kč\s*\/\s*měsíc|[\d\s]+Kč\s*\/\s*měsíc|Navrhni si mzdu)/i;
 
-const clean = (s: string | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
+const clean = (s: string | undefined): string =>
+  (s ?? "").replace(/\s+/g, " ").trim();
 
 export function parseJobstackListing(html: string, query: string): JobOffer[] {
   const $ = cheerio.load(html);
   const offers: JobOffer[] = [];
 
   $('a[href*="/it-job/"]').each((_, el) => {
-    const href = $(el).attr('href');
+    const href = $(el).attr("href");
     const linkText = clean($(el).text());
-    const title = linkText.split(' ').slice(0, 12).join(' ');
+    const title = linkText.split(" ").slice(0, 12).join(" ");
     if (!href || !title) return;
 
     // Adjacent elements need a boundary even when the HTML contains no whitespace.
     const card = $(el).clone();
-    card.find('span, div, p, strong, br').after(' ');
+    card.find("span, div, p, strong, br").after(" ");
     const fields = clean(card.text());
     const salaryMatch = fields.match(SALARY_RE);
-    const salary = salaryMatch && salaryMatch.index !== undefined ? salaryMatch[0] : null;
-    const beforeSalary = salaryMatch && salaryMatch.index !== undefined ? fields.slice(0, salaryMatch.index).trim() : fields;
+    const salary =
+      salaryMatch && salaryMatch.index !== undefined ? salaryMatch[0] : null;
+    const beforeSalary =
+      salaryMatch && salaryMatch.index !== undefined
+        ? fields.slice(0, salaryMatch.index).trim()
+        : fields;
 
     // The logo alt text is the company only when it appears after the title.
     // Some cards use the title as alt text, which starts the link text and is rejected here.
-    const alt = clean($(el).find('img').first().attr('alt'));
-    const logoIsCompany = alt !== '' && !linkText.startsWith(alt) && beforeSalary.includes(alt);
-    const employers = $(el).find('span, div, p, strong').toArray()
-      .map(node => clean($(node).text())).filter(name => COMPANY_SUFFIX.test(name) && beforeSalary.includes(name));
-    const company = logoIsCompany ? alt : employers.length === 1 ? employers[0] : null;
+    const alt = clean($(el).find("img").first().attr("alt"));
+    const logoIsCompany =
+      alt !== "" && !linkText.startsWith(alt) && beforeSalary.includes(alt);
+    const employers = $(el)
+      .find("span, div, p, strong")
+      .toArray()
+      .map((node) => clean($(node).text()))
+      .filter(
+        (name) => COMPANY_SUFFIX.test(name) && beforeSalary.includes(name),
+      );
+    const company = logoIsCompany
+      ? alt
+      : employers.length === 1
+        ? employers[0]
+        : null;
     const locality = $(el).find('[itemprop="addressLocality"]');
-    let location = locality.length === 1 ? clean(locality.text()) : '';
-    if (!location && company) location = clean(beforeSalary.slice(beforeSalary.lastIndexOf(company) + company.length));
+    let location = locality.length === 1 ? clean(locality.text()) : "";
+    if (!location && company)
+      location = clean(
+        beforeSalary.slice(beforeSalary.lastIndexOf(company) + company.length),
+      );
     if (!location && !company && salary) {
-      const suffix = beforeSalary.match(/\b(?:s\.\s*r\.\s*o\.|a\.\s*s\.)\s+(.+)$/i);
-      location = suffix?.[1] ?? '';
+      const suffix = beforeSalary.match(
+        /\b(?:s\.\s*r\.\s*o\.|a\.\s*s\.)\s+(.+)$/i,
+      );
+      location = suffix?.[1] ?? "";
     }
-    if (/^(?:hybrid(?: remote)?|remote hybrid)$/i.test(location)) location = '';
+    if (/^(?:hybrid(?: remote)?|remote hybrid)$/i.test(location)) location = "";
 
     const url = new URL(href, JOBSTACK_BASE).toString();
     offers.push({
@@ -73,7 +94,7 @@ export function parseJobstackListing(html: string, query: string): JobOffer[] {
       location: location || null,
       salary,
       url,
-      source: 'jobstack.it',
+      source: "jobstack.it",
       query,
       scrapedAt: new Date().toISOString(),
     });
@@ -102,14 +123,16 @@ export async function runJobstack(queries: string[]): Promise<JobOffer[]> {
       continue;
     }
     if (labelByCategory.has(category)) {
-      log.info(`jobstack.it: "${query}" shares category ${category} with "${labelByCategory.get(category)}", skipped.`);
+      log.info(
+        `jobstack.it: "${query}" shares category ${category} with "${labelByCategory.get(category)}", skipped.`,
+      );
       continue;
     }
     labelByCategory.set(category, query);
 
     const categoryOffers: JobOffer[] = [];
     for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page++) {
-      const url = `${JOBSTACK_BASE}/it-jobs/${category}${page > 1 ? `?page=${page}` : ''}`;
+      const url = `${JOBSTACK_BASE}/it-jobs/${category}${page > 1 ? `?page=${page}` : ""}`;
       let html: string;
       try {
         html = await fetchText(url);
