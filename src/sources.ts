@@ -1,4 +1,4 @@
-import { sourceWork, reserveRequest, failureReason } from './source-work.js';
+import { sourceWork, reserveRequest, failureReason, recordSourceError } from './source-work.js';
 import { Actor, log } from 'apify';
 import type { JobOffer } from './types.js';
 import { canonicalId } from './canonical.js';
@@ -34,49 +34,44 @@ async function callChild(actorId: string, input: unknown) {
     return run;
 }
 
-/**
- * Jobs.cz takes one keyword per run, so run it once per query.
- * Results are mapped into our common JobOffer shape.
- */
-export async function runJobsCz(queries: string[], maxItems: number): Promise<JobOffer[]> {
+// Both child Actors take one query per run. Keep raw rows for the parent's
+// quality counters and deduplication, but size the next call by eligible IDs.
+async function searchByQuery(
+    source: 'jobs.cz' | 'profesia.cz', queries: string[], maxItems: number,
+    accepts: (offer: JobOffer) => boolean,
+): Promise<JobOffer[]> {
     const offers: JobOffer[] = [];
-
+    const eligible = new Set<string>();
     for (const query of queries) {
-        const remaining = maxItems - offers.length;
-        if (remaining <= 0) break;
-        if (!reserveRequest()) return offers;
-        const run = await callChild(JOBS_CZ_ACTOR, { keyword: query, results_wanted: remaining, collectDetails: false });
-        const items = await readDataset(run.defaultDatasetId);
-        log.info(`jobs.cz "${query}": ${items.length} items from ${JOBS_CZ_ACTOR}`);
-        for (const item of items) {
-            const offer = toOffer('jobs.cz', item, item.url ?? '', query);
-            if (offer.url && !offers.some((existing) => existing.id === offer.id)) offers.push(offer);
+        const remaining = maxItems - eligible.size;
+        if (remaining <= 0 || !reserveRequest()) break;
+        try {
+            const run = source === 'jobs.cz'
+                ? await callChild(JOBS_CZ_ACTOR, { keyword: query, results_wanted: remaining, collectDetails: false })
+                : await callChild(PROFESIA_CZ_ACTOR, { searchQuery: query, maxItems: remaining });
+            const items = await readDataset(run.defaultDatasetId);
+            log.info(`${source} "${query}": ${items.length} items`);
+            for (const item of items) {
+                const offer = toOffer(source, item, '', query);
+                if (!offer.url) continue;
+                offers.push(offer);
+                if (accepts(offer)) eligible.add(offer.id);
+            }
+        } catch (error) {
+            if (!eligible.size) throw error;
+            recordSourceError(error);
+            break;
         }
     }
-
     return offers;
 }
 
-/**
- * Profesia.cz takes one keyword per run, so run it once per query.
- */
-export async function runProfesiaCz(queries: string[], maxItems: number): Promise<JobOffer[]> {
-    const offers: JobOffer[] = [];
+export function runJobsCz(queries: string[], maxItems: number, accepts: (offer: JobOffer) => boolean) {
+    return searchByQuery('jobs.cz', queries, maxItems, accepts);
+}
 
-    for (const query of queries) {
-        const remaining = maxItems - offers.length;
-        if (remaining <= 0) break;
-        if (!reserveRequest()) return offers;
-        const run = await callChild(PROFESIA_CZ_ACTOR, { searchQuery: query, maxItems: remaining });
-        const items = await readDataset(run.defaultDatasetId);
-        log.info(`profesia.cz "${query}": ${items.length} items`);
-        for (const item of items) {
-            const offer = toOffer('profesia.cz', item, '', query);
-            if (offer.url && !offers.some((existing) => existing.id === offer.id)) offers.push(offer);
-        }
-    }
-
-    return offers;
+export function runProfesiaCz(queries: string[], maxItems: number, accepts: (offer: JobOffer) => boolean) {
+    return searchByQuery('profesia.cz', queries, maxItems, accepts);
 }
 
 /**

@@ -414,3 +414,137 @@ test.each([
     incomplete("request_limit", 1);
   },
 );
+
+for (const source of ["jobs.cz", "profesia.cz"]) {
+  test(
+    source +
+      " requests only the missing slots after filtering and checking identities",
+    async () => {
+      selection([source], {
+        searchQueries: ["data", "data", "sql", "etl", "unused"],
+        excludeKeywords: ["senior"],
+      });
+      const used: [string, number][] = [];
+      io.call.mockImplementation(async (_actor, p) => {
+        const term = p.keyword ?? p.searchQuery;
+        used.push([term, p.results_wanted ?? p.maxItems]);
+        return { defaultDatasetId: term, status: "SUCCEEDED" };
+      });
+      io.request.mockResolvedValueOnce(
+        Response.json({
+          results: [{ id: "old", properties: { URL: { url: row(4).url } } }],
+          has_more: false,
+        }),
+      );
+      io.items.mockImplementation((term) => ({
+        items:
+          term === "data"
+            ? [
+                { ...row(1), location: "Praha" },
+                { ...row(2), title: "Senior Data Engineer" },
+                { ...row(3), url: "invalid" },
+                row(4),
+              ]
+            : term === "sql"
+              ? [
+                  row(1),
+                  { ...row(1), url: row(1).url + "?utm_source=demo" },
+                  row(5),
+                ]
+              : [row(6)],
+      }));
+      await import("../src/main.js");
+      expect(used).toEqual([
+        ["data", 3],
+        ["sql", 3],
+        ["etl", 1],
+      ]);
+      expect(pages().map((p) => p.properties.URL.url)).toEqual(
+        [1, 5, 6].map((n) => row(n).url),
+      );
+      expect(quality(source)).toMatchObject({
+        status: "ok",
+        kept: 3,
+        written: 3,
+        child: { calls: 3 },
+      });
+    },
+  );
+
+  test(
+    source +
+      " preserves the first match when the shared budget blocks the next query",
+    async () => {
+      selection([source], {
+        searchQueries: ["data", "sql"],
+        maxCollectionRequests: 1,
+      });
+      io.call.mockResolvedValue({ defaultDatasetId: "first" });
+      io.items.mockResolvedValue({
+        items: [
+          row(1),
+          { ...row(2), location: "Ostrava" },
+          { ...row(3), title: "Accountant" },
+        ],
+      });
+      await import("../src/main.js");
+      expect(io.call).toHaveBeenCalledTimes(1);
+      expect(pages().map((p) => p.properties.URL.url)).toEqual([row(1).url]);
+      incomplete("request_limit", 1);
+      expect(quality(source)).toMatchObject({
+        status: "partial",
+        limitedBy: "request_limit",
+        kept: 1,
+      });
+    },
+  );
+}
+
+test.each([0, 501, -1, 1.5, "3", null])(
+  "rejects maxItemsPerSource %s before any external request",
+  async (value) => {
+    selection(["jobs.cz"], { maxItemsPerSource: value });
+    await expect(import("../src/main.js")).rejects.toThrow(
+      /maxItemsPerSource.*1.*500/,
+    );
+    expect(io.call).not.toHaveBeenCalled();
+    expect(io.request).not.toHaveBeenCalled();
+  },
+);
+test("rejects an unknown source before reading Notion", async () => {
+  selection(["jobs.cz", "unknown-source"]);
+  await expect(import("../src/main.js")).rejects.toThrow(/source/i);
+  expect(io.request).not.toHaveBeenCalled();
+  expect(io.call).not.toHaveBeenCalled();
+});
+test.each([1, 500])("retains the configured boundary %i", async (limit) => {
+  selection(["jobs.cz"], { maxItemsPerSource: limit });
+  io.call.mockResolvedValue({ defaultDatasetId: "empty" });
+  io.items.mockResolvedValue({ items: [] });
+  await import("../src/main.js");
+  expect(io.call.mock.calls[0][1].results_wanted).toBe(limit);
+});
+
+test.each(["jobs.cz", "profesia.cz"])(
+  "%s retains earlier offers when a later query fails",
+  async (source) => {
+    selection([source], { searchQueries: ["data", "sql"] });
+    io.call
+      .mockResolvedValueOnce({ defaultDatasetId: "first" })
+      .mockRejectedValueOnce(Error("HTTP 503 private-marker"));
+    io.items.mockResolvedValueOnce({ items: [row(1)] });
+    await import("../src/main.js");
+    expect(pages().map((p) => p.properties.URL.url)).toEqual([row(1).url]);
+    expect(quality(source)).toMatchObject({
+      status: "partial",
+      reason: "http_503",
+      child: { calls: 2 },
+    });
+    expect(JSON.stringify(io.warn.mock.calls)).not.toContain("private-marker");
+  },
+);
+test("rejects malformed source arrays with a safe field error", async () => {
+  selection(["jobs.cz"], { sources: [null] });
+  await expect(import("../src/main.js")).rejects.toThrow(/sources/);
+  expect(io.request).not.toHaveBeenCalled();
+});

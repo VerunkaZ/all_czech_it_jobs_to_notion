@@ -83,6 +83,8 @@ Source adapters may apply their own filters, request limits, and result limits b
 | `notionDatabaseId` | Fallback database ID for Notion. |
 | `indeedExport`, `indeedExportWriteToNotion` | Authorized Czech JSON export, preview by default. A nonempty export runs independently of normal sources. |
 
+Jobs.cz and Profesia can run additional configured queries when earlier results fail the filters or repeat known offers. Each distinct query runs at most once. This can increase child Actor costs.
+
 Both collection limits are off by default. When either prevents further work, the log reports `RUN_COLLECTION` as `incomplete`. The Actor still processes collected offers, fetches descriptions for selected offers and delivers them. These limits cannot guarantee a final run time or price.
 
 Saved run input overrides defaults. If the Actor receives neither role groups nor custom keywords, it uses Data and BI, the Console custom keywords and the default senior exclusion. An explicit exclusion list, including an empty one, takes precedence. The parent applies the per-source cap after city, title, deduplication, seen-ID and existing-Notion checks. Upstream search limits and source-specific candidate budgets can still prevent relevant offers from being discovered.

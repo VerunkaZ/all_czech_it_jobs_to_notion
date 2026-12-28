@@ -101,42 +101,22 @@ const notionDatabaseId = process.env.notion_database_id ?? notionDatabaseIdInput
 const enabledGroups = useRoleDefaults ? ['groupDataBi'] : groupNames.filter((g) => input[g as keyof Input] === true);
 const keywords = activeKeywords(enabledGroups, customKeywords);
 
-// Offers already in the Notion database are skipped before scraping.
-// Without a token and database ID, only the key-value store check applies.
-const notionAuthToken = process.env.NOTION_TOKEN;
-const timing = { notionLookupMs: 0, notionWriteMs: 0, enrichmentMs: 0 };
-const lookupStart = performance.now();
-const existingNotionPages = notionAuthToken && notionDatabaseId
-    ? await loadExistingPages(notionAuthToken, notionDatabaseId)
-    : new Map<string, string[]>();
-if (notionAuthToken && notionDatabaseId) timing.notionLookupMs = Math.round(performance.now() - lookupStart);
-const existingNotionUrls = new Set(existingNotionPages.keys());
-const shouldBackfill = input.descriptionBackfill === true;
-const existingIds = (offer: JobOffer) => [...new Set([...(existingNotionPages.get(canonicalId(offer.url)) ?? []), ...(offer.resolvedUrl ? existingNotionPages.get(canonicalId(offer.resolvedUrl)) ?? [] : [])])];
-if (existingNotionUrls.size > 0) {
-    log.info(`Notion already holds ${existingNotionUrls.size} offer URLs; these are skipped.`);
-}
-
 // Enforce a single result budget per parser, not per search term.
-const sourceLimit = Number.isSafeInteger(maxItemsPerSource) && maxItemsPerSource > 0 ? maxItemsPerSource : 5;
+if (!Number.isSafeInteger(maxItemsPerSource) || maxItemsPerSource < 1 || maxItemsPerSource > 500) {
+    throw new Error('maxItemsPerSource must be an integer from 1 to 500');
+}
+const sourceLimit = maxItemsPerSource;
 const manualIndeed = Array.isArray(input.indeedExport) && input.indeedExport.length > 0;
+if (!manualIndeed && (!Array.isArray(sources) || sources.some(source => typeof source !== 'string'))) {
+    throw new Error('sources must be an array of source IDs');
+}
 const effectiveSources: JobOffer['source'][] = manualIndeed ? ['indeed.com'] : [...new Set<JobOffer['source']>(sources)];
 const indeedPreview = manualIndeed && input.indeedExportWriteToNotion !== true;
-const acceptsLegacyOffer = (offer: JobOffer) =>
-    matchesCity(offer, cities) && matchesFilters(offer, keywords, excludeKeywords) && (shouldBackfill || !existingIds(offer).length);
-// The native listings already supply an exact title and posting identity. Location still needs the detail.
-const seen = await loadSeenIds();
-const acceptsCandidate = (candidate: Pick<JobOffer, 'id' | 'url' | 'title'>) => {
-    if (!matchesFilters(candidate, keywords, excludeKeywords)) return false;
-    if (shouldBackfill) return true;
-    const url = canonicalId(candidate.url);
-    return !seen.has(candidate.id) && !seen.has(url) && !existingNotionUrls.has(url);
-};
 const uniqueQueries = [...new Set(searchQueries)];
 const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () => Promise<JobOffer[]> }> = [
     { sources: ['indeed.com'], run: async () => parseIndeedExport(input.indeedExport ?? [], sourceLimit, acceptsLegacyOffer) },
-    { sources: ['jobs.cz'], run: () => runJobsCz(uniqueQueries, sourceLimit) },
-    { sources: ['profesia.cz'], run: () => runProfesiaCz(uniqueQueries, sourceLimit) },
+    { sources: ['jobs.cz'], run: () => runJobsCz(uniqueQueries, sourceLimit, countsTowardLimit) },
+    { sources: ['profesia.cz'], run: () => runProfesiaCz(uniqueQueries, sourceLimit, countsTowardLimit) },
     { sources: ['getjob.cz'], run: () => runGetJob(searchQueries, sourceLimit, acceptsLegacyOffer) },
     { sources: ['junior.guru'], run: () => runJuniorGuru(searchQueries, fetchText) },
     { sources: ['datatalk.cz'], run: () => runDatatalk(fetchText, searchQueries) },
@@ -167,7 +147,43 @@ const jobs: ReadonlyArray<{ sources: ReadonlyArray<JobOffer['source']>; run: () 
     { sources: ['hitprace.cz'], run: () => runHitPrace(fetchText, cities, sourceLimit, acceptsLegacyOffer) },
 ];
 const unknownSources = effectiveSources.filter((source) => !jobs.some((job) => job.sources.includes(source)));
-if (unknownSources.length) throw new Error('Unwired sources: ' + unknownSources.join(', '));
+if (unknownSources.length) throw new Error('Unknown source ID in sources');
+
+// Offers already in the Notion database are skipped before scraping.
+// Without a token and database ID, only the key-value store check applies.
+const notionAuthToken = process.env.NOTION_TOKEN;
+const timing = { notionLookupMs: 0, notionWriteMs: 0, enrichmentMs: 0 };
+const lookupStart = performance.now();
+const existingNotionPages = notionAuthToken && notionDatabaseId
+    ? await loadExistingPages(notionAuthToken, notionDatabaseId)
+    : new Map<string, string[]>();
+if (notionAuthToken && notionDatabaseId) timing.notionLookupMs = Math.round(performance.now() - lookupStart);
+const existingNotionUrls = new Set(existingNotionPages.keys());
+const shouldBackfill = input.descriptionBackfill === true;
+const existingIds = (offer: JobOffer) => [...new Set([...(existingNotionPages.get(canonicalId(offer.url)) ?? []), ...(offer.resolvedUrl ? existingNotionPages.get(canonicalId(offer.resolvedUrl)) ?? [] : [])])];
+if (existingNotionUrls.size > 0) {
+    log.info(`Notion already holds ${existingNotionUrls.size} offer URLs; these are skipped.`);
+}
+
+const seen = await loadSeenIds();
+const acceptsLegacyOffer = (offer: JobOffer) =>
+    matchesCity(offer, cities) && matchesFilters(offer, keywords, excludeKeywords) && (shouldBackfill || !existingIds(offer).length);
+// The native listings already supply an exact title and posting identity. Location still needs the detail.
+const acceptsCandidate = (candidate: Pick<JobOffer, 'id' | 'url' | 'title'>) => {
+    if (!matchesFilters(candidate, keywords, excludeKeywords)) return false;
+    if (shouldBackfill) return true;
+    const url = canonicalId(candidate.url);
+    return !seen.has(candidate.id) && !seen.has(url) && !existingNotionUrls.has(url);
+};
+// Child searches count only offers that can occupy a slot in this source.
+function countsTowardLimit(offer: JobOffer) {
+    if (!isValidOffer(offer) || !acceptsLegacyOffer(offer)) return false;
+    const pages = existingIds(offer);
+    if (pages.length) return shouldBackfill && pages.length === 1;
+    return !seen.has(offer.id) && !seen.has(canonicalId(offer.url));
+}
+
+
 type SourceQuality = SourceWork & {
     collectionMs: number; notionMs: number; writtenWithText: number; writtenWithoutText: number;
     returned: number; valid: number; duplicates: number; kept: number;

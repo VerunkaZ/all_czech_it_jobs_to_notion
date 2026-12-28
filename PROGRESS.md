@@ -1,5 +1,9 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## Eligible search limits and input validation — offline verification
+
+Fourteen new cases reproduced early stops, lost matches on follow-up failures or input errors discovered too late. All 245 scoped tests and 26 independent offline replays passed after the changes. For each of Jobs.cz and Profesia, the compiled Actor kept three distinct Prague matches after an out-of-city first query. Simulated child calls requested three, three and one slots. No live cost or coverage was measured.
+
 ## Description sections and JSON-LD parameters — offline verification
 
 Three entry-point cases failed before the fix. Two kept only the structured introduction. One ignored a JSON-LD script with a charset parameter. All 229 scoped tests and 26 independent offline source replays then passed. A compiled local SDK run followed a synthetic junior.guru listing to a Jobs.cz detail and delivered the Czech body, requirements, benefits and original URL to one simulated Notion card. Only metadata reached the dataset. These fixtures do not identify the cause of any individual live omission.
