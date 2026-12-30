@@ -9,6 +9,7 @@ export async function readPublicPage(
   mime: RegExp,
   kind: "listing" | "detail",
   redirectAllowed?: (from: URL, to: URL) => boolean,
+  detectWindows1250 = false,
 ): Promise<PublicPage> {
   let url = new URL(input);
   for (let hop = 0; hop <= 1; hop++) {
@@ -49,10 +50,9 @@ export async function readPublicPage(
       await res.body?.cancel();
       throw new Error("Unexpected public source response");
     }
-    let size = 0,
-      body = "";
-    const reader = res.body.getReader(),
-      decoder = new TextDecoder();
+    let size = 0;
+    const chunks: Uint8Array[] = [];
+    const reader = res.body.getReader();
     try {
       for (;;) {
         const { value, done } = await reader.read();
@@ -60,9 +60,25 @@ export async function readPublicPage(
         size += value.byteLength;
         if (size > 2_000_000)
           throw new Error("Public source response too large");
-        body += decoder.decode(value, { stream: true });
+        chunks.push(value);
       }
-      return { url: url.href, body: body + decoder.decode() };
+      const bytes = Buffer.concat(chunks);
+      const charset = /charset\s*=\s*["']?windows-1250/i;
+      if (
+        detectWindows1250 &&
+        (charset.test(res.headers.get("content-type") ?? "") ||
+          charset.test(bytes.toString("ascii", 0, 4096)))
+      ) {
+        // Some responses are already UTF-8 despite a legacy meta tag.
+        try {
+          const body = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+          return { url: url.href, body };
+        } catch {
+          const body = new TextDecoder("windows-1250").decode(bytes);
+          return { url: url.href, body };
+        }
+      }
+      return { url: url.href, body: bytes.toString("utf8") };
     } finally {
       await reader.cancel();
     }

@@ -1,4 +1,8 @@
-import { countRequest, untilLimit } from "../source-work.js";
+import {
+  countRequest,
+  countScreening,
+  untilLimit,
+} from "../source-work.js";
 import { load } from "cheerio";
 import { canonicalId } from "../canonical.js";
 import { readFullDescription } from "../description.js";
@@ -278,6 +282,7 @@ export async function runAtmoskop(
   maxItems: number,
   accepts: (offer: JobOffer) => boolean,
   read: ReadHtml = readAtmoskopHtml,
+  acceptsCandidate?: (job: Pick<JobOffer, "id" | "url" | "title">) => boolean,
 ): Promise<JobOffer[]> {
   const offers: JobOffer[] = [],
     seen = new Set<string>();
@@ -294,15 +299,41 @@ export async function runAtmoskop(
         throw new Error("Atmoskop listing contract not recognized");
       break;
     }
+    const $ = load(listing);
+    const titles = new Map<string, Set<string>>();
+    $('a[data-cy="job-opportunity-title"][href]').each((_, node) => {
+      const url = nativeUrl($(node).attr("href") ?? "");
+      const title = text($(node).text());
+      if (!url || !title) return;
+      const names = titles.get(url) ?? new Set<string>();
+      names.add(title);
+      titles.set(url, names);
+    });
     for (const url of links) {
       if (seen.has(url)) continue;
       seen.add(url);
+      const names = titles.get(url);
+      const title = names?.size === 1 ? [...names][0] : undefined;
+      if (
+        title &&
+        !/(?:\.\.\.|…)$/u.test(title) &&
+        acceptsCandidate &&
+        !acceptsCandidate({ id: canonicalId(url), title, url })
+      ) {
+        countScreening("excludedBeforeDetail");
+        continue;
+      }
       // Bound detail calls even when the scope or extraction rejects every candidate.
-      if (++checked > 40) return offers;
+      if (++checked > 40) {
+        countScreening("candidateLimit");
+        return offers;
+      }
       const html = await untilLimit(read(url));
       if (html === undefined) return offers;
       const offer = parseAtmoskopDetail(html, url);
-      if (offer && accepts(offer)) offers.push(offer);
+      if (!offer) countScreening("invalidDetail");
+      else if (!accepts(offer)) countScreening("excludedAfterDetail");
+      else offers.push(offer);
       if (offers.length >= cap) break;
     }
   }

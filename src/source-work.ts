@@ -6,6 +6,7 @@ export type SourceWork = {
   reason?: ReturnType<typeof failureReason> | "child_failed" | "access_refused";
   listingRequests: number;
   detailRequests: number;
+  screening?: Partial<Record<ScreeningReason, number>>;
   child?: {
     calls: number;
     failed?: number;
@@ -19,6 +20,20 @@ export const sourceWork = new AsyncLocalStorage<{
   report: SourceWork;
   reserve: () => CollectionLimit | undefined;
 }>();
+
+type ScreeningReason =
+  | "excludedBeforeDetail"
+  | "invalidDetail"
+  | "excludedAfterDetail"
+  | "candidateLimit";
+
+export function countScreening(reason: ScreeningReason) {
+  const report = sourceWork.getStore()?.report;
+  if (!report) return;
+  const counts: Partial<Record<ScreeningReason, number>> =
+    (report.screening ??= {});
+  counts[reason] = (counts[reason] ?? 0) + 1;
+}
 
 export function reserveRequest() {
   const scope = sourceWork.getStore();

@@ -1,4 +1,4 @@
-import { untilLimit } from "../source-work.js";
+import { countScreening, untilLimit } from "../source-work.js";
 import { load } from "cheerio";
 import { readFullDescription } from "../description.js";
 import type { JobOffer } from "../types.js";
@@ -71,7 +71,12 @@ export function parseItjobsDetail(
     return null;
   const sections = $(".job-texts").toArray();
   const headings = sections.map((el) => clean($(el).find("h2").text()));
-  if (sections.length !== 3 || headings.join("|") !== "Popis|Požadavky|Nabídka")
+  // A fourth unheaded section carries the application instructions.
+  if (
+    headings.slice(0, 3).join("|") !== "Popis|Požadavky|Nabídka" ||
+    sections.length > 4 ||
+    (sections.length === 4 && headings[3] !== "")
+  )
     return null;
   if (
     sections.some(
@@ -136,6 +141,7 @@ export const readItjobs: PublicReader = (url) =>
     url === FEED ? "listing" : "detail",
     (from, to) =>
       !!nativeUrl(from.href) && !!nativeUrl(to.href) && idOf(from) === idOf(to),
+    url !== FEED,
   );
 
 export async function runItjobs(
@@ -149,16 +155,22 @@ export async function runItjobs(
   if (!cap) return offers;
   const feed = await read(FEED);
   if (feed.url !== FEED) throw new Error("Unexpected ITjobs RSS URL");
-  for (const candidate of parseItjobsRss(feed.body).slice(0, 60)) {
+  const candidates = parseItjobsRss(feed.body);
+  if (candidates.length > 60) countScreening("candidateLimit");
+  for (const candidate of candidates.slice(0, 60)) {
     if (
       acceptsCandidate &&
       !acceptsCandidate({ ...candidate, id: "itjobs.cz:" + candidate.id })
-    )
+    ) {
+      countScreening("excludedBeforeDetail");
       continue;
+    }
     const page = await untilLimit(read(candidate.url));
     if (!page) break;
     const offer = parseItjobsDetail(page.body, candidate, page.url);
-    if (offer && accepts(offer)) offers.push(offer);
+    if (!offer) countScreening("invalidDetail");
+    else if (!accepts(offer)) countScreening("excludedAfterDetail");
+    else offers.push(offer);
     if (offers.length >= cap) break;
   }
   return offers;

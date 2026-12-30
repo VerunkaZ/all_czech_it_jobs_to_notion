@@ -83,6 +83,12 @@ For each posting link, the parser uses its closest article, list item or JobPost
 
 Canonical identities recognize Jobs.cz posting IDs across Jobs.cz subdomains, and Titans uses a reference code where available. Other adapters use canonical URLs or source-specific IDs. Alternate URLs and source-specific IDs can identify the same vacancy differently; query-string stripping can also collapse different deep links. There is no semantic employer/title matching and no atomic cross-run reservation of an ID. Avoid overlapping runs if duplicate protection matters.
 
+### Atmoskop and ITjobs screening
+
+Atmoskop checks the title and known identity before spending a detail request when the listing has one distinct, non-truncated title on a native posting link. Missing or ambiguous titles still go through detail verification. ITjobs screens RSS titles and checks the posting ID, title, explicit workplace and three required sections. A fourth untitled application section is retained. For details declaring Windows-1250, valid UTF-8 takes precedence and invalid UTF-8 falls back to Windows-1250.
+
+For these two adapters, optional `SOURCE_QUALITY.screening` counts candidates excluded before a detail, unrecognized or incomplete details, and offers rejected after parsing (`excludedBeforeDetail`, `invalidDetail`, `excludedAfterDetail`). `candidateLimit` records hitting a candidate bound. These counts precede the shared filters and are omitted when zero.
+
 ### Optional collection limits
 
 `maxCollectionSeconds` and `maxCollectionRequests` accept positive safe integers. Both may be omitted. Invalid values stop the run before the Notion lookup or any source requests. The clock starts after the lookup and loading seen IDs, immediately before source collection.

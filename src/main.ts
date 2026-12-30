@@ -306,7 +306,8 @@ const jobs: ReadonlyArray<{
   { sources: ["mpsv.cz"], run: () => runMpsv(sourceLimit, acceptsLegacyOffer) },
   {
     sources: ["atmoskop.cz"],
-    run: () => runAtmoskop(sourceLimit, acceptsLegacyOffer),
+    run: () =>
+      runAtmoskop(sourceLimit, acceptsLegacyOffer, undefined, acceptsCandidate),
   },
   {
     sources: ["contractors.cz"],
