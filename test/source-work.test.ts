@@ -1187,3 +1187,44 @@ test("Jobs.cz child details supply the workplace before filtering and the full t
     children?.[0].toggle.children[1].paragraph.rich_text[1].text.link?.url,
   ).toBe(vacancy);
 });
+
+test("Atmoskop skips irrelevant native titles before fetching details", async () => {
+  input(["atmoskop.cz"]);
+  const link = "/nabidka-prace/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const card =
+    '<article data-cy="job-opportunity-item"><a href="' +
+    link +
+    '" data-cy="job-opportunity-title">Accountant</a></article>';
+  io.request.mockImplementation(async () =>
+    new Response(card, { headers: { "content-type": "text/html" } }),
+  );
+  await import("../src/main.js");
+  expect(quality("atmoskop.cz")).toMatchObject({
+    detailRequests: 0,
+    screening: { excludedBeforeDetail: 1 },
+  });
+});
+
+test("ITjobs preserves Windows-1250 text and the closing section", async () => {
+  const { readItjobs, parseItjobsDetail } =
+    await import("../src/sources/itjobs.js");
+  const url = "https://www.itjobs.cz/cz/volna-mista-v-it/1/";
+  const html =
+    '<meta charset="windows-1250"><h1><span>Data Analyst</span></h1>' +
+    '<div id="job-refnum"><strong>1</strong></div>' +
+    '<div class="job-texts"><h2>Popis</h2><p>SQL</p></div>' +
+    '<div class="job-texts"><h2>Po\x9eadavky</h2><p>BI</p></div>' +
+    '<div class="job-texts"><h2>Nab\xeddka</h2><p>Remote</p></div>' +
+    '<div class="job-texts"><p>Send a CV.</p></div>' +
+    '<table class="nostyle"><tr><td>Lokalita</td><td>Praha</td></tr></table>';
+  io.request.mockResolvedValue(
+    new Response(Buffer.from(html, "latin1"), {
+      headers: { "content-type": "text/html" },
+    }),
+  );
+  const page = await readItjobs(url);
+  const candidate = { id: "1", title: "Data Analyst", url };
+  const offer = parseItjobsDetail(page.body, candidate, page.url);
+  expect(offer?.descriptionText).toContain("Požadavky");
+  expect(offer?.descriptionText).toContain("Send a CV.");
+});
