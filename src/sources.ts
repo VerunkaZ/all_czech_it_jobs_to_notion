@@ -108,7 +108,7 @@ export function runProfesiaCz(
 }
 
 /**
- * StartupJobs.cz takes all keywords in one run; maxItemsPerSearch caps each keyword.
+ * StartupJobs.cz takes all keywords in one run; maxItems caps the whole run.
  * Details are off to keep the run cheap; the listing fields are enough for Notion.
  */
 export async function runStartupJobs(
@@ -118,6 +118,7 @@ export async function runStartupJobs(
   if (!reserveRequest()) return [];
   const run = await callChild(STARTUPJOBS_CZ_ACTOR, {
     searchQueries: [...new Set(queries)],
+    maxItems,
     maxItemsPerSearch: maxItems,
     includeDetails: false,
     includeCompanyInfo: false,
@@ -142,11 +143,13 @@ export async function runLinkedInJobs(
   cities: string[],
 ): Promise<JobOffer[]> {
   const offers: JobOffer[] = [];
+  // Every returned row is charged, including repeats across searches.
+  let downloaded = 0;
   const locations = cities.length > 0 ? cities : ["Czech Republic"];
 
   for (const query of queries) {
     for (const location of locations) {
-      const remaining = maxItems - offers.length;
+      const remaining = maxItems - downloaded;
       if (remaining <= 0) return offers;
       if (!reserveRequest()) return offers;
       const run = await Actor.call(LINKEDIN_JOBS_ACTOR, {
@@ -157,6 +160,7 @@ export async function runLinkedInJobs(
         enrichCompany: false,
       });
       const items = await readDataset(run.defaultDatasetId);
+      downloaded += items.length;
       log.info(
         `linkedin.com "${query}" in "${location}": ${items.length} items from ${LINKEDIN_JOBS_ACTOR}`,
       );
@@ -181,11 +185,13 @@ export async function runGlassdoorJobs(
   cities: string[],
 ): Promise<JobOffer[]> {
   const offers: JobOffer[] = [];
+  // Every returned row is charged, including repeats across searches.
+  let downloaded = 0;
   const locations = cities.length > 0 ? cities : ["Czech Republic"];
 
   for (const query of queries) {
     for (const location of locations) {
-      const remaining = maxItems - offers.length;
+      const remaining = maxItems - downloaded;
       if (remaining <= 0) return offers;
       if (!reserveRequest()) return offers;
       const run = await callChild(GLASSDOOR_JOBS_ACTOR, {
@@ -195,6 +201,7 @@ export async function runGlassdoorJobs(
         location,
       });
       const items = await readDataset(run.defaultDatasetId);
+      downloaded += items.length;
       log.info(
         `glassdoor.com "${query}" in "${location}": ${items.length} items from ${GLASSDOOR_JOBS_ACTOR}`,
       );

@@ -128,7 +128,7 @@ describe("LinkedIn Store Actor source", () => {
     ]);
   });
 
-  it("searches each city in order and counts a repeated posting only once", async () => {
+  it("searches each city in order, returns a repeated posting once and counts both downloads", async () => {
     mocks.call.mockResolvedValue({ defaultDatasetId: "dataset" });
     const row = {
       title: "Data Engineer",
@@ -148,7 +148,7 @@ describe("LinkedIn Store Actor source", () => {
           },
         ],
       });
-    const offers = await runLinkedInJobs(["data engineer", "data analyst"], 2, [
+    const offers = await runLinkedInJobs(["data engineer", "data analyst"], 3, [
       "Praha",
       "Brno",
     ]);
@@ -163,8 +163,8 @@ describe("LinkedIn Store Actor source", () => {
       },
     ];
     expect(mocks.call.mock.calls).toEqual([
-      call("data engineer", "Praha", 2),
-      call("data engineer", "Brno", 1),
+      call("data engineer", "Praha", 3),
+      call("data engineer", "Brno", 2),
       call("data analyst", "Praha", 1),
       call("data analyst", "Brno", 1),
     ]);
