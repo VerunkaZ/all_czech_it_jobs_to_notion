@@ -56,10 +56,19 @@ async function searchByQuery(
   queries: string[],
   maxItems: number,
   accepts: (offer: JobOffer) => boolean,
+  cities: string[] = [],
 ): Promise<JobOffer[]> {
   const offers: JobOffer[] = [];
   const eligible = new Set<string>();
-  for (const query of queries) {
+  // Search selected cities first, then use remaining slots for remote or unlisted workplaces.
+  const locations = [
+    ...new Set(cities.map((city) => city.trim()).filter(Boolean)),
+    undefined,
+  ];
+  const searches = locations.flatMap((location) =>
+    queries.map((query) => ({ query, location })),
+  );
+  for (const { query, location } of searches) {
     const remaining = maxItems - eligible.size;
     if (remaining <= 0 || !reserveRequest()) break;
     try {
@@ -67,6 +76,7 @@ async function searchByQuery(
         source === "jobs.cz"
           ? await callChild(JOBS_CZ_ACTOR, {
               keyword: query,
+              ...(location ? { location } : {}),
               results_wanted: remaining,
               collectDetails: true,
             })
@@ -95,8 +105,9 @@ export function runJobsCz(
   queries: string[],
   maxItems: number,
   accepts: (offer: JobOffer) => boolean,
+  cities: string[] = [],
 ) {
-  return searchByQuery("jobs.cz", queries, maxItems, accepts);
+  return searchByQuery("jobs.cz", queries, maxItems, accepts, cities);
 }
 
 export function runProfesiaCz(
@@ -165,7 +176,22 @@ export async function runLinkedInJobs(
         `linkedin.com "${query}" in "${location}": ${items.length} items from ${LINKEDIN_JOBS_ACTOR}`,
       );
       for (const item of items) {
-        const offer = toOffer("linkedin.com", item, "", query);
+        const plain = [
+          item.description_text,
+          item.descriptionText,
+          item.description,
+        ].find(
+          (value) =>
+            typeof value === "string" &&
+            value.trim() &&
+            !/<\/?[a-z][^>]*>/i.test(value),
+        );
+        const offer = toOffer(
+          "linkedin.com",
+          { ...item, description_text: plain },
+          "",
+          query,
+        );
         if (offer.url && !offers.some((existing) => existing.id === offer.id))
           offers.push(offer);
         if (offers.length >= maxItems) return offers;

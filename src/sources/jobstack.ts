@@ -40,7 +40,12 @@ export function parseJobstackListing(html: string, query: string): JobOffer[] {
   $('a[href*="/it-job/"]').each((_, el) => {
     const href = $(el).attr("href");
     const linkText = clean($(el).text());
-    const title = linkText.split(" ").slice(0, 12).join(" ");
+    const wrapper = $(el).closest('article, li, [itemtype$="JobPosting"]');
+    const scope =
+      wrapper.find('a[href*="/it-job/"]').length === 1 ? wrapper : $(el);
+    const heading = scope.find('[itemprop="title"], h2, h3').first();
+    const title =
+      clean(heading.text()) || linkText.split(" ").slice(0, 12).join(" ");
     if (!href || !title) return;
 
     // Adjacent elements need a boundary even when the HTML contains no whitespace.
@@ -67,14 +72,21 @@ export function parseJobstackListing(html: string, query: string): JobOffer[] {
       .filter(
         (name) => COMPANY_SUFFIX.test(name) && beforeSalary.includes(name),
       );
-    const company = logoIsCompany
-      ? alt
-      : employers.length === 1
-        ? employers[0]
-        : null;
-    const locality = $(el).find('[itemprop="addressLocality"]');
-    let location = locality.length === 1 ? clean(locality.text()) : "";
-    if (!location && company)
+    const organization = scope.find('[itemprop="hiringOrganization"]');
+    const name = organization.find('[itemprop="name"]').first();
+    const employer =
+      organization.length === 1
+        ? clean(name.attr("content") || name.text() || organization.text())
+        : "";
+    const company =
+      employer ||
+      (logoIsCompany ? alt : employers.length === 1 ? employers[0] : null);
+    const locality = scope.find('[itemprop="addressLocality"]');
+    let location =
+      locality.length === 1
+        ? clean(locality.attr("content") || locality.text())
+        : "";
+    if (!location && company && beforeSalary.includes(company))
       location = clean(
         beforeSalary.slice(beforeSalary.lastIndexOf(company) + company.length),
       );

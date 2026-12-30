@@ -94,14 +94,14 @@ test("child cost coverage distinguishes missing prices from free runs and counts
     };
   });
   await import("../src/main.js");
-  expect(io.call).toHaveBeenCalledTimes(5);
-  expect(io.items).toHaveBeenCalledTimes(4);
+  expect(io.call).toHaveBeenCalledTimes(8);
+  expect(io.items).toHaveBeenCalledTimes(7);
   expect(io.request).not.toHaveBeenCalled();
   expect(quality("jobs.cz")).toMatchObject({
-    collectionMs: 21,
+    collectionMs: 42,
     listingRequests: 0,
     detailRequests: 0,
-    child: { calls: 3, priced: 2, reportedUsd: 0.375 },
+    child: { calls: 6, priced: 4, reportedUsd: 0.75 },
   });
   expect(quality("profesia.cz")).toMatchObject({
     status: "failed",
@@ -405,7 +405,7 @@ test("duplicate query and city entries do not repeat child searches or listing r
   const inputs = io.call.mock.calls.map(([, params]) => params);
   expect
     .soft(inputs.filter((p) => p.results_wanted).map((p) => p.keyword))
-    .toEqual(["data", "sql"]);
+    .toEqual(["data", "sql", "data", "sql", "data", "sql"]);
   expect
     .soft(inputs.filter((p) => p.searchQuery).map((p) => p.searchQuery))
     .toEqual(["data", "sql"]);
@@ -413,7 +413,9 @@ test("duplicate query and city entries do not repeat child searches or listing r
     .soft(inputs.find((p) => p.searchQueries).searchQueries)
     .toEqual(["data", "sql"]);
   expect
-    .soft(inputs.filter((p) => p.location).map((p) => [p.keyword, p.location]))
+    .soft(
+      inputs.filter((p) => p.baseUrl).map((p) => [p.keyword, p.location]),
+    )
     .toEqual([
       ["data", "Brno"],
       ["data", "Praha"],
@@ -1167,6 +1169,7 @@ test("Jobs.cz child details supply the workplace before filtering and the full t
   expect(io.call.mock.calls.map(([, p]) => p)).toEqual(
     ["data", "sql"].map((keyword) => ({
       keyword,
+      location: "Praha",
       results_wanted: 1,
       collectDetails: true,
     })),

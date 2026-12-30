@@ -123,7 +123,7 @@ test("two child runs overlap, the earliest source wins a tie, and page writes re
   expect(finished[0]).toBe("profesia");
   expect(peakWrites).toBe(1);
   expect(pages).toEqual(childSources);
-  expect(quality("jobs.cz").child.reportedUsd).toBe(0.1);
+  expect(quality("jobs.cz").child.reportedUsd).toBe(0.2);
   expect(quality("profesia.cz")).toMatchObject({
     duplicates: 1,
     written: 1,

@@ -239,7 +239,7 @@ const jobs: ReadonlyArray<{
   },
   {
     sources: ["jobs.cz"],
-    run: () => runJobsCz(uniqueQueries, sourceLimit, countsTowardLimit),
+    run: () => runJobsCz(uniqueQueries, sourceLimit, countsTowardLimit, cities),
   },
   {
     sources: ["profesia.cz"],
