@@ -26,7 +26,11 @@ Before collection, the Actor checks the types of the eight properties above and 
 
 ## Review offers without expanding table rows
 
-Open the page from **Name** to see the **Job Description** toggle. Its final paragraph links to the original offer. The capture time is in **Scraped**.
+Open the page from **Name**. When the Actor has accepted text, the **Job Description** toggle contains the text and a final link to the original offer. The **URL** property remains available even without a toggle. **Scraped** records the capture time.
+
+- Jobs.cz requests details from its child Actor. A missing description can trigger a permitted detail lookup.
+- LinkedIn relies on the child dataset alone. A missing, HTML-only or rejected description can leave the page body empty. Backfill still requires the listing to appear again with usable text.
+- Jobstack supplies **Company** and **Location** from the listing card. Blank values mean the parser could not identify the field. The Prague filter allows unknown locations. Description backfill leaves both properties unchanged.
 
 Application statuses and other manually maintained workflow properties are not set by the Actor. They can be used independently of the fields listed above.
 

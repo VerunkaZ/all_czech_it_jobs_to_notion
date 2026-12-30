@@ -1,6 +1,14 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
-## Jobs.cz and Jobstack workplaces — offline verification
+## Debugging branch at [0034ca1](https://github.com/VerunkaZ/all_czech_it_jobs_to_notion/commit/0034ca10481a1f1b52654b5dee069276151ea8cf)
+
+The branch starts from `main` at `637c525`. Jobs.cz now sends a city before trying an unrestricted search with remaining capacity. LinkedIn accepts additional plain-text field names without a direct detail request. Jobstack reads structured card fields before trying the original parser.
+
+[Offline fixtures](test/debugging.test.ts) cover the Prague and remote request sequence, plain text selection and rejection of HTML or flagged text, and employer and city fields outside a Jobstack link. See the [workflow for the implementation commit](https://github.com/VerunkaZ/all_czech_it_jobs_to_notion/actions/runs/52848855600) for the check results. No live run verified the child output fields, remote coverage, cost, Jobstack markup or Notion delivery for this revision.
+
+## Earlier verification records
+
+### Jobs.cz and Jobstack workplaces — offline verification
 
 Four regression cases failed on `209b39c` and passed after the fix. With no city supplied, the compiled Actor kept one Prague vacancy per source and rejected both out-of-city fixtures. Both simulated Notion cards contained the expected text and original links. The dataset contained metadata only. Live coverage, child pricing and existing cards were not tested or changed by this replay.
 

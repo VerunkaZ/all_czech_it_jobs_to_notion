@@ -47,7 +47,11 @@ Greenhouse is a public employer Job Board API, not a general jobs search engine.
 
 ITjobs: the [live listing](https://www.itjobs.cz/cz/volna-mista-v-it/) displayed 23 vacancies; its RSS is linked by the operator. [Robots](https://www.itjobs.cz/robots.txt) disallows admin and head-image paths, not job paths. [Example native detail](https://www.itjobs.cz/cz/volna-mista-v-it/8179-integration-engineer-workato/) includes complete duties, requirements and offer sections not all present in RSS. Manpower IT: [listing](https://www.manpowerit.cz/hledam-praci/) displayed 32 vacancies, including regional Data & IT roles; [robots](https://www.manpowerit.cz/robots.txt) allows the general user agent, with individually named crawlers disallowed. No separate public employer-independent read API or explicit general collection prohibition was established for Manpower IT. These proposals use only public source paths; source-specific reuse scope still applies. Browser contract verified, Actor-style HTTP transport not verified.
 
-LinkedIn uses the Store Actor with one title search, a location, and a per-run row limit. The adapter is wired into the standard source list; confirm that your intended collection and use are authorized before running it live.
+[Jobs.cz](https://apify.com/shahidirfan/Jobs-cz-Scraper/input) receives one keyword and an optional city per call with details enabled. The adapter tries selected cities before an unrestricted pass if capacity remains. Every call uses a collection request slot. The final city and title checks apply to both passes.
+
+[LinkedIn](https://apify.com/bebity/linkedin-jobs-scraper/input) receives a title, a location and a remaining row allowance. Duplicate rows use that allowance. The parent reads plain text from the returned record and makes no direct LinkedIn detail request. Confirm authorization for the intended collection and use before running it live.
+
+[Jobstack](src/sources/jobstack.ts) uses category listings, with up to two pages per distinct mapped category. It reads structured fields within a single card and retains the original link-based fallback. No employer allowlist is applied. See [listing fields](DOCUMENTATION.md#jobstack-listing-fields) for the selection rules.
 
 ## Selected but skipped after access refusal
 
