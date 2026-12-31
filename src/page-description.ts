@@ -90,7 +90,11 @@ export function extractPageDescription(
   }
 
   if (structured.size > 1) return null;
-  if (fields && postings.length === 1 && /(^|\.)jobs\.cz$/i.test(url.hostname)) {
+  if (
+    fields &&
+    postings.length === 1 &&
+    /(^|\.)jobs\.cz$/i.test(url.hostname)
+  ) {
     const posting = postings[0];
     const employer = posting.hiringOrganization as { name?: unknown };
     const places = [posting.jobLocation].flat() as {

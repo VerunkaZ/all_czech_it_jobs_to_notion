@@ -100,11 +100,15 @@ test("Jobs.cz reads a workplace from a matching structured posting", async () =>
 
 test("Contractors retains accepted jobs on a later timeout", async () => {
   const { runContractors } = await import("../src/sources/contractors.js");
-  const card = (n: number) => `<div class="project-intro"><div class="heading-box">
+  const card = (n: number) => `
+    <div class="project-intro"><div class="heading-box">
     <h2><a href="/cz/nabizene-pozice/data/${n}-engineer">Data Engineer</a></h2>
     <span class="label-status">Aktuální</span></div></div>`;
-  const read = vi.fn()
-    .mockResolvedValueOnce(`<main><h1>Pracovní nabídky</h1>${card(1)}${card(2)}</main>`)
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce(
+      `<main><h1>Pracovní nabídky</h1>${card(1)}${card(2)}</main>`,
+    )
     .mockResolvedValueOnce(`<main><h1 itemprop="headline">Data Engineer</h1>
       <div class="info-stripe"><span class="label-status">Aktuální</span>
       <div class="info-line"><span class="fa-map-marker-alt">Praha</span></div></div>

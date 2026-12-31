@@ -1,8 +1,4 @@
-import {
-  countRequest,
-  recordSourceError,
-  untilLimit,
-} from "../source-work.js";
+import { countRequest, recordSourceError, untilLimit } from "../source-work.js";
 import { load } from "cheerio";
 import { canonicalId } from "../canonical.js";
 import { readFullDescription } from "../description.js";

@@ -413,9 +413,7 @@ test("duplicate query and city entries do not repeat child searches or listing r
     .soft(inputs.find((p) => p.searchQueries).searchQueries)
     .toEqual(["data", "sql"]);
   expect
-    .soft(
-      inputs.filter((p) => p.baseUrl).map((p) => [p.keyword, p.location]),
-    )
+    .soft(inputs.filter((p) => p.baseUrl).map((p) => [p.keyword, p.location]))
     .toEqual([
       ["data", "Brno"],
       ["data", "Praha"],
