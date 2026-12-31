@@ -420,6 +420,7 @@ type SourceQuality = SourceWork & {
   valid: number;
   duplicates: number;
   kept: number;
+  backfillCandidates: number;
   outsideCity: number;
   filteredOut: number;
   matched: number;
@@ -443,6 +444,7 @@ const reportFor = (source: JobOffer["source"]): SourceQuality => {
     valid: 0,
     duplicates: 0,
     kept: 0,
+    backfillCandidates: 0,
     outsideCity: 0,
     filteredOut: 0,
     matched: 0,
@@ -602,13 +604,16 @@ for (const offer of distinct) {
     report.duplicates++;
     continue;
   }
-  if (report.kept >= sourceLimit) continue;
-  report.kept++;
-  if (repair) candidates.push(withDescriptionField(offer));
-  else {
+  if (repair) {
+    if (report.backfillCandidates >= sourceLimit) continue;
+    candidates.push(withDescriptionField(offer));
+    report.backfillCandidates++;
+  } else {
+    if (report.matched >= sourceLimit) continue;
     matching.push(withDescriptionField(offer));
     report.matched++;
   }
+  report.kept++;
 }
 log.info(
   "Collected " +
@@ -676,6 +681,9 @@ if (matching.length === 0) {
     for (const offer of deduplicateOffers(enriched).filter(
       (o) => existingIds(o).length === 1,
     )) {
+      const report = reportFor(offer.source);
+      if (report.backfillCandidates >= sourceLimit) continue;
+      report.backfillCandidates++;
       const result = await backfill(offer, token);
       log.info("NOTION_ALIAS_BACKFILL " + result);
     }

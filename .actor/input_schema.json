@@ -158,7 +158,7 @@
     "maxItemsPerSource": {
       "title": "Max items per source",
       "type": "integer",
-      "description": "Upper limit of offers taken from each job board. Use a small number for test runs.",
+      "description": "Maximum new offers per source. When backfill is enabled, the same limit applies separately to existing cards.",
       "default": 5,
       "minimum": 1,
       "maximum": 500
