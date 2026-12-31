@@ -1306,3 +1306,19 @@ test.each([true, false])(
     expect(io.call).not.toHaveBeenCalled();
   },
 );
+
+test.each([
+  ["core systems - Detail pozice | Fixture a.s.", "Fixture a.s."],
+  ["Detail pozice | ...kde jinde.", null],
+  ["Research - Data | Systems", "Research - Data | Systems"],
+])("Jobs.cz normalizes company metadata from %s", async (company, expected) => {
+  const page = await descriptionRun([], {
+    company,
+    description_text: "Complete fixture text",
+  });
+  const metadata = io.data.mock.calls[0][0][0];
+  expect(metadata.company).toBe(expected);
+  const names = page.properties.Company.rich_text;
+  const values = names.map((part) => part.text.content);
+  expect(values).toEqual(expected ? [expected] : []);
+});
