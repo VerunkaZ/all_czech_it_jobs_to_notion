@@ -1193,9 +1193,8 @@ test("Atmoskop skips irrelevant native titles before fetching details", async ()
     '<article data-cy="job-opportunity-item"><a href="' +
     link +
     '" data-cy="job-opportunity-title">Accountant</a></article>';
-  io.request.mockImplementation(async () =>
-    new Response(card, { headers: { "content-type": "text/html" } }),
-  );
+  const headers = { "content-type": "text/html" };
+  io.request.mockImplementation(async () => new Response(card, { headers }));
   await import("../src/main.js");
   expect(quality("atmoskop.cz")).toMatchObject({
     detailRequests: 0,
@@ -1204,8 +1203,7 @@ test("Atmoskop skips irrelevant native titles before fetching details", async ()
 });
 
 test("ITjobs preserves Windows-1250 text and the closing section", async () => {
-  const { readItjobs, parseItjobsDetail } =
-    await import("../src/sources/itjobs.js");
+  const itjobs = await import("../src/sources/itjobs.js");
   const url = "https://www.itjobs.cz/cz/volna-mista-v-it/1/";
   const html =
     '<meta charset="windows-1250"><h1><span>Data Analyst</span></h1>' +
@@ -1220,9 +1218,9 @@ test("ITjobs preserves Windows-1250 text and the closing section", async () => {
       headers: { "content-type": "text/html" },
     }),
   );
-  const page = await readItjobs(url);
+  const page = await itjobs.readItjobs(url);
   const candidate = { id: "1", title: "Data Analyst", url };
-  const offer = parseItjobsDetail(page.body, candidate, page.url);
+  const offer = itjobs.parseItjobsDetail(page.body, candidate, page.url);
   expect(offer?.descriptionText).toContain("Požadavky");
   expect(offer?.descriptionText).toContain("Send a CV.");
 });

@@ -43,9 +43,10 @@ test("Jobstack reads separate fields within one posting", () => {
 test("Jobs.cz searches Prague first and uses spare capacity for remote", async () => {
   io.call.mockClear().mockResolvedValue({ defaultDatasetId: "fixture" });
   const url = "https://www.jobs.cz/rpd/";
-  io.listItems
-    .mockResolvedValueOnce({ items: [{ url: url + "1", location: "Praha" }] })
-    .mockResolvedValueOnce({ items: [{ url: url + "2", location: "Remote" }] });
+  const city = { url: url + "1", location: "Praha" };
+  const remote = { url: url + "2", location: "Remote" };
+  io.listItems.mockResolvedValueOnce({ items: [city] });
+  io.listItems.mockResolvedValueOnce({ items: [remote] });
   const jobs = await runJobsCz(["data"], 2, () => true, ["Praha"]);
   const calls = io.call.mock.calls;
   expect(calls.map(([, p]) => [p.location, p.results_wanted])).toEqual([
@@ -56,9 +57,8 @@ test("Jobs.cz searches Prague first and uses spare capacity for remote", async (
 });
 
 test("Junior Guru reads catalog cards", async () => {
-  const { parseJuniorGuruListing } =
-    await import("../src/sources/junior-guru.js");
-  const jobs = parseJuniorGuruListing(`
+  const junior = await import("../src/sources/junior-guru.js");
+  const jobs = junior.parseJuniorGuruListing(`
     <li class="catalog-item openable tagged">
       <a class="catalog-title-link" href="/jobs/1">Data Analyst</a>
       <strong class="catalog-info-item">Fixture</strong>
@@ -104,15 +104,15 @@ test("Contractors retains accepted jobs on a later timeout", async () => {
     <div class="project-intro"><div class="heading-box">
     <h2><a href="/cz/nabizene-pozice/data/${n}-engineer">Data Engineer</a></h2>
     <span class="label-status">Aktuální</span></div></div>`;
-  const read = vi
-    .fn()
-    .mockResolvedValueOnce(
-      `<main><h1>Pracovní nabídky</h1>${card(1)}${card(2)}</main>`,
-    )
-    .mockResolvedValueOnce(`<main><h1 itemprop="headline">Data Engineer</h1>
+  const listing = `<main><h1>Pracovní nabídky</h1>${card(1)}${card(2)}</main>`;
+  const detail = `<main><h1 itemprop="headline">Data Engineer</h1>
       <div class="info-stripe"><span class="label-status">Aktuální</span>
       <div class="info-line"><span class="fa-map-marker-alt">Praha</span></div></div>
-      <div class="article"><div class="contract-inner"><h2>Role</h2>Build reports.</div></div></main>`)
+      <div class="article"><div class="contract-inner"><h2>Role</h2>Build reports.</div></div></main>`;
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce(listing)
+    .mockResolvedValueOnce(detail)
     .mockRejectedValueOnce(new DOMException("Timeout", "TimeoutError"));
   expect(await runContractors(2, () => true, read)).toHaveLength(1);
 });
