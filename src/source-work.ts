@@ -3,7 +3,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 export type CollectionLimit = "time_limit" | "request_limit";
 export type SourceWork = {
   limitedBy?: CollectionLimit;
-  reason?: ReturnType<typeof failureReason> | "child_failed" | "access_refused";
+  reason?:
+    | ReturnType<typeof failureReason>
+    | "child_failed"
+    | "access_refused"
+    | "all_rows_rejected";
   apiRows?: number;
   listingRequests: number;
   detailRequests: number;
@@ -26,7 +30,11 @@ type ScreeningReason =
   | "excludedBeforeDetail"
   | "invalidDetail"
   | "excludedAfterDetail"
-  | "candidateLimit";
+  | "candidateLimit"
+  | "invalidId"
+  | "missingTitle"
+  | "invalidLink"
+  | "duplicateId";
 
 export function countScreening(reason: ScreeningReason) {
   const report = sourceWork.getStore()?.report;

@@ -1,4 +1,4 @@
-import { countRequest, sourceWork } from "../source-work.js";
+import { countRequest, countScreening, sourceWork } from "../source-work.js";
 import type { JobOffer } from "../types.js";
 
 const ENDPOINT = "https://cz.jooble.org/api/";
@@ -12,7 +12,10 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
   const offers = new Map<string, JobOffer>();
   const scrapedAt = new Date().toISOString();
   for (const raw of jobs) {
-    if (!raw || typeof raw !== "object") continue;
+    if (!raw || typeof raw !== "object") {
+      countScreening("invalidId");
+      continue;
+    }
     const row = raw as Record<string, unknown>;
     const code =
       typeof row.id === "number" && Number.isSafeInteger(row.id)
@@ -20,11 +23,19 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
         : clean(row.id);
     const title = clean(row.title);
     const link = clean(row.link);
-    if (!/^[1-9]\d*$/u.test(code) || !title || !link) continue;
+    if (!/^[1-9]\d*$/u.test(code)) {
+      countScreening("invalidId");
+      continue;
+    }
+    if (!title) {
+      countScreening("missingTitle");
+      continue;
+    }
     let url: URL;
     try {
       url = new URL(link);
     } catch {
+      countScreening("invalidLink");
       continue;
     }
     if (
@@ -35,10 +46,15 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
       url.username ||
       url.password ||
       url.port
-    )
+    ) {
+      countScreening("invalidLink");
       continue;
+    }
     const id = `cz.jooble.org:${code}`;
-    if (offers.has(id)) continue;
+    if (offers.has(id)) {
+      countScreening("duplicateId");
+      continue;
+    }
     offers.set(id, {
       id,
       source: "cz.jooble.org",
@@ -52,7 +68,10 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
     });
   }
   const report = sourceWork.getStore()?.report;
-  if (report) report.apiRows = jobs.length;
+  if (report) {
+    report.apiRows = jobs.length;
+    if (jobs.length && !offers.size) report.reason = "all_rows_rejected";
+  }
   return [...offers.values()];
 }
 

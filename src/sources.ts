@@ -163,7 +163,7 @@ export async function runLinkedInJobs(
       const remaining = maxItems - downloaded;
       if (remaining <= 0) return offers;
       if (!reserveRequest()) return offers;
-      const run = await Actor.call(LINKEDIN_JOBS_ACTOR, {
+      const run = await callChild(LINKEDIN_JOBS_ACTOR, {
         titles: [query],
         locations: [location],
         rows: remaining,
