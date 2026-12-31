@@ -508,6 +508,9 @@ export async function enrichOffersForNotion(
       () => {
         offer.descriptionIssue = "truncated";
       },
+      offer.source === "jobs.cz" || offer.source === "jobstack.it"
+        ? offer
+        : undefined,
     );
     if (offer.descriptionText) delete offer.descriptionIssue;
   }
@@ -557,6 +560,14 @@ export async function enrichOffersForNotion(
           const { page } = fetched;
           if (fetched.redirected) counts.redirects++;
           if (fetched.secondRedirect) counts.secondRedirect++;
+          if (offer.source === "jobs.cz" && page.html === undefined) {
+            const reason = fetched.secondRedirect
+              ? "second_redirect"
+              : page.tooLarge
+                ? "too_large"
+                : "http_" + page.status;
+            log.warning("NOTION_DESCRIPTION jobs.cz: " + reason);
+          }
           readDescription(page, url, copy);
           if (copy.descriptionText && fetched.redirected)
             copy.resolvedUrl = url.href;

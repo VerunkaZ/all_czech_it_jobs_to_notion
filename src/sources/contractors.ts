@@ -1,4 +1,8 @@
-import { countRequest, untilLimit } from "../source-work.js";
+import {
+  countRequest,
+  recordSourceError,
+  untilLimit,
+} from "../source-work.js";
 import { load } from "cheerio";
 import { canonicalId } from "../canonical.js";
 import { readFullDescription } from "../description.js";
@@ -200,6 +204,20 @@ export async function runContractors(
     visited = new Set<string>(),
     seen = new Set<string>();
   const cap = Math.max(0, Math.min(500, maxItems));
+  async function readPage(address: string) {
+    try {
+      return await untilLimit(read(address));
+    } catch (error) {
+      if (
+        !offers.length ||
+        !(error instanceof Error) ||
+        error.name !== "TimeoutError"
+      )
+        throw error;
+      recordSourceError(error);
+      return undefined;
+    }
+  }
   let url: string | null = LIST,
     checked = 0;
   for (
@@ -208,7 +226,7 @@ export async function runContractors(
     page++
   ) {
     visited.add(url);
-    const html = await untilLimit(read(url));
+    const html = await readPage(url);
     if (html === undefined) break;
     const listing = parseContractorsListing(html);
     url = listing.next;
@@ -216,7 +234,7 @@ export async function runContractors(
       if (seen.has(candidate.url)) continue;
       seen.add(candidate.url);
       if (++checked > 40) return offers;
-      const detail = await untilLimit(read(candidate.url));
+      const detail = await readPage(candidate.url);
       if (detail === undefined) return offers;
       const offer = parseContractorsDetail(detail, candidate);
       if (offer && accepts(offer)) offers.push(offer);

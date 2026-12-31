@@ -626,7 +626,11 @@ async function enrich(offers: JobOffer[]) {
     (source) => reportFor(source).detailRequests++,
   );
   timing.enrichmentMs += Math.round(performance.now() - started);
-  return result;
+  return result.filter((offer) => {
+    if (matchesCity(offer, cities)) return true;
+    reportFor(offer.source).outsideCity++;
+    return false;
+  });
 }
 
 function recordWrite(source: JobOffer["source"], elapsedMs: number) {

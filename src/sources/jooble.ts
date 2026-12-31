@@ -1,4 +1,4 @@
-import { countRequest } from "../source-work.js";
+import { countRequest, sourceWork } from "../source-work.js";
 import type { JobOffer } from "../types.js";
 
 const ENDPOINT = "https://cz.jooble.org/api/";
@@ -51,6 +51,8 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
       scrapedAt,
     });
   }
+  const report = sourceWork.getStore()?.report;
+  if (report) report.apiRows = jobs.length;
   return [...offers.values()];
 }
 

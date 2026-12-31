@@ -4,6 +4,7 @@ export type CollectionLimit = "time_limit" | "request_limit";
 export type SourceWork = {
   limitedBy?: CollectionLimit;
   reason?: ReturnType<typeof failureReason> | "child_failed" | "access_refused";
+  apiRows?: number;
   listingRequests: number;
   detailRequests: number;
   screening?: Partial<Record<ScreeningReason, number>>;
@@ -30,8 +31,9 @@ type ScreeningReason =
 export function countScreening(reason: ScreeningReason) {
   const report = sourceWork.getStore()?.report;
   if (!report) return;
-  const counts: Partial<Record<ScreeningReason, number>> =
-    (report.screening ??= {});
+  const counts = (report.screening ??= {} as Partial<
+    Record<ScreeningReason, number>
+  >);
   counts[reason] = (counts[reason] ?? 0) + 1;
 }
 

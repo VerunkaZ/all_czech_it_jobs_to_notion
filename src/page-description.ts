@@ -42,9 +42,11 @@ export function extractPageDescription(
   url: URL,
   title: string,
   onTruncated?: () => void,
+  fields?: { company: string | null; location: string | null },
 ): string | null {
   const $ = load(html);
   const structured = new Set<string>();
+  const postings: Record<string, unknown>[] = [];
 
   for (const script of $("script[type]").toArray()) {
     if (
@@ -73,6 +75,7 @@ export function extractPageDescription(
           sameTitle(entry.title, title) &&
           typeof entry.description === "string"
         ) {
+          postings.push(entry);
           const fragment = load(entry.description);
           const text = asText(fragment("body"), onTruncated);
           if (text) structured.add(text);
@@ -87,6 +90,18 @@ export function extractPageDescription(
   }
 
   if (structured.size > 1) return null;
+  if (fields && postings.length === 1 && /(^|\.)jobs\.cz$/i.test(url.hostname)) {
+    const posting = postings[0];
+    const employer = posting.hiringOrganization as { name?: unknown };
+    const places = [posting.jobLocation].flat() as {
+      address?: { addressLocality?: unknown };
+    }[];
+    const city = places[0]?.address?.addressLocality;
+    if (places.length === 1 && typeof city === "string" && city.trim())
+      fields.location ??= city.trim();
+    if (typeof employer?.name === "string" && employer.name.trim())
+      fields.company ??= employer.name.trim();
+  }
   const [intro] = structured;
   function jobsBody() {
     if (
@@ -201,6 +216,19 @@ export function extractPageDescription(
       (listingTitle === detailTitle ||
         listingTitle.startsWith(detailTitle + " "))
     ) {
+      if (fields) {
+        const company = scope.find(
+          '.jobpost-values-2023 a[href^="/company-profile/"]',
+        );
+        const city = scope
+          .find("th")
+          .filter((_, node) => $(node).text().trim() === "Místo pracoviště")
+          .siblings("td");
+        if (company.length === 1 && company.text().trim())
+          fields.company ??= company.text().trim();
+        if (city.length === 1 && city.text().trim())
+          fields.location ??= city.text().trim();
+      }
       const intro = scope.find(".jobpost-description-2023 > .wysiwyg-content");
       const requirements = scope.find(".jobpost-2023-requirements");
       const benefits = scope.find(".jobpost-2023-benefits");

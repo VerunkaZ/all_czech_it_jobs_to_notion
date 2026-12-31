@@ -14,7 +14,7 @@ function absolute(href: string): string {
 
 /**
  * Parses one page of junior.guru job listings.
- * Each card is `li.jobs-item`; title link in `.jobs-title-link`,
+ * Legacy cards use `li.jobs-item`; title link in `.jobs-title-link`,
  * company in the first `strong.jobs-info-item`, location in the
  * `.jobs-info-item` that has a geo icon, tags in `.jobs-tag`.
  */
@@ -22,17 +22,21 @@ export function parseJuniorGuruListing(html: string): JobOffer[] {
   const $ = cheerio.load(html);
   const offers: JobOffer[] = [];
 
-  $("li.jobs-item").each((_, el) => {
+  $("li.jobs-item, li.catalog-item").each((_, el) => {
     const item = $(el);
-    const link = item.find("a.jobs-title-link").first();
+    const link = item.find("a.jobs-title-link, a.catalog-title-link").first();
     const href = link.attr("href");
-    const title = link.text().trim();
+    const title = link.text().replace(/\s+/g, " ").trim();
     if (!href || !title) return;
 
     const url = absolute(href);
-    const company = item.find("strong.jobs-info-item").first().text().trim();
+    const company = item
+      .find("strong.jobs-info-item, strong.catalog-info-item")
+      .first()
+      .text()
+      .trim();
     const location = item
-      .find("span.jobs-info-item")
+      .find("span.jobs-info-item, span.catalog-info-item")
       .filter((_, s) => $(s).find("i.bi-geo-alt").length > 0)
       .first()
       .text()
