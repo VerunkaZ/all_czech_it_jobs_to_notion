@@ -1259,3 +1259,50 @@ test("Jooble distinguishes rejected API rows from empty search", async () => {
     screening: { invalidId: 1, missingTitle: 1, invalidLink: 1 },
   });
 });
+
+test.each([true, false])(
+  "new and existing offers have independent caps (existing first: %s)",
+  async (existingFirst) => {
+    vi.stubEnv("NOTION_TOKEN", "synthetic");
+    vi.stubEnv("notion_database_id", "fixture");
+    vi.stubEnv("JOOBLE_API_KEY", "fixture");
+    io.input.mockReturnValue({
+      sources: ["cz.jooble.org"],
+      searchQueries: ["data"],
+      groupDataBi: true,
+      maxItemsPerSource: 1,
+      descriptionBackfill: true,
+    });
+    const jobs = [1, 2, 3, 4].map((id) => ({
+      id,
+      title: "Data Analyst",
+      location: "Praha",
+      link: "https://cz.jooble.org/job/" + id,
+    }));
+    const results = jobs.slice(0, 2).map(({ id, link }) => ({
+      id: "2a3b4c5d-0000-4000-8000-00000000000" + id,
+      properties: { URL: { url: link } },
+    }));
+    const pages: PageBody[] = [];
+    io.request.mockImplementation(async (url, init) => {
+      if (url.startsWith("https://cz.jooble.org/api/")) {
+        const rows = existingFirst ? jobs : [...jobs].reverse();
+        return Response.json({ jobs: rows });
+      }
+      if (url.endsWith("/query"))
+        return Response.json({ results, has_more: false });
+      if (url.endsWith("/pages")) {
+        pages.push(JSON.parse(init.body));
+        return Response.json({});
+      }
+      throw Error("Unexpected request");
+    });
+    await import("../src/main.js");
+    const expected = jobs[existingFirst ? 2 : 3].link;
+    expect(quality("cz.jooble.org")).toMatchObject({ kept: 2, matched: 1 });
+    expect(io.data.mock.calls[0][0]).toMatchObject([{ url: expected }]);
+    expect(pages.map((page) => page.properties.URL.url)).toEqual([expected]);
+    expect(record("NOTION_BACKFILL ")).toEqual({ missing: 1 });
+    expect(io.call).not.toHaveBeenCalled();
+  },
+);
