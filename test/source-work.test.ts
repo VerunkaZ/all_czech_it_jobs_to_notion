@@ -636,7 +636,7 @@ const marked = (body: string) =>
   heading + '<section id="job-description">' + body + "</section>";
 
 async function descriptionRun(
-  responses: Array<string | number | Error>,
+  responses: Array<string | number | Error | { location: string }>,
   fields = {},
 ) {
   const { EventEmitter } = await import("node:events");
@@ -665,9 +665,11 @@ async function descriptionRun(
           return;
         }
         if (fixture === undefined) throw Error("Unexpected request");
+        const redirect = typeof fixture === "object" ? fixture : null;
+        const status = typeof fixture === "number" ? fixture : 200;
         const res = Object.assign(new EventEmitter(), {
-          statusCode: typeof fixture === "number" ? fixture : 200,
-          headers: { "content-type": "text/html" },
+          statusCode: redirect ? 302 : status,
+          headers: { "content-type": "text/html", ...redirect },
           destroy() {
             res.emit("aborted");
           },
@@ -1321,4 +1323,36 @@ test.each([
   const names = page.properties.Company.rich_text;
   const values = names.map((part) => part.text.content);
   expect(values).toEqual(expected ? [expected] : []);
+});
+
+const employer = "https://careers.example.com/jobs/42";
+test.each([
+  ["/rpd/42/canonical/", employer],
+  [employer, "/openings/42"],
+])("Jobs.cz resolves a safe second redirect from %s", async (first, next) => {
+  const detail = `<script type="application/ld+json">{
+    "@type":"JobPosting","title":"Data Engineer","description":"Build data.",
+    "hiringOrganization":{"name":"Fixture"},
+    "jobLocation":{"address":{"addressLocality":"Brno"}}
+  }</script>`;
+  const page = await descriptionRun(
+    [{ location: first }, { location: next }, detail],
+    { description_text: "Preview...", location: null },
+  );
+  expect(page.properties.Company.rich_text[0].text.content).toBe("Fixture");
+  expect(page.properties.Location.rich_text[0].text.content).toBe("Brno");
+  expect(JSON.stringify(page.children)).toContain("Build data.");
+  expect(JSON.stringify(page.children)).toContain(vacancy);
+});
+
+test.each([
+  [employer, "https://unrelated.example.com/42"],
+  [employer, "http://careers.example.com/jobs/42"],
+  ["/canonical", "https://127.0.0.1/42"],
+  ["/canonical", "https://www.linkedin.com/jobs/view/42"],
+  ["/canonical", vacancy],
+  ["/canonical", employer, "/third"],
+])("Jobs.cz stops unsafe, looping or excessive redirects: %s", async (...urls) => {
+  const page = await descriptionRun(urls.map((location) => ({ location })));
+  expect(page.children).toBeUndefined();
 });
