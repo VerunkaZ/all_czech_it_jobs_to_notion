@@ -1224,3 +1224,38 @@ test("ITjobs preserves Windows-1250 text and the closing section", async () => {
   expect(offer?.descriptionText).toContain("Požadavky");
   expect(offer?.descriptionText).toContain("Send a CV.");
 });
+
+test("LinkedIn accounts for child failures and reported cost", async () => {
+  input(["linkedin.com"]);
+  io.call.mockResolvedValue({
+    status: "FAILED",
+    defaultDatasetId: "fixture",
+    usageTotalUsd: 0.02,
+  });
+  io.items.mockResolvedValue({ items: [] });
+  await import("../src/main.js");
+  expect(quality("linkedin.com")).toMatchObject({
+    status: "failed",
+    reason: "child_failed",
+    child: { calls: 1, failed: 1, priced: 1, reportedUsd: 0.02 },
+  });
+});
+
+test("Jooble distinguishes rejected API rows from empty search", async () => {
+  input(["cz.jooble.org"]);
+  vi.stubEnv("JOOBLE_API_KEY", "fixture");
+  const link = "https://cz.jooble.org/job/1";
+  const jobs = [
+    { id: null, title: "Data Analyst", link },
+    { id: 2, title: "", link },
+    { id: 3, title: "Data Analyst", link: "https://example.org/" },
+  ];
+  io.request.mockResolvedValue(Response.json({ jobs }));
+  await import("../src/main.js");
+  expect(quality("cz.jooble.org")).toMatchObject({
+    status: "partial",
+    reason: "all_rows_rejected",
+    apiRows: 3,
+    screening: { invalidId: 1, missingTitle: 1, invalidLink: 1 },
+  });
+});
