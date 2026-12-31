@@ -54,3 +54,61 @@ test("Jobs.cz searches Prague first and uses spare capacity for remote", async (
   ]);
   expect(jobs.map((job) => job.location)).toEqual(["Praha", "Remote"]);
 });
+
+test("Junior Guru reads catalog cards", async () => {
+  const { parseJuniorGuruListing } =
+    await import("../src/sources/junior-guru.js");
+  const jobs = parseJuniorGuruListing(`
+    <li class="catalog-item openable tagged">
+      <a class="catalog-title-link" href="/jobs/1">Data Analyst</a>
+      <strong class="catalog-info-item">Fixture</strong>
+      <span class="catalog-info-item"><i class="bi bi-geo-alt"></i>Praha</span>
+    </li>`);
+  expect(jobs).toMatchObject([
+    { title: "Data Analyst", company: "Fixture", location: "Praha" },
+  ]);
+});
+
+test("Jobstack fills missing fields only from the matching detail", async () => {
+  const { extractPageDescription } = await import("../src/page-description.js");
+  const html = `<main id="jobpost" class="jobpost-2023">
+    <h1 class="jobpost-h1-2023">Data Engineer</h1>
+    <ul class="jobpost-values-2023"><li><a href="/company-profile/example/1">Fixture</a></li></ul>
+    <table><tr><th>Místo pracoviště</th><td>Praha 7</td></tr></table>
+    <div class="jobpost-description-2023"><div class="wysiwyg-content">Build reports.</div></div>
+  </main>`;
+  const url = new URL("https://www.jobstack.it/it-job/data/123");
+  const fields = { company: null, location: null };
+  extractPageDescription(html, url, "Different role", undefined, fields);
+  expect(fields.company).toBeNull();
+  extractPageDescription(html, url, "Data Engineer", undefined, fields);
+  expect(fields).toEqual({ company: "Fixture", location: "Praha 7" });
+});
+
+test("Jobs.cz reads a workplace from a matching structured posting", async () => {
+  const { extractPageDescription } = await import("../src/page-description.js");
+  const url = new URL("https://www.jobs.cz/rpd/123/");
+  const fields = { company: "Existing", location: null };
+  const html = `<script type="application/ld+json">{
+    "@type":"JobPosting","title":"Data Engineer","description":"Build reports.",
+    "hiringOrganization":{"name":"Fixture"},
+    "jobLocation":{"address":{"addressLocality":"Praha"}}
+  }</script>`;
+  extractPageDescription(html, url, "Data Engineer", undefined, fields);
+  expect(fields).toEqual({ company: "Existing", location: "Praha" });
+});
+
+test("Contractors retains accepted jobs on a later timeout", async () => {
+  const { runContractors } = await import("../src/sources/contractors.js");
+  const card = (n: number) => `<div class="project-intro"><div class="heading-box">
+    <h2><a href="/cz/nabizene-pozice/data/${n}-engineer">Data Engineer</a></h2>
+    <span class="label-status">Aktuální</span></div></div>`;
+  const read = vi.fn()
+    .mockResolvedValueOnce(`<main><h1>Pracovní nabídky</h1>${card(1)}${card(2)}</main>`)
+    .mockResolvedValueOnce(`<main><h1 itemprop="headline">Data Engineer</h1>
+      <div class="info-stripe"><span class="label-status">Aktuální</span>
+      <div class="info-line"><span class="fa-map-marker-alt">Praha</span></div></div>
+      <div class="article"><div class="contract-inner"><h2>Role</h2>Build reports.</div></div></main>`)
+    .mockRejectedValueOnce(new DOMException("Timeout", "TimeoutError"));
+  expect(await runContractors(2, () => true, read)).toHaveLength(1);
+});
