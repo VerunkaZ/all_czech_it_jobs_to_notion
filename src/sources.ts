@@ -13,6 +13,7 @@ import {
   extractEmployerDetailLink,
 } from "./page-description.js";
 import {
+  jobsSecondTarget,
   readPageFollowingOneRedirect,
   type PageResponse,
 } from "./page-redirect.js";
@@ -328,9 +329,11 @@ function toOffer(
   // Jobs.cz detail pages sometimes return "Detail pozice | <company>" as the company.
   const rawCompany: string | null =
     item.company ?? item.companyName ?? item.employer ?? null;
-  const cleaned = rawCompany
-    ? rawCompany.replace(/^Detail pozice\s*\|\s*/, "").trim()
-    : "";
+  const label =
+    source === "jobs.cz"
+      ? /^(?:.*\s[-–—]\s+)?Detail pozice\s*\|\s*/
+      : /^Detail pozice\s*\|\s*/;
+  const cleaned = rawCompany ? rawCompany.replace(label, "").trim() : "";
   // Placeholder text like "...kde jinde." is not a company name.
   const company = cleaned && !cleaned.startsWith("...") ? cleaned : null;
   return {
@@ -556,12 +559,17 @@ export async function enrichOffersForNotion(
           const fetched = await readPageFollowingOneRedirect(url, (target) =>
             readPage(target, offer.source),
           );
-          url = fetched.url;
-          const { page } = fetched;
+          const nextUrl =
+            offer.source === "jobs.cz" ? jobsSecondTarget(url, fetched) : null;
+          url = nextUrl ?? fetched.url;
+          const page = nextUrl
+            ? await readPage(nextUrl, offer.source)
+            : fetched.page;
           if (fetched.redirected) counts.redirects++;
           if (fetched.secondRedirect) counts.secondRedirect++;
           if (offer.source === "jobs.cz" && page.html === undefined) {
-            const reason = fetched.secondRedirect
+            const stopped = fetched.secondRedirect && !nextUrl;
+            const reason = stopped
               ? "second_redirect"
               : page.tooLarge
                 ? "too_large"

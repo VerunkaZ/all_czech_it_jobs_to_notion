@@ -42,7 +42,11 @@ export function extractPageDescription(
   url: URL,
   title: string,
   onTruncated?: () => void,
-  fields?: { company: string | null; location: string | null },
+  fields?: {
+    company: string | null;
+    location: string | null;
+    source?: string;
+  },
 ): string | null {
   const $ = load(html);
   const structured = new Set<string>();
@@ -93,7 +97,7 @@ export function extractPageDescription(
   if (
     fields &&
     postings.length === 1 &&
-    /(^|\.)jobs\.cz$/i.test(url.hostname)
+    (fields.source === "jobs.cz" || /(^|\.)jobs\.cz$/i.test(url.hostname))
   ) {
     const posting = postings[0];
     const employer = posting.hiringOrganization as { name?: unknown };

@@ -1352,7 +1352,7 @@ test.each([
   ["/canonical", "https://www.linkedin.com/jobs/view/42"],
   ["/canonical", vacancy],
   ["/canonical", employer, "/third"],
-])("Jobs.cz stops unsafe, looping or excessive redirects: %s", async (...urls) => {
+])("Jobs.cz stops disallowed redirects: %s", async (...urls) => {
   const page = await descriptionRun(urls.map((location) => ({ location })));
   expect(page.children).toBeUndefined();
 });

@@ -36,3 +36,21 @@ export async function readPageFollowingOneRedirect(
     secondRedirect: REDIRECT_STATUSES.has(page.status),
   };
 }
+
+export function jobsSecondTarget(initial: URL, first: RedirectedPage) {
+  const hosts = ["jobs.cz", "www.jobs.cz"];
+  if (
+    !hosts.includes(initial.hostname) ||
+    !first.redirected ||
+    !first.secondRedirect ||
+    !first.page.location
+  )
+    return null;
+  const target = new URL(first.page.location, first.url);
+  if (!hosts.includes(first.url.hostname) && target.origin !== first.url.origin)
+    return null;
+  const key = (url: URL) => url.origin + url.pathname + url.search;
+  if (key(target) === key(initial) || key(target) === key(first.url))
+    return null;
+  return target;
+}
