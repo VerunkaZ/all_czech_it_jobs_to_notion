@@ -1356,3 +1356,34 @@ test.each([
   const page = await descriptionRun(urls.map((location) => ({ location })));
   expect(page.children).toBeUndefined();
 });
+
+test("LinkedIn searches enabled terms and custom keywords", async () => {
+  io.input.mockReturnValue({
+    sources: ["linkedin.com"],
+    groupDataBi: true,
+    groupBackendFrontend: false,
+    customKeywords: ["Cloud Specialist", " SQL ", "sql"],
+    maxItemsPerSource: 33,
+  });
+  io.call.mockResolvedValue({ defaultDatasetId: "fixture" });
+  io.items.mockResolvedValue({
+    items: [
+      {
+        title: "Data Engineer",
+        url: "https://www.linkedin.com/jobs/view/42",
+        location: "Praha",
+        scrapingInfo: { title: "SQL" },
+      },
+    ],
+  });
+  await import("../src/main.js");
+  const calls = io.call.mock.calls.map(([, p]) => p);
+  const titles = calls.flatMap((p) => p.titles);
+  expect(titles).toHaveLength(33);
+  expect(titles).toContain("datový inženýr");
+  expect(titles).toContain("Cloud Specialist");
+  expect(titles).not.toContain("backend");
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({ locations: ["Praha"], rows: 1 });
+  expect(io.data.mock.calls[0][0][0].query).toBe("SQL");
+});
