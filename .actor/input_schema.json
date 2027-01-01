@@ -7,7 +7,7 @@
     "sources": {
       "title": "Job boards",
       "type": "array",
-      "description": "Job boards used in a standard collection run.",
+      "description": "Choose which job boards to search.",
       "editor": "json",
       "items": {
         "type": "string"
@@ -82,83 +82,83 @@
     "descriptionBackfill": {
       "title": "Backfill empty descriptions",
       "type": "boolean",
-      "description": "Opt in to filling an empty existing Notion page with a verified description, without changing properties or manual content. Existing nonempty pages are skipped.",
+      "description": "Fill empty Notion cards when a matching job is found again. Existing text and application status stay unchanged.",
       "default": false,
       "editor": "checkbox"
     },
     "groupDataBi": {
       "title": "Group: Data and BI",
       "type": "boolean",
-      "description": "Data analyst, data engineer, BI, ETL, data science.",
+      "description": "Match job titles containing data or BI terms such as data analyst, SQL or Power BI.",
       "default": true
     },
     "groupBackendFrontend": {
       "title": "Group: Backend and frontend",
       "type": "boolean",
-      "description": "Backend, frontend, full stack, web and mobile developers.",
+      "description": "Match job titles containing development terms such as backend, frontend or Python.",
       "default": false
     },
     "groupQaTesting": {
       "title": "Group: QA and testing",
       "type": "boolean",
-      "description": "QA engineer, test automation, tester, test analytik.",
+      "description": "Match job titles containing QA, tester, test engineer or test automation.",
       "default": false
     },
     "groupDevopsCloud": {
       "title": "Group: DevOps and cloud",
       "type": "boolean",
-      "description": "DevOps, cloud, AWS, Azure, Kubernetes, SRE, sysadmin.",
+      "description": "Match job titles containing infrastructure terms such as DevOps, cloud or Kubernetes.",
       "default": false
     },
     "groupSecurity": {
       "title": "Group: Security",
       "type": "boolean",
-      "description": "Security engineer, SOC, penetration tester, cybersecurity.",
+      "description": "Match job titles containing security terms such as cybersecurity, SOC or penetration tester.",
       "default": false
     },
     "groupItSupport": {
       "title": "Group: IT support",
       "type": "boolean",
-      "description": "Helpdesk, service desk, technical and IT support.",
+      "description": "Match job titles containing support terms such as helpdesk, service desk or IT support.",
       "default": false
     },
     "groupProjectProduct": {
       "title": "Group: Project and product management",
       "type": "boolean",
-      "description": "Project manager, product owner, scrum master, IT manager.",
+      "description": "Match job titles containing roles such as project manager, product owner or scrum master.",
       "default": false
     },
     "groupSapErp": {
       "title": "Group: SAP and ERP",
       "type": "boolean",
-      "description": "SAP, ABAP, ERP, Oracle, Salesforce consultants.",
+      "description": "Match job titles containing SAP, ABAP, ERP, Oracle or Salesforce.",
       "default": false
     },
     "customKeywords": {
       "title": "Custom keywords",
       "type": "array",
-      "description": "Extra words to match in the job title. An offer passes if it matches any enabled group or any of these words.",
+      "description": "Keep job titles that match any of these extra words or phrases, even if they match no selected group.",
       "editor": "stringList",
       "default": ["AI engineer", "AI data", "AI developer", "Agentic"]
     },
     "excludeKeywords": {
       "title": "Exclude keywords",
       "type": "array",
-      "description": "Your own words to drop offers by, e.g. 'senior' or 'praktikum'. Matched against the job title.",
+      "description": "Skip job titles containing any of these words or phrases, even if another filter matches.",
       "editor": "stringList",
       "default": ["senior"]
     },
     "cities": {
       "title": "Cities",
       "type": "array",
-      "description": "Keep only offers located in these cities (e.g. Praha, Brno). Praha also matches Prague. Hybrid jobs must match a selected city. Jobs with no location or remote work available from Czechia are also included. Leave empty for no city filter.",
+      "description": "Filter by workplace, including hybrid jobs. Remote jobs available from Czechia and jobs with no location also pass. Leave empty for all cities.",
       "editor": "stringList",
       "default": ["Praha"]
     },
     "maxItemsPerSource": {
       "title": "Max items per source",
       "type": "integer",
-      "description": "Maximum new offers per source. When backfill is enabled, the same limit applies separately to existing cards.",
+      "description": "Limit new offers per job board. If backfill is on, the same limit applies separately to existing cards.",
       "default": 5,
       "minimum": 1,
       "maximum": 500
@@ -166,26 +166,26 @@
     "maxItemsPerQuery": {
       "title": "Max items per search query",
       "type": "integer",
-      "description": "Optional candidate limit per distinct search term on supported sources. May increase paid searches. Leave empty to keep existing search limits.",
+      "description": "Limit results per search term on supported boards. This may increase costs. Leave empty to keep the usual search limits.",
       "minimum": 1,
       "maximum": 500
     },
     "maxCollectionSeconds": {
       "title": "Collection time limit (seconds)",
       "type": "integer",
-      "description": "Stop starting new searches after this time. Running requests, final descriptions and delivery may finish later. Leave empty for no limit.",
+      "description": "Stop starting collection requests after this many seconds. Active requests, descriptions and Notion writes can finish later. Leave empty for no limit.",
       "minimum": 1
     },
     "maxCollectionRequests": {
       "title": "Collection request limit",
       "type": "integer",
-      "description": "Limit listing and detail requests during collection across all sources. Each child Actor start counts once. Final descriptions and delivery are excluded. Leave empty for no limit.",
+      "description": "Cap collection requests across all boards. Each child Actor run counts once. Final detail and Notion requests are excluded. Leave empty for no limit.",
       "minimum": 1
     },
     "notionDatabaseId": {
       "title": "Notion database ID",
       "type": "string",
-      "description": "The 32-character ID from the database URL. The integration must be connected to this database.",
+      "description": "Choose the Notion database for job cards. The notion_database_id environment variable takes priority.",
       "editor": "textfield"
     }
   }
