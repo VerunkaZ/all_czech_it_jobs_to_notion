@@ -51,7 +51,7 @@ describe("Glassdoor Store Actor source", () => {
     expect(mocks.call).toHaveBeenCalledExactlyOnceWith("t2FNNV3J6mvckgV2g", {
       keyword: "data engineer",
       maxItems: 2,
-      baseUrl: "https://www.glassdoor.com",
+      country: "https://www.glassdoor.com",
       location: "Praha",
     });
     expect(mocks.listItems).toHaveBeenCalledTimes(1);
@@ -85,7 +85,7 @@ describe("Glassdoor Store Actor source", () => {
     expect(mocks.call).toHaveBeenCalledExactlyOnceWith("t2FNNV3J6mvckgV2g", {
       keyword: "data engineer",
       maxItems: 5,
-      baseUrl: "https://www.glassdoor.com",
+      country: "https://www.glassdoor.com",
       location: "Czech Republic",
     });
   });

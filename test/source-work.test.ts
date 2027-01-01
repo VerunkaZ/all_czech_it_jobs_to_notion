@@ -413,7 +413,7 @@ test("duplicate query and city entries do not repeat child searches or listing r
     .soft(inputs.find((p) => p.searchQueries).searchQueries)
     .toEqual(["data", "sql"]);
   expect
-    .soft(inputs.filter((p) => p.baseUrl).map((p) => [p.keyword, p.location]))
+    .soft(inputs.filter((p) => p.country).map((p) => [p.keyword, p.location]))
     .toEqual([
       ["data", "Brno"],
       ["data", "Praha"],
@@ -1400,4 +1400,41 @@ test("Jobs.cz reads a labelled workplace from a verified detail", async () => {
   const detail = marked("<p>Místo výkonu práce: Brno</p>");
   const page = await descriptionRun([detail], { location: null });
   expect(page.properties.Location.rich_text[0].text.content).toBe("Brno");
+});
+
+test("Jooble sends the workplace and preserves exact signed IDs", async () => {
+  io.input.mockReturnValue({
+    sources: ["cz.jooble.org"],
+    searchQueries: ["data"],
+    groupDataBi: true,
+  });
+  vi.stubEnv("JOOBLE_API_KEY", "fixture");
+  const ids = ["-42", "9007199254740992", "9007199254740993", "1.5"];
+  const rows = ids.map(
+    (id) =>
+      `{"id":${id},"title":"Data Analyst","link":"https://cz.jooble.org/jdp/${id}"}`,
+  );
+  io.request.mockResolvedValue(new Response(`{"jobs":[${rows.join(",")}]}`));
+  await import("../src/main.js");
+  const body = JSON.parse(io.request.mock.calls[0][1].body);
+  expect.soft(body).toMatchObject({ location: "Praha", page: 1 });
+  expect(quality("cz.jooble.org")).toMatchObject({
+    returned: 3,
+    screening: { invalidId: 1 },
+  });
+  const items = io.data.mock.calls[0][0] as DatasetRow[];
+  expect(items.map((item) => item.id)).toEqual(
+    ids.slice(0, 3).map((id) => "cz.jooble.org:" + id),
+  );
+});
+
+test.each([
+  { cities: ["Plzeň"], location: "Plzeň" },
+  { cities: [], location: "Czech Republic" },
+])("Jooble searches $location", async ({ cities, location }) => {
+  vi.stubEnv("JOOBLE_API_KEY", "fixture");
+  io.input.mockReturnValue({ sources: ["cz.jooble.org"], cities });
+  io.request.mockResolvedValue(Response.json({ jobs: [] }));
+  await import("../src/main.js");
+  expect(JSON.parse(io.request.mock.calls[0][1].body).location).toBe(location);
 });
