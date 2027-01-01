@@ -1356,3 +1356,48 @@ test.each([
   const page = await descriptionRun(urls.map((location) => ({ location })));
   expect(page.children).toBeUndefined();
 });
+
+test("Jobs.cz checks hybrid workplaces before the Prague cap", async () => {
+  io.input.mockReturnValue({
+    sources: ["jobs.cz"],
+    groupDataBi: true,
+    searchQueries: ["data"],
+    maxItemsPerSource: 1,
+  });
+  const first = {
+    title: role,
+    url: vacancy,
+    description_text: "Join us! Lokalita: Brno, Hybrid, HPP Build data.",
+  };
+  const second = {
+    title: role,
+    url: "https://www.jobs.cz/rpd/43/",
+    description_text: "Lokalita: Praha, Hybrid, HPP Build data.",
+  };
+  io.call.mockResolvedValue({ defaultDatasetId: "fixture" });
+  io.items
+    .mockResolvedValueOnce({ items: [first] })
+    .mockResolvedValueOnce({ items: [second] });
+  await import("../src/main.js");
+  expect(io.call).toHaveBeenCalledTimes(2);
+  expect(io.data.mock.calls[0][0]).toMatchObject([
+    { url: second.url, location: "Praha" },
+  ]);
+});
+
+test.each([
+  ["Our team often visits Brno.", null, null],
+  ["Lokalita: Praha, Hybrid, HPP", "Brno", "Brno"],
+  ["Lokalita: Praha\nLokalita: Brno", null, null],
+  ["Lokalita: Brno, Hybrid, HPP", null, "Brno"],
+])("Jobs.cz respects location evidence in %s", async (text, location, city) => {
+  const page = await descriptionRun([], { description_text: text, location });
+  const names = page.properties.Location.rich_text;
+  expect(names.map((part) => part.text.content)).toEqual(city ? [city] : []);
+});
+
+test("Jobs.cz reads a labelled workplace from a verified detail", async () => {
+  const detail = marked("<p>Místo výkonu práce: Brno</p>");
+  const page = await descriptionRun([detail], { location: null });
+  expect(page.properties.Location.rich_text[0].text.content).toBe("Brno");
+});
