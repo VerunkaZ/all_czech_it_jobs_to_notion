@@ -314,6 +314,18 @@ async function readDataset(datasetId: string): Promise<StoreItem[]> {
   return items;
 }
 
+// Jobs.cz can flatten a labelled workplace into a single paragraph.
+function jobsWorkplace(text: string | null) {
+  if (!text) return null;
+  const labels = text.split(
+    /(?:^|[\s.!?])(?:lokalita|místo výkonu práce|místo pracoviště)[ \t]*:[ \t]*/iu,
+  );
+  if (labels.length !== 2) return null;
+  const value = labels[1].split(/\n|,[ \t]*hybrid\b/iu)[0].trim();
+  const city = /^\p{Lu}[\p{L}-]*(?: (?:\p{Lu}[\p{L}-]*|nad|pod|u|v)){0,4}$/u;
+  return city.test(value) ? value : null;
+}
+
 /**
  * Maps a raw item from a store Actor into our JobOffer shape.
  * Field names differ per Actor, so this reads the common candidates.
@@ -336,17 +348,21 @@ function toOffer(
   const cleaned = rawCompany ? rawCompany.replace(label, "").trim() : "";
   // Placeholder text like "...kde jinde." is not a company name.
   const company = cleaned && !cleaned.startsWith("...") ? cleaned : null;
+  const description = descriptionFields(item);
+  let location = item.location ?? item.city ?? null;
+  if (source === "jobs.cz" && !location?.trim())
+    location = jobsWorkplace(description.descriptionText);
   return {
     id: canonicalId(url),
     source,
     title,
     company,
-    location: item.location ?? item.city ?? null,
+    location,
     salary: item.salary ?? item.salaryText ?? null,
     url,
     query: item.query ?? query,
     scrapedAt: new Date().toISOString(),
-    ...descriptionFields(item),
+    ...description,
   };
 }
 /** Fetch every public offer detail and follow at most one redirect. No scripts, cookies, or credentials. */
@@ -515,6 +531,8 @@ export async function enrichOffersForNotion(
         ? offer
         : undefined,
     );
+    if (offer.source === "jobs.cz" && !offer.location?.trim())
+      offer.location = jobsWorkplace(offer.descriptionText);
     if (offer.descriptionText) delete offer.descriptionIssue;
   }
 
