@@ -69,7 +69,7 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
   }
   const report = sourceWork.getStore()?.report;
   if (report) {
-    report.apiRows = jobs.length;
+    report.apiRows = (report.apiRows ?? 0) + jobs.length;
     if (jobs.length && !offers.size) report.reason = "all_rows_rejected";
   }
   return [...offers.values()];
@@ -78,6 +78,7 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
 export async function runJooble(
   searchQueries: string[],
   cities: string[],
+  queryLimit?: number,
   apiKey = process.env.JOOBLE_API_KEY,
   request: typeof fetch = fetch,
 ): Promise<JobOffer[]> {
@@ -99,7 +100,12 @@ export async function runJooble(
     response = await request(ENDPOINT + encodeURIComponent(key), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ keywords: query, location, page: 1 }),
+      body: JSON.stringify({
+        keywords: query,
+        location,
+        page: 1,
+        ResultOnPage: queryLimit,
+      }),
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
     });

@@ -91,6 +91,7 @@ export async function runCocuma(
   maxPages: number,
   maxItems: number,
   cities: string[],
+  queryLimit?: number,
 ): Promise<JobOffer[]> {
   const all: JobOffer[] = [];
   for (const query of queries) {
@@ -106,6 +107,7 @@ export async function runCocuma(
         seenUrls.add(offer.url);
         if (!matchesCity(offer, cities)) continue;
         perQuery.push(offer);
+        if (queryLimit && perQuery.length >= queryLimit) break;
       }
     }
     all.push(...perQuery);

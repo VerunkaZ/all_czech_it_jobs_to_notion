@@ -58,7 +58,9 @@ async function searchByQuery(
   maxItems: number,
   accepts: (offer: JobOffer) => boolean,
   cities: string[] = [],
+  queryLimit?: number,
 ): Promise<JobOffer[]> {
+  const downloaded = new Map<string, number>();
   const offers: JobOffer[] = [];
   const eligible = new Set<string>();
   // Search selected cities first, then use remaining slots for remote or unlisted workplaces.
@@ -70,8 +72,10 @@ async function searchByQuery(
     queries.map((query) => ({ query, location })),
   );
   for (const { query, location } of searches) {
-    const remaining = maxItems - eligible.size;
-    if (remaining <= 0 || !reserveRequest()) break;
+    const used = downloaded.get(query) ?? 0;
+    const remaining = queryLimit ? queryLimit - used : maxItems - eligible.size;
+    if (remaining <= 0) continue;
+    if (!reserveRequest()) break;
     try {
       const run =
         source === "jobs.cz"
@@ -87,7 +91,8 @@ async function searchByQuery(
             });
       const items = await readDataset(run.defaultDatasetId);
       log.info(`${source} "${query}": ${items.length} items`);
-      for (const item of items) {
+      if (queryLimit) downloaded.set(query, used + items.length);
+      for (const item of queryLimit ? items.slice(0, remaining) : items) {
         const offer = toOffer(source, item, "", query);
         if (!offer.url) continue;
         offers.push(offer);
@@ -107,8 +112,16 @@ export function runJobsCz(
   maxItems: number,
   accepts: (offer: JobOffer) => boolean,
   cities: string[] = [],
+  queryLimit?: number,
 ) {
-  return searchByQuery("jobs.cz", queries, maxItems, accepts, cities);
+  return searchByQuery(
+    "jobs.cz",
+    queries,
+    maxItems,
+    accepts,
+    cities,
+    queryLimit,
+  );
 }
 
 export function runProfesiaCz(
@@ -126,12 +139,15 @@ export function runProfesiaCz(
 export async function runStartupJobs(
   queries: string[],
   maxItems: number,
+  queryLimit?: number,
 ): Promise<JobOffer[]> {
+  const searchQueries = [...new Set(queries)];
+  if (queryLimit && !searchQueries.length) return [];
   if (!reserveRequest()) return [];
   const run = await callChild(STARTUPJOBS_CZ_ACTOR, {
-    searchQueries: [...new Set(queries)],
-    maxItems,
-    maxItemsPerSearch: maxItems,
+    searchQueries,
+    maxItems: queryLimit ? queryLimit * searchQueries.length : maxItems,
+    maxItemsPerSearch: queryLimit ?? maxItems,
     includeDetails: false,
     includeCompanyInfo: false,
     includeEmployerRating: false,

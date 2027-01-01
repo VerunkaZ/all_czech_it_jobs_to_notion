@@ -163,6 +163,13 @@
       "minimum": 1,
       "maximum": 500
     },
+    "maxItemsPerQuery": {
+      "title": "Max items per search query",
+      "type": "integer",
+      "description": "Optional candidate limit per distinct search term on supported sources. May increase paid searches. Leave empty to keep existing search limits.",
+      "minimum": 1,
+      "maximum": 500
+    },
     "maxCollectionSeconds": {
       "title": "Collection time limit (seconds)",
       "type": "integer",

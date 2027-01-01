@@ -3,6 +3,7 @@ import {
   countRequest,
   CollectionStopped,
   failureReason,
+  recordSourceError,
   type CollectionLimit,
   type SourceWork,
 } from "./source-work.js";
@@ -201,7 +202,13 @@ const enabledGroups = useRoleDefaults
   : groupNames.filter((g) => input[g as keyof Input] === true);
 const keywords = activeKeywords(enabledGroups, customKeywords);
 
-// Enforce a single result budget per parser, not per search term.
+const queryLimit = input.maxItemsPerQuery;
+if (
+  queryLimit !== undefined &&
+  (!Number.isSafeInteger(queryLimit) || queryLimit < 1 || queryLimit > 500)
+) {
+  throw new Error("maxItemsPerQuery must be an integer from 1 to 500");
+}
 if (
   !Number.isSafeInteger(maxItemsPerSource) ||
   maxItemsPerSource < 1 ||
@@ -224,6 +231,26 @@ const effectiveSources: JobOffer["source"][] = manualIndeed
   : [...new Set<JobOffer["source"]>(sources)];
 const indeedPreview = manualIndeed && input.indeedExportWriteToNotion !== true;
 const uniqueQueries = [...new Set(searchQueries)];
+
+async function byQuery(
+  terms: string[],
+  search: (queries: string[], limit: number) => Promise<JobOffer[]>,
+) {
+  if (queryLimit === undefined) return search(terms, sourceLimit);
+  const offers: JobOffer[] = [];
+  for (const term of uniqueQueries) {
+    if (sourceWork.getStore()?.report.limitedBy) break;
+    try {
+      const rows = await search([term], queryLimit);
+      offers.push(...rows.slice(0, queryLimit));
+    } catch (error) {
+      if (!offers.length) throw error;
+      if (!(error instanceof CollectionStopped)) recordSourceError(error);
+      break;
+    }
+  }
+  return offers;
+}
 const jobs: ReadonlyArray<{
   sources: ReadonlyArray<JobOffer["source"]>;
   run: () => Promise<JobOffer[]>;
@@ -239,11 +266,21 @@ const jobs: ReadonlyArray<{
   },
   {
     sources: ["jobs.cz"],
-    run: () => runJobsCz(uniqueQueries, sourceLimit, countsTowardLimit, cities),
+    run: () =>
+      runJobsCz(
+        uniqueQueries,
+        sourceLimit,
+        countsTowardLimit,
+        cities,
+        queryLimit,
+      ),
   },
   {
     sources: ["profesia.cz"],
-    run: () => runProfesiaCz(uniqueQueries, sourceLimit, countsTowardLimit),
+    run: () =>
+      byQuery(uniqueQueries, (terms, limit) =>
+        runProfesiaCz(terms, limit, countsTowardLimit),
+      ),
   },
   {
     sources: ["getjob.cz"],
@@ -264,33 +301,45 @@ const jobs: ReadonlyArray<{
   },
   {
     sources: ["startupjobs.cz"],
-    run: () => runStartupJobs(searchQueries, sourceLimit),
+    run: () => runStartupJobs(searchQueries, sourceLimit, queryLimit),
   },
   {
     sources: ["linkedin.com"],
-    run: () => runLinkedInJobs(searchQueries, sourceLimit, cities),
+    run: () =>
+      byQuery(searchQueries, (terms, limit) =>
+        runLinkedInJobs(terms, limit, cities),
+      ),
   },
   {
     sources: ["glassdoor.com"],
     run: () =>
-      runGlassdoorJobs(uniqueQueries, sourceLimit, [...new Set(cities)]),
+      byQuery(uniqueQueries, (terms, limit) =>
+        runGlassdoorJobs(terms, limit, [...new Set(cities)]),
+      ),
   },
   {
     sources: ["cooljobs.eu"],
     run: () => runCooljobs(sourceLimit, acceptsCandidate),
   },
   { sources: ["jobsik.cz"], run: () => runJobsik(sourceLimit) },
-  { sources: ["jobstack.it"], run: () => runJobstack(searchQueries) },
+  {
+    sources: ["jobstack.it"],
+    run: () => runJobstack(searchQueries, queryLimit),
+  },
   { sources: ["inwork.cz"], run: () => runInwork() },
   {
     sources: ["cocuma.cz"],
-    run: () => runCocuma(uniqueQueries, 1, sourceLimit, cities),
+    run: () => runCocuma(uniqueQueries, 1, sourceLimit, cities, queryLimit),
   },
   { sources: ["prace-brigady.cz"], run: () => runPraceBrigady() },
   { sources: ["jenfirmy.cz"], run: () => runJenFirmy() },
   { sources: ["prace.katalog.cz"], run: () => runPraceKatalog() },
   { sources: ["tip-prace.cz"], run: () => runTipPrace(sourceLimit) },
-  { sources: ["cz.jooble.org"], run: () => runJooble(searchQueries, cities) },
+  {
+    sources: ["cz.jooble.org"],
+    run: () =>
+      byQuery(searchQueries, (terms) => runJooble(terms, cities, queryLimit)),
+  },
   {
     sources: ["asociace.ai"],
     run: () => runAsociaceAi(fetchText, sourceLimit, acceptsLegacyOffer),
