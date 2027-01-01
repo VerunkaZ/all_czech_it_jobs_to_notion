@@ -1525,3 +1525,35 @@ test("Jobstack limits a shared category once", async () => {
   expect(io.request).toHaveBeenCalledTimes(1);
   expect(io.data.mock.calls[0][0]).toHaveLength(1);
 });
+
+test("Cocuma caps each listing even when a page has more rows", async () => {
+  io.input.mockReturnValue({
+    sources: ["cocuma.cz"],
+    searchQueries: ["data", "sql"],
+    maxItemsPerQuery: 1,
+  });
+  const html = [123, 456]
+    .map(
+      (id) =>
+        `<a class="job-thumbnail" href="/job/${id}/">
+          <p class="job-thumbnail-title">Data Engineer</p></a>`,
+    )
+    .join("");
+  io.request.mockImplementation(async () => new Response(html));
+  await import("../src/main.js");
+  expect(quality("cocuma.cz").returned).toBe(2);
+});
+
+test("Jobs.cz fallback shares raw capacity with the city pass", async () => {
+  io.input.mockReturnValue({
+    sources: ["jobs.cz"],
+    searchQueries: ["data"],
+    maxItemsPerQuery: 2,
+  });
+  io.call.mockResolvedValue({ defaultDatasetId: "fixture" });
+  io.items.mockResolvedValue({
+    items: [{ url: vacancy, title: "Other", location: "Plzeň" }],
+  });
+  await import("../src/main.js");
+  expect(io.call.mock.calls.map(([, p]) => p.results_wanted)).toEqual([2, 1]);
+});
