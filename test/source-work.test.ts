@@ -1438,3 +1438,90 @@ test.each([
   await import("../src/main.js");
   expect(JSON.parse(io.request.mock.calls[0][1].body).location).toBe(location);
 });
+
+test.each([0, -1, 1.5, 501])("rejects maxItemsPerQuery %s early", async (n) => {
+  io.input.mockReturnValue({ sources: ["jobs.cz"], maxItemsPerQuery: n });
+  await expect(import("../src/main.js")).rejects.toThrow(/maxItemsPerQuery/);
+  expect(io.call).not.toHaveBeenCalled();
+  expect(io.request).not.toHaveBeenCalled();
+});
+
+test.each(["jobs.cz", "profesia.cz", "linkedin.com", "glassdoor.com"])(
+  "%s keeps query and retention limits independent",
+  async (source) => {
+    io.input.mockReturnValue({
+      sources: [source],
+      searchQueries: ["data", "sql", "data"],
+      groupDataBi: true,
+      cities: ["Praha", "Plzeň"],
+      maxItemsPerSource: 1,
+      maxItemsPerQuery: 2,
+    });
+    io.call.mockResolvedValue({ defaultDatasetId: "fixture" });
+    io.items.mockImplementation(async () => ({
+      items: [1, 2].map((id) => ({
+        title: "Data Analyst",
+        location: "Praha",
+        url: "https://example.org/" + io.call.mock.calls.length + "/" + id,
+      })),
+    }));
+    await import("../src/main.js");
+    const calls = io.call.mock.calls.map(([, p]) => p);
+    const terms = calls.map((p) => p.keyword ?? p.searchQuery ?? p.titles[0]);
+    expect(terms).toEqual(["data", "sql"]);
+    const sizes = calls.map((p) => p.results_wanted ?? p.rows ?? p.maxItems);
+    expect(sizes).toEqual([2, 2]);
+    expect(io.data.mock.calls[0][0]).toHaveLength(1);
+  },
+);
+
+test("StartupJobs receives both limits for distinct searches", async () => {
+  io.input.mockReturnValue({
+    sources: ["startupjobs.cz"],
+    searchQueries: ["data", "sql", "data"],
+    maxItemsPerSource: 1,
+    maxItemsPerQuery: 3,
+  });
+  io.call.mockResolvedValue({ defaultDatasetId: "fixture" });
+  io.items.mockResolvedValue({ items: [] });
+  await import("../src/main.js");
+  expect(io.call.mock.calls[0][1]).toMatchObject({
+    searchQueries: ["data", "sql"],
+    maxItems: 6,
+    maxItemsPerSearch: 3,
+  });
+});
+
+test("Jooble limits each query and stops at the run budget", async () => {
+  vi.stubEnv("JOOBLE_API_KEY", "fixture");
+  io.input.mockReturnValue({
+    sources: ["cz.jooble.org"],
+    searchQueries: ["data", "sql", "python"],
+    maxCollectionRequests: 2,
+    maxItemsPerQuery: 3,
+  });
+  io.request.mockImplementation(async () => Response.json({ jobs: [] }));
+  await import("../src/main.js");
+  const bodies = io.request.mock.calls.map(([, p]) => JSON.parse(p.body));
+  expect(bodies).toMatchObject([
+    { keywords: "data", ResultOnPage: 3 },
+    { keywords: "sql", ResultOnPage: 3 },
+  ]);
+  expect(quality("cz.jooble.org").limitedBy).toBe("request_limit");
+});
+
+test("Jobstack limits a shared category once", async () => {
+  io.input.mockReturnValue({
+    sources: ["jobstack.it"],
+    searchQueries: ["data engineer", "bi developer"],
+    groupDataBi: true,
+    maxItemsPerQuery: 1,
+  });
+  const html = [123, 456]
+    .map((id) => `<a href="/it-job/data-engineer/${id}">Data Engineer</a>`)
+    .join("");
+  io.request.mockImplementation(async () => new Response(html));
+  await import("../src/main.js");
+  expect(io.request).toHaveBeenCalledTimes(1);
+  expect(io.data.mock.calls[0][0]).toHaveLength(1);
+});

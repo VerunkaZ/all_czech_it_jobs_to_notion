@@ -108,7 +108,11 @@ export async function runJooble(
   }
   if (!response.ok) throw new Error(`Jooble: HTTP ${response.status}.`);
   // Node 22+ exposes the original number token before JS rounding loses IDs.
-  function exactId(name: string, value: unknown, context?: { source?: string }) {
+  function exactId(
+    name: string,
+    value: unknown,
+    context?: { source?: string },
+  ) {
     if (name === "id" && typeof value === "number")
       return context?.source ?? value;
     return value;
