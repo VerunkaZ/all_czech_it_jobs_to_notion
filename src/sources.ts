@@ -224,7 +224,7 @@ export async function runGlassdoorJobs(
       const run = await callChild(GLASSDOOR_JOBS_ACTOR, {
         keyword: query,
         maxItems: remaining,
-        baseUrl: "https://www.glassdoor.com",
+        country: "https://www.glassdoor.com",
         location,
       });
       const items = await readDataset(run.defaultDatasetId);

@@ -23,7 +23,7 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
         : clean(row.id);
     const title = clean(row.title);
     const link = clean(row.link);
-    if (!/^[1-9]\d*$/u.test(code)) {
+    if (!/^-?[1-9]\d*$/u.test(code)) {
       countScreening("invalidId");
       continue;
     }
@@ -77,6 +77,7 @@ export function parseJoobleResults(value: unknown, query: string): JobOffer[] {
 
 export async function runJooble(
   searchQueries: string[],
+  cities: string[],
   apiKey = process.env.JOOBLE_API_KEY,
   request: typeof fetch = fetch,
 ): Promise<JobOffer[]> {
@@ -90,13 +91,15 @@ export async function runJooble(
   if (!queries.length) return [];
   // One API request and only page one. Never log the request URL, which contains the key.
   const query = queries.join(", ");
+  const areas = [...new Set(cities.map(clean).filter(Boolean))];
+  const location = areas.length === 1 ? areas[0] : "Czech Republic";
   let response: Response;
   countRequest("listing");
   try {
     response = await request(ENDPOINT + encodeURIComponent(key), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ keywords: query, page: "1" }),
+      body: JSON.stringify({ keywords: query, location, page: 1 }),
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
     });
@@ -104,8 +107,17 @@ export async function runJooble(
     throw new Error("Jooble: request failed.");
   }
   if (!response.ok) throw new Error(`Jooble: HTTP ${response.status}.`);
-  const value: unknown = await response.json().catch(() => {
+  // Node 22+ exposes the original number token before JS rounding loses IDs.
+  function exactId(name: string, value: unknown, context?: { source?: string }) {
+    if (name === "id" && typeof value === "number")
+      return context?.source ?? value;
+    return value;
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(await response.text(), exactId);
+  } catch {
     throw new Error("Jooble: invalid JSON response.");
-  });
+  }
   return parseJoobleResults(value, query);
 }
