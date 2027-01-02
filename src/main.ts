@@ -303,7 +303,10 @@ const jobs: ReadonlyArray<{
   {
     sources: ["titans.cz", "join.titans.eu"],
     run: () =>
-      runTitans(sourceLimit, shouldBackfill ? new Set() : existingNotionUrls),
+      runTitans(
+        sourceLimit * 10,
+        shouldBackfill ? new Set() : existingNotionUrls,
+      ),
   },
   {
     sources: ["startupjobs.cz"],
@@ -321,21 +324,21 @@ const jobs: ReadonlyArray<{
     sources: ["linkedin.com"],
     run: () =>
       byQuery(searchQueries, (terms, limit) =>
-        runLinkedInJobs(terms, limit, cities),
+        runLinkedInJobs(terms, limit, cities, countsTowardLimit),
       ),
   },
   {
     sources: ["glassdoor.com"],
     run: () =>
       byQuery(uniqueQueries, (terms, limit) =>
-        runGlassdoorJobs(terms, limit, [...new Set(cities)]),
+        runGlassdoorJobs(terms, limit, [...new Set(cities)], countsTowardLimit),
       ),
   },
   {
     sources: ["cooljobs.eu"],
     run: () => runCooljobs(sourceLimit, acceptsCandidate),
   },
-  { sources: ["jobsik.cz"], run: () => runJobsik(sourceLimit) },
+  { sources: ["jobsik.cz"], run: () => runJobsik(sourceLimit * 10) },
   {
     sources: ["jobstack.it"],
     run: () => runJobstack(searchQueries, queryLimit),
@@ -343,12 +346,13 @@ const jobs: ReadonlyArray<{
   { sources: ["inwork.cz"], run: () => runInwork() },
   {
     sources: ["cocuma.cz"],
-    run: () => runCocuma(uniqueQueries, 1, sourceLimit, cities, queryLimit),
+    run: () =>
+      runCocuma(uniqueQueries, 1, sourceLimit * 10, cities, queryLimit),
   },
   { sources: ["prace-brigady.cz"], run: () => runPraceBrigady() },
   { sources: ["jenfirmy.cz"], run: () => runJenFirmy() },
   { sources: ["prace.katalog.cz"], run: () => runPraceKatalog() },
-  { sources: ["tip-prace.cz"], run: () => runTipPrace(sourceLimit) },
+  { sources: ["tip-prace.cz"], run: () => runTipPrace(sourceLimit * 10) },
   {
     sources: ["cz.jooble.org"],
     run: () =>
@@ -620,7 +624,13 @@ async function collectSource(
     }
     report.status = "failed";
     report.reason ??= failureReason(error);
-    log.warning("SOURCE_RESULT " + source + ": failed " + report.reason);
+    log.warning(
+      "SOURCE_RESULT " +
+        source +
+        ": failed " +
+        report.reason +
+        (error instanceof Error ? " (" + error.message + ")" : ""),
+    );
     return [];
   } finally {
     report.collectionMs = Math.round(performance.now() - started);

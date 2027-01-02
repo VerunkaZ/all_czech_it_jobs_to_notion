@@ -5,6 +5,7 @@ import {
   recordSourceError,
 } from "./source-work.js";
 import { Actor, log } from "apify";
+import { load } from "cheerio";
 import type { JobOffer } from "./types.js";
 import { canonicalId } from "./canonical.js";
 import { descriptionFields, missingReasons } from "./description.js";
@@ -61,6 +62,8 @@ async function searchByQuery(
   queryLimit?: number,
 ): Promise<JobOffer[]> {
   const downloaded = new Map<string, number>();
+  let rawDownloaded = 0;
+  const rawCap = maxItems * 10;
   const offers: JobOffer[] = [];
   const eligible = new Set<string>();
   // Search selected cities first, then use remaining slots for remote or unlisted workplaces.
@@ -74,7 +77,10 @@ async function searchByQuery(
   for (const { query, location } of searches) {
     const used = downloaded.get(query) ?? 0;
     const remaining = queryLimit ? queryLimit - used : maxItems - eligible.size;
-    if (remaining <= 0) continue;
+    if (remaining <= 0 || rawDownloaded >= rawCap) continue;
+    const batch = queryLimit
+      ? remaining
+      : Math.min(rawCap - rawDownloaded, remaining);
     if (!reserveRequest()) break;
     try {
       const run =
@@ -82,14 +88,15 @@ async function searchByQuery(
           ? await callChild(JOBS_CZ_ACTOR, {
               keyword: query,
               ...(location ? { location } : {}),
-              results_wanted: remaining,
+              results_wanted: batch,
               collectDetails: true,
             })
           : await callChild(PROFESIA_CZ_ACTOR, {
               searchQuery: query,
-              maxItems: remaining,
+              maxItems: batch,
             });
       const items = await readDataset(run.defaultDatasetId);
+      rawDownloaded += items.length;
       log.info(`${source} "${query}": ${items.length} items`);
       if (queryLimit) downloaded.set(query, used + items.length);
       for (const item of queryLimit ? items.slice(0, remaining) : items) {
@@ -150,8 +157,8 @@ export async function runStartupJobs(
   if (!reserveRequest()) return [];
   const run = await callChild(STARTUPJOBS_CZ_ACTOR, {
     searchQueries,
-    maxItems: queryLimit ? queryLimit * searchQueries.length : maxItems,
-    maxItemsPerSearch: queryLimit ?? maxItems,
+    maxItems: queryLimit ? queryLimit * searchQueries.length : maxItems * 10,
+    maxItemsPerSearch: queryLimit ?? maxItems * 10,
     includeDetails: false,
     includeCompanyInfo: false,
     includeEmployerRating: false,
@@ -174,21 +181,25 @@ export async function runLinkedInJobs(
   queries: string[],
   maxItems: number,
   cities: string[],
+  accepts: (offer: JobOffer) => boolean = () => true,
 ): Promise<JobOffer[]> {
   const offers: JobOffer[] = [];
+  const eligible = new Set<string>();
   // Every returned row is charged, including repeats across searches.
+  // The limit counts relevant offers; raw rows are capped at 10x the limit.
   let downloaded = 0;
+  const rawCap = maxItems * 10;
   const locations = cities.length > 0 ? cities : ["Czech Republic"];
 
   for (const query of queries) {
     for (const location of locations) {
-      const remaining = maxItems - downloaded;
-      if (remaining <= 0) return offers;
+      const remaining = maxItems - eligible.size;
+      if (remaining <= 0 || downloaded >= rawCap) return offers;
       if (!reserveRequest()) return offers;
       const run = await callChild(LINKEDIN_JOBS_ACTOR, {
         titles: [query],
         locations: [location],
-        rows: remaining,
+        rows: Math.min(rawCap - downloaded, remaining),
         companyProfile: false,
         enrichCompany: false,
       });
@@ -214,9 +225,11 @@ export async function runLinkedInJobs(
           "",
           query,
         );
-        if (offer.url && !offers.some((existing) => existing.id === offer.id))
+        if (offer.url && !offers.some((existing) => existing.id === offer.id)) {
           offers.push(offer);
-        if (offers.length >= maxItems) return offers;
+          if (accepts(offer)) eligible.add(offer.id);
+        }
+        if (eligible.size >= maxItems) return offers;
       }
     }
   }
@@ -231,10 +244,14 @@ export async function runGlassdoorJobs(
   queries: string[],
   maxItems: number,
   cities: string[],
+  accepts: (offer: JobOffer) => boolean = () => true,
 ): Promise<JobOffer[]> {
   const offers: JobOffer[] = [];
+  const eligible = new Set<string>();
   // Every returned row is charged, including repeats across searches.
+  // The limit counts relevant offers; raw rows are capped at 10x the limit.
   let downloaded = 0;
+  const rawCap = maxItems * 10;
   // Glassdoor resolves locations by their English names; the Czech
   // spelling ("Praha") matches nothing and returns zero rows.
   const englishNames: Record<string, string> = {
@@ -250,13 +267,13 @@ export async function runGlassdoorJobs(
 
   for (const query of queries) {
     for (const location of locations) {
-      const remaining = maxItems - downloaded;
-      if (remaining <= 0) return offers;
+      const remaining = maxItems - eligible.size;
+      if (remaining <= 0 || downloaded >= rawCap) return offers;
       if (!reserveRequest()) return offers;
       const run = await callChild(GLASSDOOR_JOBS_ACTOR, {
         keywords: query,
         location,
-        limit: remaining,
+        limit: Math.min(rawCap - downloaded, remaining),
       });
       const items = await readDataset(run.defaultDatasetId);
       downloaded += items.length;
@@ -265,9 +282,11 @@ export async function runGlassdoorJobs(
       );
       for (const item of items) {
         const offer = toGlassdoorOffer(item, query);
-        if (offer.url && !offers.some((existing) => existing.id === offer.id))
+        if (offer.url && !offers.some((existing) => existing.id === offer.id)) {
           offers.push(offer);
-        if (offers.length >= maxItems) return offers;
+          if (accepts(offer)) eligible.add(offer.id);
+        }
+        if (eligible.size >= maxItems) return offers;
       }
     }
   }
@@ -319,10 +338,23 @@ function toGlassdoorOffer(item: StoreItem, query: string): JobOffer {
           pay.period ?? "",
         )}`.trim()
       : undefined;
+  const rawDescription =
+    typeof item.description_text === "string"
+      ? item.description_text
+      : typeof item.description === "string"
+        ? item.description
+        : undefined;
+  const descriptionText = rawDescription
+    ? load(rawDescription)("body")
+        .text()
+        .replace(/\n{3,}/g, "\n\n")
+        .trim()
+    : undefined;
   return toOffer(
     "glassdoor.com",
     {
       ...item,
+      ...(descriptionText ? { description_text: descriptionText } : {}),
       title: item.title ?? item.jobTitle ?? item.position ?? item.name,
       company:
         item.company ??

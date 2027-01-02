@@ -39,22 +39,23 @@ const sources = {
 };
 
 test.each(Object.entries(sources))(
-  "%s counts every downloaded row, including repeats, toward the limit",
+  "%s counts relevant offers toward the limit, repeats only toward the raw cap",
   async (_source, run) => {
-    // Each search returns the same three rows, so only the raw count reaches five.
+    // Each search returns the same three rows; repeats do not fill the
+    // relevant limit, so every query still runs with two slots open.
     io.items.mockImplementation(async () => ({
       items: [row(1), row(2), row(3)].slice(0, requested().at(-1)),
     }));
     await run();
-    expect(requested()).toEqual([5, 2]);
+    expect(requested()).toEqual([5, 2, 2]);
   },
 );
 
-test("startupjobs.cz caps the whole run, not only each keyword", async () => {
+test("startupjobs.cz fetches up to 10x raw rows so the limit can count relevant offers", async () => {
   io.items.mockResolvedValue({ items: [] });
   await runStartupJobs(queries, 5);
   expect(io.call.mock.calls[0][1]).toMatchObject({
-    maxItems: 5,
-    maxItemsPerSearch: 5,
+    maxItems: 50,
+    maxItemsPerSearch: 50,
   });
 });

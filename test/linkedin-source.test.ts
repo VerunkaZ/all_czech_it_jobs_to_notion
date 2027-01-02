@@ -165,8 +165,8 @@ describe("LinkedIn Store Actor source", () => {
     expect(mocks.call.mock.calls).toEqual([
       call("data engineer", "Praha", 3),
       call("data engineer", "Brno", 2),
-      call("data analyst", "Praha", 1),
-      call("data analyst", "Brno", 1),
+      call("data analyst", "Praha", 2),
+      call("data analyst", "Brno", 2),
     ]);
     expect(offers.map((offer) => offer.id)).toEqual([
       "linkedin.com:123",

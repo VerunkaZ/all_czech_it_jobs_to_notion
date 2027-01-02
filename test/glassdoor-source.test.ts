@@ -32,6 +32,7 @@ describe("Glassdoor Store Actor source", () => {
           location: { name: "Praha" },
           pay: { min: 80000, max: 100000, currency: "CZK", period: "MONTHLY" },
           url: "https://www.glassdoor.com/job-listing/data-engineer-123",
+          description: "<p>Build <b>pipelines</b>.</p><p>SQL daily.</p>",
         },
         {
           title: "Data Engineer duplicate",
@@ -62,6 +63,7 @@ describe("Glassdoor Store Actor source", () => {
         company: "Example Co",
         location: "Praha",
         salary: "80000–100000 CZK / MONTHLY",
+        descriptionText: "Build pipelines.\nSQL daily.",
         query: "data engineer",
       },
       {

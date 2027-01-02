@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import type { JobOffer } from "../types.js";
 import { canonicalId } from "../canonical.js";
-import { fetchTextViaProxy } from "./fetch.js";
+import { fetchText } from "./fetch.js";
 
 /**
  * Parser for https://www.inwork.cz/prace/vse/vse/vse/informacni-technologie/ (IT category, page 1 only).
@@ -81,7 +81,7 @@ export function parseInworkListing(html: string, query: string): JobOffer[] {
 }
 
 export async function runInwork(): Promise<JobOffer[]> {
-  // Direct requests get HTTP 403 from inwork.cz, so the page is fetched through the Apify proxy.
-  const html = await fetchTextViaProxy(INWORK_URL);
+  // Fetched through fetchText so the shared datacenter proxy applies when inwork.cz is in proxySources.
+  const html = await fetchText(INWORK_URL);
   return parseInworkListing(html, "inwork.cz/it");
 }
