@@ -51,7 +51,7 @@ describe("Glassdoor Store Actor source", () => {
 
     expect(mocks.call).toHaveBeenCalledExactlyOnceWith(
       "valig/glassdoor-jobs-scraper",
-      { keywords: "data engineer", location: "Praha", limit: 2 },
+      { keywords: "data engineer", location: "Prague", limit: 2 },
     );
     expect(mocks.listItems).toHaveBeenCalledTimes(1);
     expect(offers).toMatchObject([

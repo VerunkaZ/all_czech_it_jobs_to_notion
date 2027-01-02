@@ -178,7 +178,18 @@ export async function runLinkedInJobs(
   const offers: JobOffer[] = [];
   // Every returned row is charged, including repeats across searches.
   let downloaded = 0;
-  const locations = cities.length > 0 ? cities : ["Czech Republic"];
+  // Glassdoor resolves locations by their English names; the Czech
+  // spelling ("Praha") matches nothing and returns zero rows.
+  const englishNames: Record<string, string> = {
+    Praha: "Prague",
+    Plzeň: "Pilsen",
+    "České Budějovice": "Ceske Budejovice",
+    "Ústí nad Labem": "Usti nad Labem",
+    "Hradec Králové": "Hradec Kralove",
+  };
+  const locations = (cities.length > 0 ? cities : ["Czech Republic"]).map(
+    (city) => englishNames[city] ?? city,
+  );
 
   for (const query of queries) {
     for (const location of locations) {
@@ -235,7 +246,18 @@ export async function runGlassdoorJobs(
   const offers: JobOffer[] = [];
   // Every returned row is charged, including repeats across searches.
   let downloaded = 0;
-  const locations = cities.length > 0 ? cities : ["Czech Republic"];
+  // Glassdoor resolves locations by their English names; the Czech
+  // spelling ("Praha") matches nothing and returns zero rows.
+  const englishNames: Record<string, string> = {
+    Praha: "Prague",
+    Plzeň: "Pilsen",
+    "České Budějovice": "Ceske Budejovice",
+    "Ústí nad Labem": "Usti nad Labem",
+    "Hradec Králové": "Hradec Kralove",
+  };
+  const locations = (cities.length > 0 ? cities : ["Czech Republic"]).map(
+    (city) => englishNames[city] ?? city,
+  );
 
   for (const query of queries) {
     for (const location of locations) {
