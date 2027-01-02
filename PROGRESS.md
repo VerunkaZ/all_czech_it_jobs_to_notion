@@ -10,6 +10,8 @@ Not verified by a live run yet: inwork/tip-prace collection through the datacent
 
 LinkedIn now searches a city named in both Czech and English (Praha/Prague and the other pairs Glassdoor already mapped) only once, and runs the queries for one city in parallel waves of up to four child runs, keeping query order, the relevant-offer limit, the 10x raw cap and the request budget; one failed query no longer loses the others. Four queries for Praha+Prague drop from eight sequential child runs to four parallel ones. Build, lint, formatting and 335/335 tests passed; no live LinkedIn run verified the timing yet.
 
+Offers are now written incrementally: each finished source joins a serialized write queue (selection with a cross-source claim registry, enrichment, backfill, `DESCRIPTION_COVERAGE`, dataset push, Notion write, per-source `NOTION_SYNC` summary and seen-ID persistence) while the two collection workers continue, so an interrupted run or one source's failed write no longer loses completed sources. The first source to finish wins a cross-source duplicate. Build, lint, formatting and 339/339 tests passed; no live run verified the incremental write yet.
+
 ## Debugging branch at [0034ca1](https://github.com/VerunkaZ/all_czech_it_jobs_to_notion/commit/0034ca10481a1f1b52654b5dee069276151ea8cf)
 
 The branch starts from `main` at `637c525`. Jobs.cz now sends a city before trying an unrestricted search with remaining capacity. LinkedIn accepts additional plain-text field names without a direct detail request. Jobstack reads structured card fields before trying the original parser.

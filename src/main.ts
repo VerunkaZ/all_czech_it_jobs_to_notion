@@ -10,12 +10,7 @@ import {
 import process from "node:process";
 import { Actor, log } from "apify";
 
-import {
-  loadSeenIds,
-  saveSeenIds,
-  filterNew,
-  deduplicateOffers,
-} from "./dedup.js";
+import { loadSeenIds, saveSeenIds, deduplicateOffers } from "./dedup.js";
 import {
   pushToNotion,
   loadExistingPages,
@@ -637,64 +632,33 @@ async function collectSource(
   }
 }
 
-// Two workers share a queue. Completion order must not decide which source wins a duplicate.
-const bySource: JobOffer[][] = [];
-let nextSource = 0;
-async function collectNext() {
-  while (nextSource < jobs.length) {
-    const index = nextSource++;
-    const job = jobs[index];
-    const source = job.sources.find((key) => effectiveSources.includes(key));
-    if (source) bySource[index] = await collectSource(job, source);
-  }
-}
-try {
-  await Promise.all([collectNext(), collectNext()]);
-} finally {
-  await sharedProxy.close();
-}
-if (stoppedBy) {
-  log.warning(
-    "RUN_COLLECTION " +
-      JSON.stringify({ status: "incomplete", reason: stoppedBy, requests }),
-  );
-}
-const collected = bySource.flat();
-
-// A vacancy may appear under several queries or sources. Spend one slot per eligible identity.
-const fresh = new Set(filterNew(collected, seen));
-const matching: JobOffer[] = [];
-const candidates: JobOffer[] = [];
-const distinct = new Set(deduplicateOffers(collected));
-for (const offer of collected) {
-  if (!distinct.has(offer)) reportFor(offer.source).duplicates++;
-}
-for (const offer of distinct) {
-  const report = reportFor(offer.source);
-  const pages = existingIds(offer);
-  const repair = shouldBackfill && pages.length === 1;
-  if (!repair && (pages.length || !fresh.has(offer))) {
-    report.duplicates++;
-    continue;
-  }
-  if (repair) {
-    if (report.backfillCandidates >= sourceLimit) continue;
-    candidates.push(withDescriptionField(offer));
-    report.backfillCandidates++;
-  } else {
-    if (report.matched >= sourceLimit) continue;
-    matching.push(withDescriptionField(offer));
-    report.matched++;
-  }
-  report.kept++;
-}
-log.info(
-  "Collected " +
-    collected.length +
-    " relevant offers, " +
-    matching.length +
-    " new within source limits",
-);
+// Offers are written to Notion as soon as their source finishes collecting,
+// through one serialized queue, so an interrupted run or a failed source
+// cannot lose the sources that already completed. Collection continues in
+// parallel with the queue; the queue alone decides cross-source duplicates:
+// the first source to claim an offer identity writes it, and a later source
+// returning the same offer is counted as a duplicate instead of writing a
+// second page.
+const claimed = new Map<string, string>();
+const claimKeys = (offer: JobOffer) => [
+  canonicalId(offer.id),
+  canonicalId(offer.url),
+  ...(offer.resolvedUrl ? [canonicalId(offer.resolvedUrl)] : []),
+];
+const claimedByOther = (offer: JobOffer) =>
+  claimKeys(offer).some((key) => {
+    const owner = claimed.get(key);
+    return owner !== undefined && owner !== offer.id;
+  });
+const claim = (offer: JobOffer) => {
+  for (const key of claimKeys(offer))
+    if (!claimed.has(key)) claimed.set(key, offer.id);
+};
+const totals = { matching: 0, ready: 0, written: 0, failed: 0 };
+let loggedPreview = false;
+let loggedMissingConfig = false;
+let seenDirty = false;
+let seenPersisted = false;
 
 async function enrich(offers: JobOffer[]) {
   const started = performance.now();
@@ -704,7 +668,6 @@ async function enrich(offers: JobOffer[]) {
     (source) => reportFor(source).detailRequests++,
     (source) => sharedProxy.dispatcherFor(source),
   );
-  await sharedProxy.close();
   timing.enrichmentMs += Math.round(performance.now() - started);
   return result.filter((offer) => {
     if (matchesCity(offer, cities)) return true;
@@ -725,131 +688,306 @@ async function backfill(offer: JobOffer, token: string) {
   return result;
 }
 
-let writtenToNotion: JobOffer[] = [];
-// Exact known posting URLs only. Opt-in, never create a new page in the backfill branch.
-if (shouldBackfill && notionAuthToken && notionDatabaseId && !indeedPreview) {
-  const enriched = await enrich(candidates);
-  const outcomes: Record<string, number> = {};
-  for (const offer of enriched) {
-    const status = await backfill(offer, notionAuthToken);
-    outcomes[status] = (outcomes[status] ?? 0) + 1;
-    if (status === "written") {
-      seen.add(offer.id);
-      seen.add(canonicalId(offer.url));
+// Select, enrich and write one source's offers. Runs only inside the write
+// queue, so claim checks, the seen set and Notion writes never race between
+// the two collection workers. A failure here marks this source partial and
+// leaves the other sources' writes untouched.
+async function processSource(
+  source: JobOffer["source"],
+  collected: JobOffer[],
+) {
+  const report = reportFor(source);
+  const markSeen = (offer: JobOffer) => {
+    seen.add(offer.id);
+    seen.add(canonicalId(offer.url));
+    if (offer.resolvedUrl) seen.add(canonicalId(offer.resolvedUrl));
+    seenDirty = true;
+  };
+  try {
+    // Dedupe inside the source before any selection, then apply the
+    // existing-page, seen and per-source relevant-limit rules.
+    const distinct = deduplicateOffers(collected);
+    report.duplicates += collected.length - distinct.length;
+    const matching: JobOffer[] = [];
+    const candidates: JobOffer[] = [];
+    for (const offer of distinct) {
+      if (claimedByOther(offer)) {
+        report.duplicates++;
+        continue;
+      }
+      const pages = existingIds(offer);
+      const repair = shouldBackfill && pages.length === 1;
+      const alreadySeen =
+        seen.has(offer.id) ||
+        seen.has(canonicalId(offer.url)) ||
+        (offer.resolvedUrl !== undefined &&
+          seen.has(canonicalId(offer.resolvedUrl)));
+      if (!repair && (pages.length || alreadySeen)) {
+        report.duplicates++;
+        continue;
+      }
+      if (repair) {
+        if (report.backfillCandidates >= sourceLimit) continue;
+        candidates.push(withDescriptionField(offer));
+        report.backfillCandidates++;
+      } else {
+        if (report.matched >= sourceLimit) continue;
+        matching.push(withDescriptionField(offer));
+        report.matched++;
+      }
+      claim(offer);
+      report.kept++;
+    }
+    totals.matching += matching.length;
+    if (collected.length)
+      log.info(
+        "Collected " +
+          collected.length +
+          " relevant offers from " +
+          source +
+          ", " +
+          matching.length +
+          " new within source limits",
+      );
+
+    // Exact known posting URLs only. Opt-in, never create a new page in the backfill branch.
+    if (
+      shouldBackfill &&
+      notionAuthToken &&
+      notionDatabaseId &&
+      !indeedPreview &&
+      candidates.length
+    ) {
+      const enriched = await enrich(candidates);
+      const outcomes: Record<string, number> = {};
+      for (const offer of enriched) {
+        if (claimedByOther(offer)) {
+          report.duplicates++;
+          continue;
+        }
+        claim(offer);
+        const status = await backfill(offer, notionAuthToken);
+        outcomes[status] = (outcomes[status] ?? 0) + 1;
+        if (status === "written") markSeen(offer);
+      }
+      log.info("NOTION_BACKFILL " + JSON.stringify(outcomes));
+    }
+
+    if (!matching.length) return;
+    const enriched =
+      notionAuthToken && notionDatabaseId && !indeedPreview
+        ? await enrich(matching)
+        : matching;
+    if (
+      shouldBackfill &&
+      notionAuthToken &&
+      notionDatabaseId &&
+      !indeedPreview
+    ) {
+      for (const offer of deduplicateOffers(enriched).filter(
+        (o) => existingIds(o).length === 1,
+      )) {
+        if (claimedByOther(offer)) continue;
+        if (report.backfillCandidates >= sourceLimit) continue;
+        report.backfillCandidates++;
+        claim(offer);
+        const result = await backfill(offer, notionAuthToken);
+        log.info("NOTION_ALIAS_BACKFILL " + result);
+      }
+    }
+    const ready = enriched.filter(
+      (offer) =>
+        !claimedByOther(offer) &&
+        !seen.has(offer.id) &&
+        !seen.has(canonicalId(offer.url)) &&
+        !(
+          offer.resolvedUrl !== undefined &&
+          seen.has(canonicalId(offer.resolvedUrl))
+        ) &&
+        !existingIds(offer).length,
+    );
+    for (const offer of ready) claim(offer);
+    totals.ready += ready.length;
+    const coverage = new Map<string, JobOffer[]>();
+    for (const offer of ready) {
+      const group = coverage.get(offer.source) ?? [];
+      group.push(offer);
+      coverage.set(offer.source, group);
+    }
+    for (const [coverageSource, group] of coverage) {
+      const reasons = missingReasons(group);
+      const missing = Object.values(reasons).reduce(
+        (sum, count) => sum + count,
+        0,
+      );
+      log.info(
+        "DESCRIPTION_COVERAGE " +
+          coverageSource +
+          ": " +
+          JSON.stringify({
+            complete: group.length - missing,
+            missing,
+            missingReasons: reasons,
+          }),
+      );
+    }
+    if (ready.length) {
+      try {
+        await Actor.pushData(
+          ready.map(
+            ({
+              descriptionText: _descriptionText,
+              descriptionIssue: _issue,
+              ...metadata
+            }) => metadata,
+          ),
+        );
+      } catch (error) {
+        log.warning(
+          "Dataset push failed for " + source + ": " + failureReason(error),
+        );
+      }
+    }
+    if (indeedPreview) {
+      if (!loggedPreview) {
+        log.info("NOTION_SYNC preview_only: no pages written.");
+        loggedPreview = true;
+      }
+    } else if (notionAuthToken && notionDatabaseId) {
+      if (ready.length) {
+        const result = await pushToNotion(
+          ready,
+          notionAuthToken,
+          notionDatabaseId,
+          recordWrite,
+        );
+        totals.written += result.written.length;
+        totals.failed += result.failed;
+        // Mark as seen only the offers written to Notion with complete text;
+        // a card with missing text is pending, not fully processed.
+        for (const job of result.written) {
+          const jobReport = reportFor(job.source);
+          if (buildDescriptionToggle(job)) {
+            markSeen(job);
+            jobReport.writtenWithText++;
+          } else {
+            jobReport.writtenWithoutText++;
+          }
+          jobReport.written++;
+        }
+        const status =
+          result.failed === 0
+            ? "written"
+            : result.created === 0
+              ? "failed"
+              : "partial";
+        const summary =
+          "NOTION_SYNC " +
+          source +
+          " " +
+          status +
+          ": " +
+          result.created +
+          "/" +
+          ready.length +
+          " written, " +
+          result.failed +
+          " failed.";
+        if (result.failed > 0) log.warning(summary);
+        else log.info(summary);
+      }
+    } else if (!loggedMissingConfig) {
+      log.warning(
+        "NOTION_SYNC skipped_missing_config: NOTION_TOKEN or notion_database_id is missing.",
+      );
+      loggedMissingConfig = true;
+    }
+  } catch (error) {
+    if (report.status === "ok") report.status = "partial";
+    report.reason ??= failureReason(error);
+    log.warning("NOTION_SYNC " + source + " failed: " + failureReason(error));
+  } finally {
+    // Persist the seen set after each source that changed it, so an
+    // interrupted run keeps the progress already written to Notion.
+    if (seenDirty && !indeedPreview) {
+      try {
+        await saveSeenIds(seen);
+        seenDirty = false;
+        seenPersisted = true;
+      } catch (error) {
+        log.warning(
+          "Seen IDs could not be saved after " +
+            source +
+            ": " +
+            failureReason(error),
+        );
+      }
     }
   }
-  log.info("NOTION_BACKFILL " + JSON.stringify(outcomes));
 }
 
-if (matching.length === 0) {
-  log.info("NOTION_SYNC skipped_no_matches: no new offers passed the filters.");
-} else {
-  const token = process.env.NOTION_TOKEN;
-  const enriched =
-    token && notionDatabaseId && !indeedPreview
-      ? await enrich(matching)
-      : matching;
-  const ready = filterNew(enriched, seen).filter(
-    (offer) => !existingIds(offer).length,
+let writeChain: Promise<void> = Promise.resolve();
+function enqueueWrite(source: JobOffer["source"], offers: JobOffer[]) {
+  const task = writeChain.then(() => processSource(source, offers));
+  writeChain = task.catch(() => undefined);
+}
+
+// Two workers share a collection queue; each finished source joins the
+// serialized write queue without waiting for its own write to complete.
+let nextSource = 0;
+async function collectNext() {
+  while (nextSource < jobs.length) {
+    const index = nextSource++;
+    const job = jobs[index];
+    const source = job.sources.find((key) => effectiveSources.includes(key));
+    if (source) enqueueWrite(source, await collectSource(job, source));
+  }
+}
+try {
+  await Promise.all([collectNext(), collectNext()]);
+  await writeChain;
+} finally {
+  await sharedProxy.close();
+}
+if (stoppedBy) {
+  log.warning(
+    "RUN_COLLECTION " +
+      JSON.stringify({ status: "incomplete", reason: stoppedBy, requests }),
   );
-  if (shouldBackfill && token && notionDatabaseId && !indeedPreview) {
-    for (const offer of deduplicateOffers(enriched).filter(
-      (o) => existingIds(o).length === 1,
-    )) {
-      const report = reportFor(offer.source);
-      if (report.backfillCandidates >= sourceLimit) continue;
-      report.backfillCandidates++;
-      const result = await backfill(offer, token);
-      log.info("NOTION_ALIAS_BACKFILL " + result);
-    }
-  }
-  const coverage = new Map<string, JobOffer[]>();
-  for (const offer of ready) {
-    const group = coverage.get(offer.source) ?? [];
-    group.push(offer);
-    coverage.set(offer.source, group);
-  }
-  for (const [source, group] of coverage) {
-    const reasons = missingReasons(group);
-    const missing = Object.values(reasons).reduce(
-      (sum, count) => sum + count,
-      0,
-    );
-    log.info(
-      "DESCRIPTION_COVERAGE " +
-        source +
-        ": " +
-        JSON.stringify({
-          complete: group.length - missing,
-          missing,
-          missingReasons: reasons,
-        }),
-    );
-  }
-  if (ready.length)
-    await Actor.pushData(
-      ready.map(
-        ({
-          descriptionText: _descriptionText,
-          descriptionIssue: _issue,
-          ...metadata
-        }) => metadata,
-      ),
-    );
-  if (indeedPreview) {
-    log.info("NOTION_SYNC preview_only: no pages written.");
-  } else if (token && notionDatabaseId) {
-    const result = await pushToNotion(
-      ready,
-      token,
-      notionDatabaseId,
-      recordWrite,
-    );
-    writtenToNotion = result.written;
-    const status =
-      result.failed === 0
-        ? "written"
-        : result.created === 0
-          ? "failed"
-          : "partial";
-    const summary =
-      "NOTION_SYNC " +
-      status +
-      ": " +
-      result.created +
-      "/" +
-      ready.length +
-      " written, " +
-      result.failed +
-      " failed.";
-    if (result.failed > 0) log.warning(summary);
-    else log.info(summary);
-  } else {
-    log.warning(
-      "NOTION_SYNC skipped_missing_config: NOTION_TOKEN or notion_database_id is missing.",
-    );
-  }
 }
-
-// Mark as seen only the offers written to Notion.
-for (const job of writtenToNotion) {
-  // A card with missing text is pending, not a fully processed posting.
-  const report = reportFor(job.source);
-  if (buildDescriptionToggle(job)) {
-    seen.add(job.id);
-    seen.add(canonicalId(job.url));
-    if (job.resolvedUrl) seen.add(canonicalId(job.resolvedUrl));
-    report.writtenWithText++;
-  } else {
-    report.writtenWithoutText++;
-  }
-  report.written++;
+if (totals.matching === 0) {
+  log.info("NOTION_SYNC skipped_no_matches: no new offers passed the filters.");
+} else if (indeedPreview) {
+  if (!loggedPreview) log.info("NOTION_SYNC preview_only: no pages written.");
+} else if (notionAuthToken && notionDatabaseId) {
+  const status =
+    totals.failed === 0
+      ? "written"
+      : totals.written === 0
+        ? "failed"
+        : "partial";
+  const summary =
+    "NOTION_SYNC " +
+    status +
+    ": " +
+    totals.written +
+    "/" +
+    totals.ready +
+    " written, " +
+    totals.failed +
+    " failed.";
+  if (totals.failed > 0) log.warning(summary);
+  else log.info(summary);
+} else if (!loggedMissingConfig) {
+  log.warning(
+    "NOTION_SYNC skipped_missing_config: NOTION_TOKEN or notion_database_id is missing.",
+  );
 }
 for (const [source, report] of quality) {
   log.info("SOURCE_QUALITY " + source + ": " + JSON.stringify(report));
 }
 log.info("RUN_TIMING " + JSON.stringify(timing));
-if (!indeedPreview) await saveSeenIds(seen);
+if (!indeedPreview && (seenDirty || !seenPersisted)) await saveSeenIds(seen);
 
 await Actor.exit();
 

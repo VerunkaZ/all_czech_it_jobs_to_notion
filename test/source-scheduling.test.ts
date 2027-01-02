@@ -77,7 +77,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("two child runs overlap, the earliest source wins a tie, and page writes remain serial", async () => {
+test("two child runs overlap, the first finished source wins a duplicate, and page writes remain serial", async () => {
   selection();
   let active = 0,
     peak = 0,
@@ -122,16 +122,21 @@ test("two child runs overlap, the earliest source wins a tie, and page writes re
   expect(peak).toBe(2);
   expect(finished[0]).toBe("profesia");
   expect(peakWrites).toBe(1);
-  expect(pages).toEqual(childSources);
+  // Profesia finishes first and writes both of its offers at once; the same
+  // offer from Jobs.cz is then a duplicate and is not written again.
+  expect(pages).toEqual(["profesia.cz", "profesia.cz", "startupjobs.cz"]);
+  // One duplicate inside Jobs.cz (city and fallback) and one against Profesia.
+  expect(quality("jobs.cz")).toMatchObject({ duplicates: 2, written: 0 });
   expect(quality("jobs.cz").child.reportedUsd).toBe(0.2);
   expect(quality("profesia.cz")).toMatchObject({
-    duplicates: 1,
-    written: 1,
+    duplicates: 0,
+    written: 2,
     child: { reportedUsd: 0.2 },
   });
-  expect(io.data.mock.calls[0][0].map((item) => item.url)).toEqual(
-    [1, 2, 3].map((n) => row(n).url),
-  );
+  // The dataset is pushed per source, in write order.
+  expect(
+    io.data.mock.calls.map(([batch]) => batch.map((item) => item.url)),
+  ).toEqual([[row(1).url, row(2).url], [row(3).url]]);
 });
 
 test("one stalled listing does not block the next two native sources and one failure does not stop the rest", async () => {
