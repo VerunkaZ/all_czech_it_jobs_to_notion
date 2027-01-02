@@ -44,12 +44,16 @@ describe("MPSV public vacancy changes", () => {
         "2026-12-04",
         "2026-12-10",
       ]
-        .map((d) => `<a href="volna-mista-prirustek-${d}.json">export</a>`)
+        .map(
+          (d) =>
+            `<a href="volna-mista-prirustek-${d}.json">export</a>` +
+            `<a href="volna-mista-prirustek-${d}.json.gz">export gz</a>`,
+        )
         .join("") +
       '<a href="https://example.test/volna-mista-prirustek-2026-12-05.json">foreign</a>';
     expect(recentMpsvFiles(html, now)).toEqual(
       ["02", "03", "04"].map(
-        (d) => `${MPSV_INDEX}volna-mista-prirustek-2026-12-${d}.json`,
+        (d) => `${MPSV_INDEX}volna-mista-prirustek-2026-12-${d}.json.gz`,
       ),
     );
   });
@@ -123,6 +127,33 @@ describe("MPSV public vacancy changes", () => {
     expect(hits).toMatchObject([
       { id: "mpsv.cz:102", salary: "od 250 Kč/hod" },
     ]);
+  });
+
+  it("keeps the remaining days when one daily export fails", async () => {
+    const download = vi.fn(async (url: string) => {
+      if (url === MPSV_INDEX)
+        return ["2026-12-03", "2026-12-04"]
+          .map((d) => `<a href="volna-mista-prirustek-${d}.json.gz">x</a>`)
+          .join("");
+      if (url === MPSV_CITIES) return JSON.stringify(dictionary);
+      if (url.includes("2026-12-04"))
+        throw new Error("MPSV download exceeded the safety limit.");
+      return JSON.stringify(batch(row(101)));
+    });
+    const hits = await runMpsv(5, () => true, now, download);
+    expect(hits.map((o) => o.id)).toEqual(["mpsv.cz:101"]);
+  });
+
+  it("fails the source when every daily export fails", async () => {
+    const download = vi.fn(async (url: string) => {
+      if (url === MPSV_INDEX)
+        return '<a href="volna-mista-prirustek-2026-12-04.json.gz">x</a>';
+      if (url === MPSV_CITIES) return JSON.stringify(dictionary);
+      throw new Error("MPSV download failed: HTTP 503");
+    });
+    await expect(runMpsv(5, () => true, now, download)).rejects.toThrow(
+      "HTTP 503",
+    );
   });
 });
 

@@ -1,5 +1,11 @@
-import { countRequest } from "../source-work.js";
+import {
+  CollectionStopped,
+  countRequest,
+  recordSourceError,
+} from "../source-work.js";
+import { gunzipSync } from "node:zlib";
 import { load } from "cheerio";
+import { log } from "apify";
 import { descriptionFields } from "../description.js";
 import type { JobOffer } from "../types.js";
 
@@ -10,6 +16,10 @@ export const MPSV_CITIES =
 const MPSV_DETAIL =
   "https://www.uradprace.cz/web/cz/volna-mista-v-cr#/volna-mista-detail/";
 const MAX_BYTES = 20 * 1024 * 1024;
+// Daily increment exports are fat (the 1 Jan 2027 file is 55 MB of JSON for
+// 12k rows), so exports get a higher decoded cap and are fetched as .json.gz
+// (4.6 MB on the wire for that file) instead of plain .json.
+const EXPORT_MAX_BYTES = 128 * 1024 * 1024;
 const DAY_MS = 86_400_000;
 
 type Obj = Record<string, unknown>;
@@ -30,19 +40,21 @@ export function recentMpsvFiles(html: string, now: Date): string[] {
     .toISOString()
     .slice(0, 10);
   const today = now.toISOString().slice(0, 10);
-  const names = new Set<string>();
+  const dates = new Set<string>();
   $("a[href]").each((_, link) => {
     const name = $(link).attr("href") ?? "";
-    const match = /^volna-mista-prirustek-(\d{4}-\d{2}-\d{2})\.json$/.exec(
-      name,
-    );
-    if (match && match[1] >= cutoff && match[1] <= today) names.add(name);
+    const match =
+      /^volna-mista-prirustek-(\d{4}-\d{2}-\d{2})\.json(?:\.gz)?$/.exec(name);
+    if (match && match[1] >= cutoff && match[1] <= today) dates.add(match[1]);
   });
   // Oldest to newest so equal timestamps can be resolved using the later export.
-  return [...names]
+  return [...dates]
     .sort()
     .slice(-3)
-    .map((name) => new URL(name, MPSV_INDEX).href);
+    .map(
+      (date) =>
+        new URL(`volna-mista-prirustek-${date}.json.gz`, MPSV_INDEX).href,
+    );
 }
 
 export function parseMpsvCities(json: unknown): Map<string, string> {
@@ -159,7 +171,10 @@ export function parseMpsvVacancies(
     });
 }
 
-async function fetchBoundedText(url: string): Promise<string> {
+async function fetchBoundedBytes(
+  url: string,
+  maxBytes: number,
+): Promise<Buffer> {
   countRequest("listing");
   const response = await fetch(url, {
     signal: AbortSignal.timeout(45_000),
@@ -168,32 +183,51 @@ async function fetchBoundedText(url: string): Promise<string> {
   if (!response.ok || !response.body)
     throw new Error(`MPSV download failed: HTTP ${response.status}`);
   const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  const parts: string[] = [];
+  const parts: Buffer[] = [];
   let bytes = 0;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > MAX_BYTES) {
+      if (bytes > maxBytes) {
         await reader.cancel();
-        throw new Error("MPSV export exceeded the 20 MiB safety limit.");
+        throw new Error(
+          `MPSV download exceeded the ${Math.round(maxBytes / 1024 / 1024)} MiB safety limit.`,
+        );
       }
-      parts.push(decoder.decode(value, { stream: true }));
+      parts.push(Buffer.from(value));
     }
-    parts.push(decoder.decode());
-    return parts.join("");
+    return Buffer.concat(parts);
   } finally {
     reader.releaseLock();
   }
 }
 
+async function fetchBoundedText(url: string): Promise<string> {
+  return (await fetchBoundedBytes(url, MAX_BYTES)).toString("utf8");
+}
+
+async function fetchExportText(url: string): Promise<string> {
+  // The server marks .json.gz as Content-Encoding: gzip, so fetch usually
+  // hands over decoded JSON; if it ever stops doing that, the gzip magic
+  // bytes tell us to decompress ourselves, under the same decoded cap.
+  const bytes = await fetchBoundedBytes(url, EXPORT_MAX_BYTES);
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b)
+    return gunzipSync(bytes, { maxOutputLength: EXPORT_MAX_BYTES }).toString(
+      "utf8",
+    );
+  return bytes.toString("utf8");
+}
+
+const downloadMpsv = (url: string): Promise<string> =>
+  url.endsWith(".json.gz") ? fetchExportText(url) : fetchBoundedText(url);
+
 export async function runMpsv(
   maxItems: number,
   accepts: (offer: JobOffer) => boolean,
   now = new Date(),
-  download = fetchBoundedText,
+  download = downloadMpsv,
 ): Promise<JobOffer[]> {
   const files = recentMpsvFiles(await download(MPSV_INDEX), now);
   if (!files.length) return [];
@@ -202,8 +236,21 @@ export async function runMpsv(
   );
   if (!cities.size) throw new Error("MPSV municipality dictionary is empty.");
   const exports: unknown[] = [];
-  for (const url of files)
-    exports.push(JSON.parse(await download(url)) as unknown);
+  let lastError: unknown;
+  for (const url of files) {
+    try {
+      exports.push(JSON.parse(await download(url)) as unknown);
+    } catch (error) {
+      // One oversized or broken daily export must not lose the whole source;
+      // the remaining days still carry their changes.
+      if (error instanceof CollectionStopped) throw error;
+      lastError = error;
+      log.warning(
+        `mpsv.cz: export ${url.split("/").pop()} failed: ${recordSourceError(error)}`,
+      );
+    }
+  }
+  if (!exports.length && lastError) throw lastError;
   return parseMpsvVacancies(exports, cities, now)
     .filter(accepts)
     .slice(0, maxItems);
