@@ -24,7 +24,7 @@ import {
 const JOBS_CZ_ACTOR = "shahidirfan/Jobs-cz-Scraper";
 const PROFESIA_CZ_ACTOR = "unfenced-group/profesia-cz-scraper";
 const STARTUPJOBS_CZ_ACTOR = "tsutseisoftware/startupjobs-scraper";
-const LINKEDIN_JOBS_ACTOR = "BHzefUZlZRKWxkTck";
+const LINKEDIN_JOBS_ACTOR = "RIGGeqD6RqKmlVoQU"; // valig/linkedin-jobs-scraper
 const GLASSDOOR_JOBS_ACTOR = "valig/glassdoor-jobs-scraper";
 
 // Czech city names and the English names some Store Actors resolve.
@@ -260,11 +260,10 @@ export async function runLinkedInJobs(
       const results = await Promise.allSettled(
         batch.map(async ({ query, location }, position) => {
           const run = await callChild(LINKEDIN_JOBS_ACTOR, {
-            titles: [query],
-            locations: [location],
-            rows: Math.min(remaining, base + (position < extra ? 1 : 0)),
-            companyProfile: false,
-            enrichCompany: false,
+            keywords: query,
+            location,
+            limit: Math.min(remaining, base + (position < extra ? 1 : 0)),
+            datePosted: "r604800",
           });
           const items = await readDataset(run.defaultDatasetId);
           log.info(

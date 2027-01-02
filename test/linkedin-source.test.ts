@@ -17,12 +17,12 @@ vi.mock("apify", () => ({
 import { runLinkedInJobs } from "../src/sources.js";
 import { sourceWork } from "../src/source-work.js";
 
-type SearchInput = { titles: string[]; locations: string[]; rows: number };
+type SearchInput = { keywords: string; location: string; limit: number };
 
 /** Answer each child run from a table keyed by "query|location". */
 function serve(table: Record<string, unknown[]>) {
   mocks.call.mockImplementation(async (_actor: string, input: SearchInput) => ({
-    defaultDatasetId: `${input.titles[0]}|${input.locations[0]}`,
+    defaultDatasetId: `${input.keywords}|${input.location}`,
   }));
   mocks.dataset.mockImplementation((id: string) => ({
     listItems: async () => ({ items: table[id] ?? [] }),
@@ -82,13 +82,12 @@ describe("LinkedIn Store Actor source", () => {
     // Both queries for Praha start together; Brno is never searched because
     // the first city already filled the relevant-offer limit.
     const call = (title: string) => [
-      "BHzefUZlZRKWxkTck",
+      "RIGGeqD6RqKmlVoQU",
       {
-        titles: [title],
-        locations: ["Praha"],
-        companyProfile: false,
-        enrichCompany: false,
-        rows: 3,
+        keywords: title,
+        location: "Praha",
+        limit: 3,
+        datePosted: "r604800",
       },
     ];
     expect(mocks.call.mock.calls).toEqual([
@@ -139,15 +138,14 @@ describe("LinkedIn Store Actor source", () => {
     );
 
     const options = {
-      locations: ["Czech Republic"],
-      companyProfile: false,
-      enrichCompany: false,
+      location: "Czech Republic",
+      datePosted: "r604800",
     };
     // Parallel queries each ask for the full remaining relevant limit; the
     // wave total stays below the 10x raw cap.
     expect(mocks.call.mock.calls).toEqual([
-      ["BHzefUZlZRKWxkTck", { ...options, titles: ["data engineer"], rows: 5 }],
-      ["BHzefUZlZRKWxkTck", { ...options, titles: ["data analyst"], rows: 5 }],
+      ["RIGGeqD6RqKmlVoQU", { ...options, keywords: "data engineer", limit: 5 }],
+      ["RIGGeqD6RqKmlVoQU", { ...options, keywords: "data analyst", limit: 5 }],
     ]);
     expect(mocks.listItems).toHaveBeenCalledTimes(2);
     expect(offers.map((offer) => offer.id)).toEqual([
@@ -170,13 +168,12 @@ describe("LinkedIn Store Actor source", () => {
       "Brno",
     ]);
     const call = (title: string, city: string, rows: number) => [
-      "BHzefUZlZRKWxkTck",
+      "RIGGeqD6RqKmlVoQU",
       {
-        titles: [title],
-        locations: [city],
-        rows,
-        companyProfile: false,
-        enrichCompany: false,
+        keywords: title,
+        location: city,
+        limit: rows,
+        datePosted: "r604800",
       },
     ];
     expect(mocks.call.mock.calls).toEqual([
@@ -204,7 +201,7 @@ describe("LinkedIn Store Actor source", () => {
       "Brno",
     ]);
     const locations = () =>
-      mocks.call.mock.calls.map(([, input]) => input.locations[0]);
+      mocks.call.mock.calls.map(([, input]) => input.location);
     expect(locations()).toEqual(["Praha", "Plzeň", "České Budějovice", "Brno"]);
 
     vi.clearAllMocks();
@@ -218,8 +215,8 @@ describe("LinkedIn Store Actor source", () => {
     mocks.call.mockImplementation(
       (_actor: string, input: SearchInput) =>
         new Promise((resolve) => {
-          pending.set(input.titles[0], () =>
-            resolve({ defaultDatasetId: input.titles[0] }),
+          pending.set(input.keywords, () =>
+            resolve({ defaultDatasetId: input.keywords }),
           );
         }),
     );
@@ -244,7 +241,7 @@ describe("LinkedIn Store Actor source", () => {
     mocks.call.mockImplementation(
       (_actor: string, input: SearchInput) =>
         new Promise((resolve) => {
-          pending.push(() => resolve({ defaultDatasetId: input.titles[0] }));
+          pending.push(() => resolve({ defaultDatasetId: input.keywords }));
         }),
     );
     mocks.dataset.mockImplementation((id: string) => ({
@@ -271,8 +268,8 @@ describe("LinkedIn Store Actor source", () => {
   it("keeps the other queries when one search fails, and fails only when every search fails", async () => {
     mocks.call.mockImplementation(
       async (_actor: string, input: SearchInput) => {
-        if (input.titles[0] === "bad") throw new Error("HTTP 503");
-        return { defaultDatasetId: input.titles[0] };
+        if (input.keywords === "bad") throw new Error("HTTP 503");
+        return { defaultDatasetId: input.keywords };
       },
     );
     mocks.dataset.mockImplementation((id: string) => ({
@@ -311,7 +308,7 @@ describe("LinkedIn Store Actor source", () => {
   it("never asks for more raw rows in total than ten times the relevant limit", async () => {
     mocks.call.mockImplementation(
       async (_actor: string, input: SearchInput) => ({
-        defaultDatasetId: input.titles[0],
+        defaultDatasetId: input.keywords,
       }),
     );
     mocks.dataset.mockImplementation((id: string) => ({
