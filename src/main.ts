@@ -702,7 +702,9 @@ async function enrich(offers: JobOffer[]) {
   const result = await enrichOffersForNotion(
     offers,
     (source) => reportFor(source).detailRequests++,
+    (source) => sharedProxy.dispatcherFor(source),
   );
+  await sharedProxy.close();
   timing.enrichmentMs += Math.round(performance.now() - started);
   return result.filter((offer) => {
     if (matchesCity(offer, cities)) return true;

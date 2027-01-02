@@ -122,6 +122,13 @@ export class SharedProxy {
     return this.settings.enabled && this.settings.sources.has(source);
   }
 
+  /** Dispatcher for description fetches of the given source, when the datacenter proxy is enabled for it. */
+  async dispatcherFor(
+    source: JobOffer["source"],
+  ): Promise<Dispatcher | undefined> {
+    return this.uses(source) ? this.dispatcherOrCreate() : undefined;
+  }
+
   run<T>(source: JobOffer["source"], work: () => Promise<T>): Promise<T> {
     if (!this.uses(source)) return work();
     return proxyContext.run(() => this.dispatcherOrCreate(), work);

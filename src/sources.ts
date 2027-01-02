@@ -462,6 +462,9 @@ function toOffer(
 export async function enrichOffersForNotion(
   offers: JobOffer[],
   onDetailRequest?: (source: JobOffer["source"]) => void,
+  proxyDispatcherFor?: (
+    source: JobOffer["source"],
+  ) => Promise<unknown | undefined>,
 ): Promise<JobOffer[]> {
   const { Resolver } = await import("node:dns/promises");
   const { request } = await import("node:https");
@@ -516,7 +519,7 @@ export async function enrichOffersForNotion(
     !u.hostname.endsWith(".") &&
     !isIP(u.hostname) &&
     !u.hostname.startsWith("[") &&
-    !/(?:^|\.)(?:indeed\.com|linkedin\.com|glassdoor\.com|inwork\.cz|tip-prace\.cz|hitprace\.cz)$/i.test(
+    !/(?:^|\.)(?:indeed\.com|linkedin\.com|glassdoor\.com|inwork\.cz|tip-prace\.cz)$/i.test(
       u.hostname,
     ) &&
     !/\.(?:localhost|local|internal|onion|test|invalid)$/.test(u.hostname);
@@ -550,6 +553,58 @@ export async function enrichOffersForNotion(
   }
 
   async function readPage(
+    url: URL,
+    source: JobOffer["source"],
+  ): Promise<PageResponse> {
+    const direct = await readPageDirect(url, source);
+    // External employer pages linked from these boards sometimes refuse
+    // direct requests; retry once through the datacenter proxy when the
+    // source is selected for it in proxySources.
+    if (
+      direct.html === undefined &&
+      ["asociace.ai", "datatalk.cz", "junior.guru"].includes(source) &&
+      proxyDispatcherFor
+    ) {
+      const viaProxy = await readPageViaProxy(url, source);
+      if (viaProxy.html !== undefined || viaProxy.location) return viaProxy;
+    }
+    return direct;
+  }
+
+  async function readPageViaProxy(
+    url: URL,
+    source: JobOffer["source"],
+  ): Promise<PageResponse> {
+    if (!validUrl(url)) return { status: 0 };
+    const dispatcher = await proxyDispatcherFor?.(source);
+    if (!dispatcher) return { status: 0 };
+    onDetailRequest?.(source);
+    const response = await fetch(url, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        Accept: "text/html",
+        "User-Agent": "all-czech-it-jobs-to-notion",
+      },
+      dispatcher,
+    } as RequestInit);
+    const status = response.status;
+    if (
+      status !== 200 ||
+      !response.headers.get("content-type")?.toLowerCase().includes("text/html")
+    ) {
+      await response.body?.cancel();
+      return {
+        status,
+        location: response.headers.get("location") ?? undefined,
+      };
+    }
+    const html = await response.text();
+    if (html.length > maxBytes) return { status, tooLarge: true };
+    return { status, html };
+  }
+
+  async function readPageDirect(
     url: URL,
     source: JobOffer["source"],
   ): Promise<PageResponse> {
@@ -652,7 +707,6 @@ export async function enrichOffersForNotion(
             "glassdoor.com",
             "inwork.cz",
             "tip-prace.cz",
-            "hitprace.cz",
           ].includes(offer.source)
         ) {
           counts.missing++;
