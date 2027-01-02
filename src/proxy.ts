@@ -32,6 +32,12 @@ export const PROXY_ELIGIBLE_SOURCES: ReadonlySet<JobOffer["source"]> = new Set([
   "tip-prace.cz",
 ]);
 
+/** Sources routed through RESIDENTIAL instead of datacenter (403 via datacenter, 2 Jan 2027). */
+export const RESIDENTIAL_SOURCES: ReadonlySet<JobOffer["source"]> = new Set([
+  "inwork.cz",
+  "tip-prace.cz",
+]);
+
 export interface ProxySettings {
   enabled: boolean;
   sources: ReadonlySet<JobOffer["source"]>;
@@ -107,10 +113,12 @@ type Dispatcher = InstanceType<typeof ProxyAgent>;
 
 const proxyContext = new AsyncLocalStorage<() => Promise<Dispatcher>>();
 
-/** Shared, lazily created datacenter proxy dispatcher for one Actor run. */
+/** Shared, lazily created proxy dispatchers for one Actor run. */
 export class SharedProxy {
   private dispatcherPromise: Promise<Dispatcher> | undefined;
   private dispatcher: Dispatcher | undefined;
+  private residentialPromise: Promise<Dispatcher> | undefined;
+  private residential: Dispatcher | undefined;
 
   constructor(private readonly settings: ProxySettings) {}
 
@@ -126,19 +134,46 @@ export class SharedProxy {
   async dispatcherFor(
     source: JobOffer["source"],
   ): Promise<Dispatcher | undefined> {
-    return this.uses(source) ? this.dispatcherOrCreate() : undefined;
+    return this.uses(source) ? this.dispatcherForSource(source) : undefined;
   }
 
   run<T>(source: JobOffer["source"], work: () => Promise<T>): Promise<T> {
     if (!this.uses(source)) return work();
-    return proxyContext.run(() => this.dispatcherOrCreate(), work);
+    return proxyContext.run(() => this.dispatcherForSource(source), work);
   }
 
   async close(): Promise<void> {
     const dispatcher = this.dispatcher;
+    const residential = this.residential;
     this.dispatcher = undefined;
     this.dispatcherPromise = undefined;
-    await dispatcher?.close();
+    this.residential = undefined;
+    this.residentialPromise = undefined;
+    await Promise.all([dispatcher?.close(), residential?.close()]);
+  }
+
+  private dispatcherForSource(
+    source: JobOffer["source"],
+  ): Promise<Dispatcher> {
+    return RESIDENTIAL_SOURCES.has(source)
+      ? this.residentialOrCreate()
+      : this.dispatcherOrCreate();
+  }
+
+  private residentialOrCreate(): Promise<Dispatcher> {
+    this.residentialPromise ??= (async () => {
+      const configuration = await Actor.createProxyConfiguration({
+        groups: ["RESIDENTIAL"],
+        countryCode: "CZ",
+      });
+      const proxyUrl = configuration ? await configuration.newUrl() : undefined;
+      if (!proxyUrl) {
+        throw new Error("Apify residential proxy is not available for this run");
+      }
+      this.residential = new ProxyAgent(proxyUrl);
+      return this.residential;
+    })();
+    return this.residentialPromise;
   }
 
   private dispatcherOrCreate(): Promise<Dispatcher> {

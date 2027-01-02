@@ -97,6 +97,22 @@ describe("SharedProxy", () => {
     await proxy.close();
   });
 
+  it("routes inwork and tip-prace through residential CZ proxy", async () => {
+    io.createProxyConfiguration.mockResolvedValue({
+      newUrl: async () => "http://proxy.example:8000",
+    });
+    const proxy = new SharedProxy(
+      resolveProxySettings({ useApifyProxy: true }, ["inwork.cz", "tip-prace.cz", "junior.guru"]),
+    );
+    await proxy.run("inwork.cz", () => currentProxyDispatcher());
+    await proxy.run("tip-prace.cz", () => currentProxyDispatcher());
+    await proxy.run("junior.guru", () => currentProxyDispatcher());
+    expect(io.createProxyConfiguration).toHaveBeenCalledWith({ groups: ["RESIDENTIAL"], countryCode: "CZ" });
+    expect(io.createProxyConfiguration).toHaveBeenCalledWith({});
+    expect(io.createProxyConfiguration).toHaveBeenCalledTimes(2);
+    await proxy.close();
+  });
+
   it("fails without a silent direct fallback when the proxy is unavailable", async () => {
     io.createProxyConfiguration.mockResolvedValue(undefined);
     const proxy = new SharedProxy(
