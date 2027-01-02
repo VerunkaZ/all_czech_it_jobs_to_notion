@@ -41,7 +41,7 @@ The repository input schema defaults to 31 source selections across 30 runner gr
 
 The [source inventory](sources-list.md) also tracks integrations outside the regular defaults. Indeed is a separate, authorized JSON export import, not a crawler. Inwork and Tip-prace report `access_refused` even when explicitly selected. A listed or implemented source is not proof of access permission, availability or complete retrieval. Confirm permission for the intended collection and storage before running a source.
 
-The optional `proxyConfiguration` input enables the automatic Apify **datacenter** proxy only for direct public sources listed in `proxySources` (empty by default), plus StartupJobs through its supported `proxyConfiguration` child input when listed. Custom proxy URLs, other groups and country selection are rejected. Notion, Jooble, official APIs, the description resolver and refused sources never use it; Glassdoor keeps its own proxy strategy. A proxy failure does not fall back to a direct request.
+The optional `proxyConfiguration` input enables the automatic Apify **datacenter** proxy only for direct public sources listed in `proxySources` (empty by default), plus StartupJobs through its supported `proxyConfiguration` child input when listed. Custom proxy URLs, other groups and country selection are rejected. Notion, Jooble, official APIs, the description resolver and refused sources never use it; the Glassdoor child Actor takes no proxy input. A proxy failure does not fall back to a direct request.
 
 Atmoskop and Contractors are included for the operator's authorized use. Their pipelines have been tested with simulated listings and detail pages. Hosted access and coverage remain unverified. Saved inputs keep their explicit selections.
 

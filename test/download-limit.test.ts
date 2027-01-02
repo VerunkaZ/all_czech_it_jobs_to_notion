@@ -21,7 +21,8 @@ const row = (id: number) => ({
   url: "https://example.invalid/job/" + id,
   jobUrl: "https://example.invalid/job/" + id,
 });
-const requested = () => io.call.mock.calls.map(([, p]) => p.maxItems ?? p.rows);
+const requested = () =>
+  io.call.mock.calls.map(([, p]) => p.limit ?? p.maxItems ?? p.rows);
 
 beforeEach(() => {
   vi.resetAllMocks();

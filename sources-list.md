@@ -19,7 +19,7 @@ The per-source cap limits retained, relevant, distinct offers after shared filte
 | getjob.cz        | Direct public IT listings; native postings only, shared filters and one source cap.                                                                          |
 | startupjobs.cz   | External Apify Store Actor, called through src/sources.ts; see scope-specific restrictions below                                                             |
 | linkedin.com     | External Apify Store Actor `BHzefUZlZRKWxkTck`, called through src/sources.ts; see restricted sources below                                                  |
-| glassdoor.com    | External Apify Store Actor `t2FNNV3J6mvckgV2g`, called through src/sources.ts for internally authorized use only; see restricted sources below               |
+| glassdoor.com    | External Apify Store Actor `valig/glassdoor-jobs-scraper`, called through src/sources.ts for internally authorized use only; see restricted sources below    |
 | jobstack.it      | Own src/sources/jobstack.ts                                                                                                                                  |
 | cocuma.cz        | Own src/sources/cocuma.ts                                                                                                                                    |
 | cooljobs.eu      | Own src/sources/cooljobs.ts; matched detail supplies the location                                                                                            |

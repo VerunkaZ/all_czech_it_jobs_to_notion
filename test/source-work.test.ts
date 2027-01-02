@@ -413,7 +413,7 @@ test("duplicate query and city entries do not repeat child searches or listing r
     .soft(inputs.find((p) => p.searchQueries).searchQueries)
     .toEqual(["data", "sql"]);
   expect
-    .soft(inputs.filter((p) => p.country).map((p) => [p.keyword, p.location]))
+    .soft(inputs.filter((p) => p.keywords).map((p) => [p.keywords, p.location]))
     .toEqual([
       ["data", "Brno"],
       ["data", "Praha"],
@@ -1467,9 +1467,13 @@ test.each(["jobs.cz", "profesia.cz", "linkedin.com", "glassdoor.com"])(
     }));
     await import("../src/main.js");
     const calls = io.call.mock.calls.map(([, p]) => p);
-    const terms = calls.map((p) => p.keyword ?? p.searchQuery ?? p.titles[0]);
+    const terms = calls.map(
+      (p) => p.keywords ?? p.keyword ?? p.searchQuery ?? p.titles[0],
+    );
     expect(terms).toEqual(["data", "sql"]);
-    const sizes = calls.map((p) => p.results_wanted ?? p.rows ?? p.maxItems);
+    const sizes = calls.map(
+      (p) => p.results_wanted ?? p.rows ?? p.limit ?? p.maxItems,
+    );
     expect(sizes).toEqual([2, 2]);
     expect(io.data.mock.calls[0][0]).toHaveLength(1);
   },

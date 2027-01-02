@@ -27,10 +27,11 @@ describe("Glassdoor Store Actor source", () => {
     mocks.listItems.mockResolvedValue({
       items: [
         {
-          jobTitle: "Data Engineer",
-          employerName: "Example Co",
-          locationName: "Praha",
-          jobUrl: "https://www.glassdoor.com/job-listing/data-engineer-123",
+          title: "Data Engineer",
+          employer: { name: "Example Co" },
+          location: { name: "Praha" },
+          pay: { min: 80000, max: 100000, currency: "CZK", period: "MONTHLY" },
+          url: "https://www.glassdoor.com/job-listing/data-engineer-123",
         },
         {
           title: "Data Engineer duplicate",
@@ -48,12 +49,10 @@ describe("Glassdoor Store Actor source", () => {
       "Praha",
     ]);
 
-    expect(mocks.call).toHaveBeenCalledExactlyOnceWith("t2FNNV3J6mvckgV2g", {
-      keyword: "data engineer",
-      maxItems: 2,
-      country: "https://www.glassdoor.com",
-      location: "Praha",
-    });
+    expect(mocks.call).toHaveBeenCalledExactlyOnceWith(
+      "valig/glassdoor-jobs-scraper",
+      { keywords: "data engineer", location: "Praha", limit: 2 },
+    );
     expect(mocks.listItems).toHaveBeenCalledTimes(1);
     expect(offers).toMatchObject([
       {
@@ -62,6 +61,7 @@ describe("Glassdoor Store Actor source", () => {
         title: "Data Engineer",
         company: "Example Co",
         location: "Praha",
+        salary: "80000–100000 CZK / MONTHLY",
         query: "data engineer",
       },
       {
@@ -82,11 +82,9 @@ describe("Glassdoor Store Actor source", () => {
     expect(await runGlassdoorJobs(["data engineer"], 0, [])).toEqual([]);
     await runGlassdoorJobs(["data engineer"], 5, []);
 
-    expect(mocks.call).toHaveBeenCalledExactlyOnceWith("t2FNNV3J6mvckgV2g", {
-      keyword: "data engineer",
-      maxItems: 5,
-      country: "https://www.glassdoor.com",
-      location: "Czech Republic",
-    });
+    expect(mocks.call).toHaveBeenCalledExactlyOnceWith(
+      "valig/glassdoor-jobs-scraper",
+      { keywords: "data engineer", location: "Czech Republic", limit: 5 },
+    );
   });
 });

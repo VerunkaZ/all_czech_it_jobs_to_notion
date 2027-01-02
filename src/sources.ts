@@ -24,7 +24,7 @@ const JOBS_CZ_ACTOR = "shahidirfan/Jobs-cz-Scraper";
 const PROFESIA_CZ_ACTOR = "unfenced-group/profesia-cz-scraper";
 const STARTUPJOBS_CZ_ACTOR = "tsutseisoftware/startupjobs-scraper";
 const LINKEDIN_JOBS_ACTOR = "BHzefUZlZRKWxkTck";
-const GLASSDOOR_JOBS_ACTOR = "t2FNNV3J6mvckgV2g";
+const GLASSDOOR_JOBS_ACTOR = "valig/glassdoor-jobs-scraper";
 
 // The SDK may omit usageTotalUsd. Only sum amounts actually reported by completed calls.
 async function callChild(actorId: string, input: unknown) {
@@ -243,10 +243,9 @@ export async function runGlassdoorJobs(
       if (remaining <= 0) return offers;
       if (!reserveRequest()) return offers;
       const run = await callChild(GLASSDOOR_JOBS_ACTOR, {
-        keyword: query,
-        maxItems: remaining,
-        country: "https://www.glassdoor.com",
+        keywords: query,
         location,
+        limit: remaining,
       });
       const items = await readDataset(run.defaultDatasetId);
       downloaded += items.length;
@@ -291,15 +290,40 @@ type StoreItem = Record<string, unknown> &
   >;
 
 function toGlassdoorOffer(item: StoreItem, query: string): JobOffer {
+  const employer =
+    item.employer && typeof item.employer === "object"
+      ? (item.employer as Record<string, unknown>)
+      : undefined;
+  const place =
+    item.location && typeof item.location === "object"
+      ? (item.location as Record<string, unknown>)
+      : undefined;
+  const pay =
+    item.pay && typeof item.pay === "object"
+      ? (item.pay as Record<string, unknown>)
+      : undefined;
+  const salary =
+    pay && typeof pay.min === "number" && typeof pay.max === "number"
+      ? `${pay.min}–${pay.max} ${String(pay.currency ?? "")} / ${String(
+          pay.period ?? "",
+        )}`.trim()
+      : undefined;
   return toOffer(
     "glassdoor.com",
     {
       ...item,
       title: item.title ?? item.jobTitle ?? item.position ?? item.name,
       company:
-        item.company ?? item.companyName ?? item.employer ?? item.employerName,
-      location: item.location ?? item.city ?? item.locationName,
-      salary: item.salary ?? item.salaryText,
+        item.company ??
+        item.companyName ??
+        (typeof employer?.name === "string" ? employer.name : undefined) ??
+        item.employerName,
+      location:
+        (typeof item.location === "string" ? item.location : undefined) ??
+        (typeof place?.name === "string" ? place.name : undefined) ??
+        item.city ??
+        item.locationName,
+      salary: item.salary ?? item.salaryText ?? salary,
     },
     item.url ?? item.jobUrl ?? item.link ?? "",
     query,

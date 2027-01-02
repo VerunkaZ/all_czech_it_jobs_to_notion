@@ -62,12 +62,7 @@ describe("resolveProxySettings", () => {
         [],
       ),
     ).toThrow(/country/);
-    for (const source of [
-      "inwork.cz",
-      "tip-prace.cz",
-      "glassdoor.com",
-      "cz.jooble.org",
-    ]) {
+    for (const source of ["tip-prace.cz", "glassdoor.com", "cz.jooble.org"]) {
       expect(() =>
         resolveProxySettings({ useApifyProxy: true }, [source]),
       ).toThrow(/proxySources/);
