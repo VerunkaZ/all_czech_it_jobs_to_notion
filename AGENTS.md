@@ -8,7 +8,7 @@ Before the first change in a session, read `PROGRESS.md` so you know which sourc
 
 ```bash
 npm install          # install dependencies (ask first, see Ask first)
-npm test             # vitest, runs against saved HTML, never live sites
+npm test             # vitest, runs against saved HTML, never live sites (327 tests at 2 Jan 2027)
 npm run build        # tsc, type-check and compile to dist/
 npm run start:dev    # tsx src/main.ts, local run using storage/ and INPUT
 npm run lint         # eslint
@@ -19,18 +19,18 @@ apify push           # deploy to Apify platform (ask first)
 
 ## Layout
 
-| Path               | Role                                                                                               |
-| ------------------ | -------------------------------------------------------------------------------------------------- |
-| `src/main.ts`      | Orchestrator: runs enabled sources, dedupes, filters, pushes to dataset and Notion, saves seen IDs |
-| `src/sources.ts`   | Calls Store Actors as child runs (Jobs.cz, Profesia.cz) and maps their output to `JobOffer`        |
-| `src/sources/`     | Custom parsers for sites without a Store Actor (junior.guru, datatalk.cz), plus `fetch.ts` helper  |
-| `src/canonical.ts` | Builds the cross-source `id` for every posting                                                     |
-| `src/dedup.ts`     | Stores seen IDs in the key-value store (capped at 20,000)                                          |
-| `src/filters.ts`   | Keyword include and exclude filtering on title, company, and location                              |
-| `src/notion.ts`    | Creates Notion pages through the REST API                                                          |
-| `src/types.ts`     | Shared `JobOffer` and `Input` types                                                                |
-| `.actor/`          | Actor config and input, dataset, and output schemas                                                |
-| `test/`            | Tests for parsers and pipeline against saved HTML fixtures                                         |
+| Path               | Role                                                                                                                          |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `src/main.ts`      | Orchestrator: runs enabled sources, dedupes, filters, pushes to dataset and Notion, saves seen IDs                            |
+| `src/sources.ts`   | Calls Store Actors as child runs (Jobs.cz, Profesia.cz, StartupJobs, LinkedIn, Glassdoor) and maps their output to `JobOffer` |
+| `src/sources/`     | Custom parsers for sites without a Store Actor (junior.guru, datatalk.cz), plus `fetch.ts` helper                             |
+| `src/canonical.ts` | Builds the cross-source `id` for every posting                                                                                |
+| `src/dedup.ts`     | Stores seen IDs in the key-value store (capped at 20,000)                                                                     |
+| `src/filters.ts`   | Keyword include and exclude filtering on title, company, and location                                                         |
+| `src/notion.ts`    | Creates Notion pages through the REST API                                                                                     |
+| `src/types.ts`     | Shared `JobOffer` and `Input` types                                                                                           |
+| `.actor/`          | Actor config and input, dataset, and output schemas                                                                           |
+| `test/`            | Tests for parsers and pipeline against saved HTML fixtures                                                                    |
 
 ## Workflow
 
@@ -69,9 +69,8 @@ When adding a source:
 
 ## Known gaps
 
-- The Jobs.cz Store Actor returns empty company and location fields. Map them before relying on the keyword filter for those fields.
-- The Notion push has not been tested end to end.
-- The other 19 portals in `sources-list.md` have no parser yet.
+- Inwork.cz and tip-prace.cz returned HTTP 403 in live runs on 2 January 2027 even through a proxy; live coverage is unverified.
+- External description pages linked from asociace.ai, datatalk.cz and junior.guru depend on the employer site; some refuse requests or have generic headings, so description coverage there is partial.
 
 ## Folder note
 

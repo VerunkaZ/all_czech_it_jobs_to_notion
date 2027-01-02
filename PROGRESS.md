@@ -1,5 +1,13 @@
 # all-czech-it-jobs-to-notion: progress and verification
 
+## 2 January 2027 — proxy, Glassdoor, relevant-offer limit and descriptions (debugging)
+
+Live runs by the operator on 2 January 2027 verified: Glassdoor through `valig/glassdoor-jobs-scraper` returns offers for English city names (Praha returned zero rows, Prague returned 23 rows and 4 relevant offers written to Notion); the previous bebity Glassdoor Actor was broken (502, no successful runs in 30 days). Inwork.cz and tip-prace.cz returned HTTP 403 in those runs.
+
+Code changes on `debugging` (through `6db0383`): opt-in datacenter proxy via `proxyConfiguration` + `proxySources` for eligible direct sources and StartupJobs, custom proxy URLs rejected, no silent direct fallback; inwork.cz and tip-prace.cz are no longer skipped as refused and inwork uses the shared datacenter proxy instead of a residential one; `maxItemsPerSource` counts relevant offers with raw downloads capped at 10x the limit; Glassdoor HTML descriptions are converted to text; description extraction covers Jobsik, Prace-brigady, CoolJobs and beta.jobs.cz detail bodies; HitPrace descriptions enabled by the operator; external description pages from Asociace AI, DataTalk and junior.guru retry once through the proxy when listed in `proxySources`; source failure logs include the concrete error message; `.gitignore` added. Build, lint, formatting and 327/327 tests passed, CI green.
+
+Not verified by a live run yet: inwork/tip-prace collection through the datacenter proxy, the relevant-offer limit end to end, and description coverage after the extraction changes. Check `DESCRIPTION_COVERAGE` and `SOURCE_QUALITY` in the next run log.
+
 ## Debugging branch at [0034ca1](https://github.com/VerunkaZ/all_czech_it_jobs_to_notion/commit/0034ca10481a1f1b52654b5dee069276151ea8cf)
 
 The branch starts from `main` at `637c525`. Jobs.cz now sends a city before trying an unrestricted search with remaining capacity. LinkedIn accepts additional plain-text field names without a direct detail request. Jobstack reads structured card fields before trying the original parser.

@@ -94,7 +94,7 @@
     "proxySources": {
       "title": "Sources using the datacenter proxy",
       "type": "array",
-      "description": "Direct public source IDs (or startupjobs.cz) routed through the proxy when it is enabled. Empty means no source uses it. Refused, API-based and child-Actor sources other than StartupJobs are not eligible.",
+      "description": "Direct public source IDs (or startupjobs.cz) routed through the proxy when it is enabled. Empty means no source uses it. API-based and child-Actor sources other than StartupJobs are not eligible.",
       "editor": "stringList",
       "items": {
         "type": "string"

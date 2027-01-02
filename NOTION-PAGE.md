@@ -20,7 +20,7 @@ The Actor creates one database page per matching new offer. This guide describes
 | Scraped         | Date           | Capture timestamp                            |
 | Job Description | URL (optional) | Existing shortcut, left untouched            |
 
-Before collection, the Actor checks the types of the eight properties above and the `Source` Select options needed for this run. Both Titans selections use `titans.cz`. A manual import with writes enabled requires `indeed.com`. Skipped sources require no option. A missing option, a type mismatch or an unsuccessful schema read stops a write-enabled run before source requests. The Actor never changes the database schema or application statuses.
+Before collection, the Actor checks the types of the eight properties above and the `Source` Select options needed for this run. Both Titans selections use `titans.cz`. A manual import with writes enabled requires `indeed.com`. A missing option, a type mismatch or an unsuccessful schema read stops a write-enabled run before source requests. The Actor never changes the database schema or application statuses.
 
 4. Copy the database ID from its URL. Set the secret environment variable `NOTION_TOKEN` in Apify; set `notion_database_id` in the environment or supply the fallback `notionDatabaseId` input. Do not copy the token into code, input JSON, screenshots or chat.
 
@@ -30,6 +30,8 @@ Open the page from **Name**. When the Actor has accepted text, the **Job Descrip
 
 - Jobs.cz requests details from its child Actor. A missing description can trigger a permitted detail lookup.
 - LinkedIn relies on the child dataset alone. A missing, HTML-only or rejected description can leave the page body empty. Backfill still requires the listing to appear again with usable text.
+- Glassdoor descriptions come from the child Actor's HTML `description` field, converted to plain text; no Glassdoor detail page is fetched.
+- HitPrace descriptions are fetched from its public detail pages (enabled by the operator on 2 January 2027). External description pages linked from Asociace AI, DataTalk and junior.guru are retried once through the datacenter proxy when that source is listed in `proxySources`.
 - Jobstack supplies **Company** and **Location** from the listing card. Blank values mean the parser could not identify the field. The Prague filter allows unknown locations. Description backfill leaves both properties unchanged.
 
 Application statuses and other manually maintained workflow properties are not set by the Actor. They can be used independently of the fields listed above.
