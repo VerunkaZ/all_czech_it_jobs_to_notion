@@ -49,9 +49,8 @@ afterEach(() => {
 
 const selection = JSON.parse(readFileSync(".actor/input_schema.json", "utf8"))
   .properties.sources;
-const blocked = ["inwork.cz", "tip-prace.cz"];
 const active = (selection.default as string[]).filter(
-  (s) => !blocked.includes(s) && s !== "join.titans.eu",
+  (s) => s !== "join.titans.eu",
 );
 function schemaResponse(properties: unknown) {
   io.request.mockImplementation(async (u, init) => {
@@ -62,13 +61,18 @@ function schemaResponse(properties: unknown) {
     throw Error("Unexpected request");
   });
 }
-test("Console and omitted-input runs select every automated parser and skip refused sources", async () => {
+test("Console and omitted-input runs select every automated parser", async () => {
   const ids = selection.default;
   expect(ids).toEqual(selection.prefill);
   expect(ids).toHaveLength(31);
   expect(new Set(ids).size).toBe(ids.length);
   expect(ids).toEqual(
-    expect.arrayContaining(["atmoskop.cz", "contractors.cz", ...blocked]),
+    expect.arrayContaining([
+      "atmoskop.cz",
+      "contractors.cz",
+      "inwork.cz",
+      "tip-prace.cz",
+    ]),
   );
   expect(ids).not.toContain("indeed.com");
   io.input.mockReturnValue({ maxCollectionRequests: 1 });
@@ -80,22 +84,8 @@ test("Console and omitted-input runs select every automated parser and skip refu
   expect(reports.map((s) => s.split(":")[0].split(" ")[1]).sort()).toEqual(
     ids.filter((s: string) => s !== "join.titans.eu").sort(),
   );
-  for (const id of blocked)
-    expect(
-      reports.find((s) => s.startsWith("SOURCE_QUALITY " + id + ":")),
-    ).toContain("access_refused");
   expect(io.proxy).not.toHaveBeenCalled();
   expect(io.call).toHaveBeenCalledTimes(1);
-});
-test("explicitly selecting a refused parser never contacts it or uses a proxy", async () => {
-  io.input.mockReturnValue({ sources: blocked });
-  vi.stubEnv("NOTION_TOKEN", undefined);
-  await import("../src/main.js");
-  expect(io.proxy).not.toHaveBeenCalled();
-  expect(io.request).not.toHaveBeenCalled();
-  expect(
-    io.info.mock.calls.filter(([s]) => s.includes("access_refused")),
-  ).toHaveLength(2);
 });
 test("checks just the selected source before lookup and collection", async () => {
   schemaResponse(databaseProperties(["jobs.cz"]));

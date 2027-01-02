@@ -19,18 +19,18 @@ apify push           # deploy to Apify platform (ask first)
 
 ## Layout
 
-| Path | Role |
-|---|---|
-| `src/main.ts` | Orchestrator: runs enabled sources, dedupes, filters, pushes to dataset and Notion, saves seen IDs |
-| `src/sources.ts` | Calls Store Actors as child runs (Jobs.cz, Profesia.cz) and maps their output to `JobOffer` |
-| `src/sources/` | Custom parsers for sites without a Store Actor (junior.guru, datatalk.cz), plus `fetch.ts` helper |
-| `src/canonical.ts` | Builds the cross-source `id` for every posting |
-| `src/dedup.ts` | Stores seen IDs in the key-value store (capped at 20,000) |
-| `src/filters.ts` | Keyword include and exclude filtering on title, company, and location |
-| `src/notion.ts` | Creates Notion pages through the REST API |
-| `src/types.ts` | Shared `JobOffer` and `Input` types |
-| `.actor/` | Actor config and input, dataset, and output schemas |
-| `test/` | Tests for parsers and pipeline against saved HTML fixtures |
+| Path               | Role                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------- |
+| `src/main.ts`      | Orchestrator: runs enabled sources, dedupes, filters, pushes to dataset and Notion, saves seen IDs |
+| `src/sources.ts`   | Calls Store Actors as child runs (Jobs.cz, Profesia.cz) and maps their output to `JobOffer`        |
+| `src/sources/`     | Custom parsers for sites without a Store Actor (junior.guru, datatalk.cz), plus `fetch.ts` helper  |
+| `src/canonical.ts` | Builds the cross-source `id` for every posting                                                     |
+| `src/dedup.ts`     | Stores seen IDs in the key-value store (capped at 20,000)                                          |
+| `src/filters.ts`   | Keyword include and exclude filtering on title, company, and location                              |
+| `src/notion.ts`    | Creates Notion pages through the REST API                                                          |
+| `src/types.ts`     | Shared `JobOffer` and `Input` types                                                                |
+| `.actor/`          | Actor config and input, dataset, and output schemas                                                |
+| `test/`            | Tests for parsers and pipeline against saved HTML fixtures                                         |
 
 ## Workflow
 

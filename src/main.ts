@@ -420,9 +420,9 @@ const notionAuthToken = process.env.NOTION_TOKEN;
 const timing = { notionLookupMs: 0, notionWriteMs: 0, enrichmentMs: 0 };
 const lookupStart = performance.now();
 if (notionAuthToken && notionDatabaseId && !indeedPreview) {
-  const writingSources = effectiveSources
-    .filter((id) => !refusedSources.has(id))
-    .map((id) => (id === "join.titans.eu" ? "titans.cz" : id));
+  const writingSources = effectiveSources.map((id) =>
+    id === "join.titans.eu" ? "titans.cz" : id,
+  );
   await checkNotionSchema(notionAuthToken, notionDatabaseId, [
     ...new Set(writingSources),
   ]);
@@ -568,11 +568,6 @@ async function collectSource(
   source: JobOffer["source"],
 ): Promise<JobOffer[]> {
   const report = reportFor(source);
-  if (refusedSources.has(source)) {
-    report.status = "skipped";
-    report.reason = "access_refused";
-    return [];
-  }
   const limit = collectionLimit();
   if (limit) {
     report.limitedBy = limit;

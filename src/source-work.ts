@@ -4,10 +4,7 @@ export type CollectionLimit = "time_limit" | "request_limit";
 export type SourceWork = {
   limitedBy?: CollectionLimit;
   reason?:
-    | ReturnType<typeof failureReason>
-    | "child_failed"
-    | "access_refused"
-    | "all_rows_rejected";
+    ReturnType<typeof failureReason> | "child_failed" | "all_rows_rejected";
   apiRows?: number;
   listingRequests: number;
   detailRequests: number;
