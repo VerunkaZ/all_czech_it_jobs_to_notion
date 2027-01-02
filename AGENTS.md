@@ -8,7 +8,7 @@ Before the first change in a session, read `PROGRESS.md` so you know which sourc
 
 ```bash
 npm install          # install dependencies (ask first, see Ask first)
-npm test             # vitest, runs against saved HTML, never live sites (327 tests at 2 Jan 2027)
+npm test             # vitest, runs against saved HTML, never live sites (335 tests at 2 Jan 2027)
 npm run build        # tsc, type-check and compile to dist/
 npm run start:dev    # tsx src/main.ts, local run using storage/ and INPUT
 npm run lint         # eslint

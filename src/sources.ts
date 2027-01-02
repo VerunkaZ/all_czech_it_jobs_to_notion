@@ -27,6 +27,24 @@ const STARTUPJOBS_CZ_ACTOR = "tsutseisoftware/startupjobs-scraper";
 const LINKEDIN_JOBS_ACTOR = "BHzefUZlZRKWxkTck";
 const GLASSDOOR_JOBS_ACTOR = "valig/glassdoor-jobs-scraper";
 
+// Czech city names and the English names some Store Actors resolve.
+// Glassdoor needs the English spelling ("Praha" matches nothing there);
+// LinkedIn uses the same pairs only to recognise that two configured
+// cities are the same place, so it does not search it twice.
+const ENGLISH_CITY_NAMES: Record<string, string> = {
+  Praha: "Prague",
+  Plzeň: "Pilsen",
+  "České Budějovice": "Ceske Budejovice",
+  "Ústí nad Labem": "Usti nad Labem",
+  "Hradec Králové": "Hradec Kralove",
+};
+const CANONICAL_CITY = new Map(
+  Object.entries(ENGLISH_CITY_NAMES).flatMap(([czech, english]) => [
+    [czech.toLowerCase(), english],
+    [english.toLowerCase(), english],
+  ]),
+);
+
 // The SDK may omit usageTotalUsd. Only sum amounts actually reported by completed calls.
 async function callChild(actorId: string, input: unknown) {
   const work = sourceWork.getStore()?.report;
@@ -176,6 +194,11 @@ export async function runStartupJobs(
 /**
  * LinkedIn's Store Actor accepts one title and location per run, so run each
  * query in each configured city. With no cities, search across Czech Republic.
+ * Cities that name the same place ("Praha" and "Prague") are searched once,
+ * keeping the first configured spelling. Cities are searched in configured
+ * order; the queries for one city run in parallel waves and their results
+ * are processed in query order, so the output order and the limits below do
+ * not depend on which child run finishes first.
  */
 export async function runLinkedInJobs(
   queries: string[],
@@ -184,56 +207,115 @@ export async function runLinkedInJobs(
   accepts: (offer: JobOffer) => boolean = () => true,
 ): Promise<JobOffer[]> {
   const offers: JobOffer[] = [];
+  const seenIds = new Set<string>();
   const eligible = new Set<string>();
   // Every returned row is charged, including repeats across searches.
   // The limit counts relevant offers; raw rows are capped at 10x the limit.
   let downloaded = 0;
   const rawCap = maxItems * 10;
-  const locations = cities.length > 0 ? cities : ["Czech Republic"];
+  const locations: string[] = [];
+  const seenCities = new Set<string>();
+  for (const city of cities) {
+    const trimmed = city.trim();
+    if (!trimmed) continue;
+    const key = CANONICAL_CITY.get(trimmed.toLowerCase()) ?? trimmed;
+    if (seenCities.has(key)) continue;
+    seenCities.add(key);
+    locations.push(trimmed);
+  }
+  if (!locations.length) locations.push("Czech Republic");
+  const uniqueQueries = [...new Set(queries)];
 
-  for (const query of queries) {
-    for (const location of locations) {
+  const concurrency = 4;
+  let succeeded = false;
+  let firstError: unknown;
+  let stopped = false;
+  for (const location of locations) {
+    let index = 0;
+    while (!stopped && index < uniqueQueries.length) {
       const remaining = maxItems - eligible.size;
-      if (remaining <= 0 || downloaded >= rawCap) return offers;
-      if (!reserveRequest()) return offers;
-      const run = await callChild(LINKEDIN_JOBS_ACTOR, {
-        titles: [query],
-        locations: [location],
-        rows: Math.min(rawCap - downloaded, remaining),
-        companyProfile: false,
-        enrichCompany: false,
-      });
-      const items = await readDataset(run.defaultDatasetId);
-      downloaded += items.length;
-      log.info(
-        `linkedin.com "${query}" in "${location}": ${items.length} items from ${LINKEDIN_JOBS_ACTOR}`,
-      );
-      for (const item of items) {
-        const plain = [
-          item.description_text,
-          item.descriptionText,
-          item.description,
-        ].find(
-          (value) =>
-            typeof value === "string" &&
-            value.trim() &&
-            !/<\/?[a-z][^>]*>/i.test(value),
-        );
-        const offer = toOffer(
-          "linkedin.com",
-          { ...item, description_text: plain },
-          "",
-          query,
-        );
-        if (offer.url && !offers.some((existing) => existing.id === offer.id)) {
-          offers.push(offer);
-          if (accepts(offer)) eligible.add(offer.id);
-        }
-        if (eligible.size >= maxItems) return offers;
+      const rawRemaining = rawCap - downloaded;
+      if (remaining <= 0 || rawRemaining <= 0) {
+        stopped = true;
+        break;
       }
+      // A wave never asks for more rows in total than the raw cap has left,
+      // and no single search asks for more than the relevant limit has left.
+      const wave = uniqueQueries
+        .slice(index, index + Math.min(concurrency, rawRemaining))
+        .map((query) => ({ query, location }));
+      index += wave.length;
+      // Reserve the whole wave synchronously before launching any child run,
+      // so parallel searches cannot spend the same request-budget slot. A
+      // refused reservation truncates the wave and ends the source.
+      let reserved = 0;
+      while (reserved < wave.length && reserveRequest()) reserved++;
+      const batch = wave.slice(0, reserved);
+      if (!batch.length) {
+        stopped = true;
+        break;
+      }
+      const base = Math.floor(rawRemaining / batch.length);
+      const extra = rawRemaining % batch.length;
+      const results = await Promise.allSettled(
+        batch.map(async ({ query, location }, position) => {
+          const run = await callChild(LINKEDIN_JOBS_ACTOR, {
+            titles: [query],
+            locations: [location],
+            rows: Math.min(remaining, base + (position < extra ? 1 : 0)),
+            companyProfile: false,
+            enrichCompany: false,
+          });
+          const items = await readDataset(run.defaultDatasetId);
+          log.info(
+            `linkedin.com "${query}" in "${location}": ${items.length} items from ${LINKEDIN_JOBS_ACTOR}`,
+          );
+          return items;
+        }),
+      );
+      // One failed search must not lose the others in its wave. Only a source
+      // where every search failed reports the failure as its own.
+      for (const result of results) {
+        if (result.status === "fulfilled") {
+          succeeded = true;
+          downloaded += result.value.length;
+        } else {
+          firstError ??= result.reason;
+          recordSourceError(result.reason);
+        }
+      }
+      for (const [position, result] of results.entries()) {
+        if (result.status !== "fulfilled") continue;
+        const { query } = batch[position];
+        for (const item of result.value) {
+          const plain = [
+            item.description_text,
+            item.descriptionText,
+            item.description,
+          ].find(
+            (value) =>
+              typeof value === "string" &&
+              value.trim() &&
+              !/<\/?[a-z][^>]*>/i.test(value),
+          );
+          const offer = toOffer(
+            "linkedin.com",
+            { ...item, description_text: plain },
+            "",
+            query,
+          );
+          if (offer.url && !seenIds.has(offer.id)) {
+            seenIds.add(offer.id);
+            offers.push(offer);
+            if (accepts(offer)) eligible.add(offer.id);
+          }
+          if (eligible.size >= maxItems) return offers;
+        }
+      }
+      if (reserved < wave.length) stopped = true;
     }
   }
-
+  if (!succeeded && firstError !== undefined) throw firstError;
   return offers;
 }
 
@@ -254,15 +336,8 @@ export async function runGlassdoorJobs(
   const rawCap = maxItems * 10;
   // Glassdoor resolves locations by their English names; the Czech
   // spelling ("Praha") matches nothing and returns zero rows.
-  const englishNames: Record<string, string> = {
-    Praha: "Prague",
-    Plzeň: "Pilsen",
-    "České Budějovice": "Ceske Budejovice",
-    "Ústí nad Labem": "Usti nad Labem",
-    "Hradec Králové": "Hradec Kralove",
-  };
   const locations = (cities.length > 0 ? cities : ["Czech Republic"]).map(
-    (city) => englishNames[city] ?? city,
+    (city) => ENGLISH_CITY_NAMES[city] ?? city,
   );
 
   for (const query of queries) {

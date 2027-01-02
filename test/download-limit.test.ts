@@ -34,20 +34,30 @@ beforeEach(() => {
 
 const queries = ["a", "b", "c"];
 const sources = {
-  "linkedin.com": () => runLinkedInJobs(queries, 5, ["Praha"]),
-  "glassdoor.com": () => runGlassdoorJobs(queries, 5, ["Praha"]),
+  // LinkedIn queries run in parallel, so each asks for the full relevant
+  // limit; the wave total (15) stays below the 10x raw cap (50).
+  "linkedin.com": {
+    run: () => runLinkedInJobs(queries, 5, ["Praha"]),
+    sizes: [5, 5, 5],
+  },
+  // Glassdoor searches sequentially and shrinks each request to the
+  // relevant slots still open.
+  "glassdoor.com": {
+    run: () => runGlassdoorJobs(queries, 5, ["Praha"]),
+    sizes: [5, 2, 2],
+  },
 };
 
 test.each(Object.entries(sources))(
   "%s counts relevant offers toward the limit, repeats only toward the raw cap",
-  async (_source, run) => {
+  async (_source, { run, sizes }) => {
     // Each search returns the same three rows; repeats do not fill the
-    // relevant limit, so every query still runs with two slots open.
+    // relevant limit, so every query still runs.
     io.items.mockImplementation(async () => ({
       items: [row(1), row(2), row(3)].slice(0, requested().at(-1)),
     }));
     await run();
-    expect(requested()).toEqual([5, 2, 2]);
+    expect(requested()).toEqual(sizes);
   },
 );
 

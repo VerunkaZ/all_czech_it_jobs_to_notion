@@ -88,7 +88,7 @@ describe("SharedProxy", () => {
     expect(first).toBeDefined();
     expect(second).toBe(first);
     expect(io.createProxyConfiguration).toHaveBeenCalledTimes(1);
-expect(io.createProxyConfiguration).toHaveBeenCalledWith({});
+    expect(io.createProxyConfiguration).toHaveBeenCalledWith({});
 
     const direct = await proxy.run("datatalk.cz", () =>
       currentProxyDispatcher(),

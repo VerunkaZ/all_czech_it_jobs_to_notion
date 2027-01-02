@@ -8,6 +8,8 @@ Code changes on `debugging` (through `6db0383`): opt-in datacenter proxy via `pr
 
 Not verified by a live run yet: inwork/tip-prace collection through the datacenter proxy, the relevant-offer limit end to end, and description coverage after the extraction changes. Check `DESCRIPTION_COVERAGE` and `SOURCE_QUALITY` in the next run log.
 
+LinkedIn now searches a city named in both Czech and English (Praha/Prague and the other pairs Glassdoor already mapped) only once, and runs the queries for one city in parallel waves of up to four child runs, keeping query order, the relevant-offer limit, the 10x raw cap and the request budget; one failed query no longer loses the others. Four queries for Praha+Prague drop from eight sequential child runs to four parallel ones. Build, lint, formatting and 335/335 tests passed; no live LinkedIn run verified the timing yet.
+
 ## Debugging branch at [0034ca1](https://github.com/VerunkaZ/all_czech_it_jobs_to_notion/commit/0034ca10481a1f1b52654b5dee069276151ea8cf)
 
 The branch starts from `main` at `637c525`. Jobs.cz now sends a city before trying an unrestricted search with remaining capacity. LinkedIn accepts additional plain-text field names without a direct detail request. Jobstack reads structured card fields before trying the original parser.
