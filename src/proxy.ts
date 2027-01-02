@@ -29,6 +29,7 @@ export const PROXY_ELIGIBLE_SOURCES: ReadonlySet<JobOffer["source"]> = new Set([
   "dobraprace.cz",
   "hitprace.cz",
   "inwork.cz",
+  "tip-prace.cz",
 ]);
 
 export interface ProxySettings {
@@ -55,7 +56,7 @@ export function resolveProxySettings(
       !PROXY_ELIGIBLE_SOURCES.has(source as JobOffer["source"])
     ) {
       throw new Error(
-        "proxySources may only contain direct public sources or startupjobs.cz",
+        `proxySources may only contain direct public sources or startupjobs.cz; not eligible: ${String(source)}`,
       );
     }
     sources.add(source as JobOffer["source"]);
