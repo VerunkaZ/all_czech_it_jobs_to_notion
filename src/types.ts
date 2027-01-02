@@ -60,7 +60,18 @@ export interface GreenhouseBoard {
   company: string;
 }
 
+export interface ProxyConfigurationInput {
+  useApifyProxy?: boolean;
+  apifyProxyGroups?: string[];
+  apifyProxyCountry?: string;
+  proxyUrls?: string[];
+}
+
 export interface Input {
+  /** Opt-in automatic Apify datacenter proxy for proxySources only. */
+  proxyConfiguration?: ProxyConfigurationInput;
+  /** Direct public sources (or startupjobs.cz) routed through the proxy. */
+  proxySources?: JobOffer["source"][];
   /** Opt-in append of a complete description to an existing empty exact-match Notion card. */
   descriptionBackfill?: boolean;
   /** Public employer boards read through the official Greenhouse Job Board API. */

@@ -140,6 +140,10 @@ export async function runStartupJobs(
   queries: string[],
   maxItems: number,
   queryLimit?: number,
+  proxyConfiguration?: {
+    useApifyProxy: true;
+    apifyProxyGroups: ["DATACENTER"];
+  },
 ): Promise<JobOffer[]> {
   const searchQueries = [...new Set(queries)];
   if (queryLimit && !searchQueries.length) return [];
@@ -153,6 +157,7 @@ export async function runStartupJobs(
     includeEmployerRating: false,
     marketOverview: false,
     sendErrorReports: false,
+    ...(proxyConfiguration ? { proxyConfiguration } : {}),
   });
   const items = await readDataset(run.defaultDatasetId);
   log.info(

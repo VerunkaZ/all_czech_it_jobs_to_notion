@@ -1,0 +1,157 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { Actor } from "apify";
+import { ProxyAgent } from "undici";
+import type { JobOffer } from "./types.js";
+
+export interface ProxyInput {
+  useApifyProxy?: boolean;
+  apifyProxyGroups?: string[];
+  apifyProxyCountry?: string;
+  proxyUrls?: string[];
+}
+
+/** Direct public sources that may opt in to the shared datacenter proxy. */
+export const PROXY_ELIGIBLE_SOURCES: ReadonlySet<JobOffer["source"]> = new Set([
+  "junior.guru",
+  "datatalk.cz",
+  "titans.cz",
+  "join.titans.eu",
+  "startupjobs.cz",
+  "cocuma.cz",
+  "cooljobs.eu",
+  "jobsik.cz",
+  "jobstack.it",
+  "prace-brigady.cz",
+  "jenfirmy.cz",
+  "prace.katalog.cz",
+  "asociace.ai",
+  "jenprace.cz",
+  "dobraprace.cz",
+  "hitprace.cz",
+]);
+
+export interface ProxySettings {
+  enabled: boolean;
+  sources: ReadonlySet<JobOffer["source"]>;
+  /** Value safe to pass to a child Actor that declares a proxy input. */
+  childProxyConfiguration?: {
+    useApifyProxy: true;
+    apifyProxyGroups: ["DATACENTER"];
+  };
+}
+
+export function resolveProxySettings(
+  proxyConfiguration: ProxyInput | undefined,
+  proxySources: readonly string[] | undefined,
+): ProxySettings {
+  if (proxySources !== undefined && !Array.isArray(proxySources)) {
+    throw new Error("proxySources must be an array of source IDs");
+  }
+  const sources = new Set<JobOffer["source"]>();
+  for (const source of proxySources ?? []) {
+    if (
+      typeof source !== "string" ||
+      !PROXY_ELIGIBLE_SOURCES.has(source as JobOffer["source"])
+    ) {
+      throw new Error(
+        "proxySources may only contain direct public sources or startupjobs.cz",
+      );
+    }
+    sources.add(source as JobOffer["source"]);
+  }
+
+  if (proxyConfiguration === undefined) {
+    // Legacy input without the field keeps direct connections.
+    return { enabled: false, sources };
+  }
+  if (
+    !proxyConfiguration ||
+    typeof proxyConfiguration !== "object" ||
+    Array.isArray(proxyConfiguration)
+  ) {
+    throw new Error("proxyConfiguration must be an object");
+  }
+  if (proxyConfiguration.proxyUrls?.length) {
+    throw new Error(
+      "Custom proxy URLs are not supported; use the automatic Apify datacenter proxy",
+    );
+  }
+  const groups = proxyConfiguration.apifyProxyGroups ?? [];
+  if (
+    !Array.isArray(groups) ||
+    groups.some((group) => group !== "DATACENTER")
+  ) {
+    throw new Error("Only the DATACENTER Apify proxy group is supported");
+  }
+  if (proxyConfiguration.apifyProxyCountry) {
+    throw new Error("Proxy country selection is not supported");
+  }
+  const enabled = proxyConfiguration.useApifyProxy === true;
+  return {
+    enabled,
+    sources,
+    ...(enabled
+      ? {
+          childProxyConfiguration: {
+            useApifyProxy: true as const,
+            apifyProxyGroups: ["DATACENTER"] as ["DATACENTER"],
+          },
+        }
+      : {}),
+  };
+}
+
+type Dispatcher = InstanceType<typeof ProxyAgent>;
+
+const proxyContext = new AsyncLocalStorage<() => Promise<Dispatcher>>();
+
+/** Shared, lazily created datacenter proxy dispatcher for one Actor run. */
+export class SharedProxy {
+  private dispatcherPromise: Promise<Dispatcher> | undefined;
+  private dispatcher: Dispatcher | undefined;
+
+  constructor(private readonly settings: ProxySettings) {}
+
+  get enabled(): boolean {
+    return this.settings.enabled;
+  }
+
+  uses(source: JobOffer["source"]): boolean {
+    return this.settings.enabled && this.settings.sources.has(source);
+  }
+
+  run<T>(source: JobOffer["source"], work: () => Promise<T>): Promise<T> {
+    if (!this.uses(source)) return work();
+    return proxyContext.run(() => this.dispatcherOrCreate(), work);
+  }
+
+  async close(): Promise<void> {
+    const dispatcher = this.dispatcher;
+    this.dispatcher = undefined;
+    this.dispatcherPromise = undefined;
+    await dispatcher?.close();
+  }
+
+  private dispatcherOrCreate(): Promise<Dispatcher> {
+    this.dispatcherPromise ??= (async () => {
+      const configuration = await Actor.createProxyConfiguration({
+        groups: ["DATACENTER"],
+      });
+      const proxyUrl = configuration ? await configuration.newUrl() : undefined;
+      if (!proxyUrl) {
+        throw new Error("Apify datacenter proxy is not available for this run");
+      }
+      this.dispatcher = new ProxyAgent(proxyUrl);
+      return this.dispatcher;
+    })();
+    return this.dispatcherPromise;
+  }
+}
+
+/** Dispatcher for the current source scope, or undefined for a direct request. */
+export async function currentProxyDispatcher(): Promise<
+  Dispatcher | undefined
+> {
+  const create = proxyContext.getStore();
+  return create ? create() : undefined;
+}

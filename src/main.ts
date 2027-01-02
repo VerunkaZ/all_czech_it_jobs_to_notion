@@ -63,6 +63,7 @@ import { runItjobs } from "./sources/itjobs.js";
 import { runManpower } from "./sources/manpowerit.js";
 import { runHitPrace } from "./sources/hitprace.js";
 import { fetchText } from "./sources/fetch.js";
+import { resolveProxySettings, SharedProxy } from "./proxy.js";
 import { canonicalId } from "./canonical.js";
 import {
   buildDescriptionToggle,
@@ -226,6 +227,11 @@ if (
 ) {
   throw new Error("sources must be an array of source IDs");
 }
+const proxySettings = resolveProxySettings(
+  input.proxyConfiguration,
+  input.proxySources,
+);
+const sharedProxy = new SharedProxy(proxySettings);
 const effectiveSources: JobOffer["source"][] = manualIndeed
   ? ["indeed.com"]
   : [...new Set<JobOffer["source"]>(sources)];
@@ -301,7 +307,15 @@ const jobs: ReadonlyArray<{
   },
   {
     sources: ["startupjobs.cz"],
-    run: () => runStartupJobs(searchQueries, sourceLimit, queryLimit),
+    run: () =>
+      runStartupJobs(
+        searchQueries,
+        sourceLimit,
+        queryLimit,
+        sharedProxy.uses("startupjobs.cz")
+          ? proxySettings.childProxyConfiguration
+          : undefined,
+      ),
   },
   {
     sources: ["linkedin.com"],
@@ -568,7 +582,9 @@ async function collectSource(
   }
   const started = performance.now();
   try {
-    const offers = await sourceWork.run({ report, reserve }, job.run);
+    const offers = await sourceWork.run({ report, reserve }, () =>
+      sharedProxy.uses(source) ? sharedProxy.run(source, job.run) : job.run(),
+    );
     if (!Array.isArray(offers))
       throw new TypeError("Expected an array of offers");
     const valid = offers.filter(isValidOffer);
@@ -628,7 +644,11 @@ async function collectNext() {
     if (source) bySource[index] = await collectSource(job, source);
   }
 }
-await Promise.all([collectNext(), collectNext()]);
+try {
+  await Promise.all([collectNext(), collectNext()]);
+} finally {
+  await sharedProxy.close();
+}
 if (stoppedBy) {
   log.warning(
     "RUN_COLLECTION " +

@@ -79,6 +79,29 @@
         "tip-prace.cz"
       ]
     },
+    "proxyConfiguration": {
+      "title": "Datacenter proxy for selected sources",
+      "type": "object",
+      "description": "Opt-in automatic Apify datacenter proxy. Applies only to sources listed in proxySources. Custom proxy URLs, other groups and country selection are rejected. Leave off for direct connections.",
+      "editor": "proxy",
+      "default": {
+        "useApifyProxy": false
+      },
+      "prefill": {
+        "useApifyProxy": false
+      }
+    },
+    "proxySources": {
+      "title": "Sources using the datacenter proxy",
+      "type": "array",
+      "description": "Direct public source IDs (or startupjobs.cz) routed through the proxy when it is enabled. Empty means no source uses it. Refused, API-based and child-Actor sources other than StartupJobs are not eligible.",
+      "editor": "stringList",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "prefill": []
+    },
     "descriptionBackfill": {
       "title": "Backfill empty descriptions",
       "type": "boolean",
