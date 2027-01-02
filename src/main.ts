@@ -418,7 +418,6 @@ if (unknownSources.length) throw new Error("Unknown source ID in sources");
 // Without a token and database ID, only the key-value store check applies.
 const notionAuthToken = process.env.NOTION_TOKEN;
 const timing = { notionLookupMs: 0, notionWriteMs: 0, enrichmentMs: 0 };
-const refusedSources = new Set(["inwork.cz", "tip-prace.cz"]);
 const lookupStart = performance.now();
 if (notionAuthToken && notionDatabaseId && !indeedPreview) {
   const writingSources = effectiveSources
