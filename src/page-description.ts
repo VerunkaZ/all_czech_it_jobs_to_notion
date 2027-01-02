@@ -15,6 +15,16 @@ function sameTitle(a: string, b: string): boolean {
   return first.length > 0 && first === second;
 }
 
+/** Detail headings often append the city or an internal ID to the listing
+ * title ("Cloud Solution Architect Praha", "T-SQL Developer (44021)").
+ * The detail URL already identifies the offer, so a heading that starts
+ * with the full listing title is the same vacancy. */
+function headingMatches(heading: string, title: string): boolean {
+  const head = titleKey(heading);
+  const name = titleKey(title);
+  return name.length >= 8 && (head === name || head.startsWith(name + " "));
+}
+
 function asText(
   body: ReturnType<ReturnType<typeof load>>,
   onTruncated?: () => void,
@@ -113,20 +123,23 @@ export function extractPageDescription(
   const [intro] = structured;
   function jobsBody() {
     if (
-      !["www.jobs.cz", "jobs.cz"].includes(url.hostname) ||
-      !/^\/rpd\/\d+\/$/.test(url.pathname)
+      !["www.jobs.cz", "jobs.cz", "beta.jobs.cz"].includes(url.hostname) ||
+      !/^(?:\/rpd\/\d+\/|\/nabidka\/[0-9a-f-]+\/)$/.test(url.pathname)
     )
       return $();
-    const rich = $(".RichContent").filter(
+    const rich = $('.RichContent, [class*="_RichContent"]').filter(
       (_, element) =>
         $(element)
           .prev()
           .find(".JobDescriptionHeading")
           .addBack(".JobDescriptionHeading").length > 0,
     );
+    const all = $('.RichContent, [class*="_RichContent"]');
     const body =
-      rich.length === 0 && $(".JobDescriptionHeading").length > 0
-        ? $(".RichContent")
+      rich.length === 0 &&
+      ($(".JobDescriptionHeading").length > 0 ||
+        (url.hostname === "beta.jobs.cz" && all.length === 1))
+        ? all
         : rich;
     return body.length === 1 && body.is("div") ? body : $();
   }
@@ -135,7 +148,7 @@ export function extractPageDescription(
   const headings = $('h1, [itemprop="title"]');
   const matchingHeading = headings
     .toArray()
-    .some((element) => sameTitle($(element).text(), title));
+    .some((element) => headingMatches($(element).text(), title));
   if (intro && (!matchingHeading || headings.length !== 1)) return intro;
   if (matchingHeading) {
     const marked = $(
@@ -184,6 +197,48 @@ export function extractPageDescription(
         : intro;
     }
     if (marked.length === 1) return asText(marked, onTruncated);
+  }
+
+  // Boards whose detail markup has no JSON-LD and no marked description
+  // element; verified against live detail pages on 2027-01-02.
+  const siteBody = ((): ReturnType<typeof $> => {
+    if (!matchingHeading) return $();
+    if (
+      ["www.jobsik.cz", "jobsik.cz"].includes(url.hostname) &&
+      /^\/nabidka-\d+\/$/.test(url.pathname)
+    )
+      return $(".job-item-detail .text");
+    if (
+      ["www.prace-brigady.cz", "prace-brigady.cz"].includes(url.hostname) &&
+      url.pathname === "/inzerat.php"
+    )
+      return $(".stripe--content .col-md-8");
+    if (
+      ["www.cooljobs.eu", "cooljobs.eu"].includes(url.hostname) &&
+      /^\/cz\/[a-z0-9-]+\/\d+$/i.test(url.pathname)
+    )
+      return $("content .body");
+    return $();
+  })();
+  if (siteBody.length === 1) {
+    const clone = siteBody.clone();
+    if (url.hostname.endsWith("prace-brigady.cz")) {
+      // The column starts with a back link and salary/type/district meta.
+      clone.children("div").slice(0, 2).remove();
+      clone
+        .find("p")
+        .filter((_, el) =>
+          /^(Odpovědět|Nahlásit podezřelý inzerát)$/.test($(el).text().trim()),
+        )
+        .remove();
+    }
+    clone
+      .find(
+        'button, a[href^="mailto:"], a[href^="tel:"], [role="button"], .btn, form',
+      )
+      .remove();
+    const text = asText(clone, onTruncated);
+    if (text) return text;
   }
 
   if (
