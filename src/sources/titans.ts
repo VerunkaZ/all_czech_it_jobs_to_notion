@@ -19,6 +19,7 @@ const PROJECTS_BASE = "https://join.titans.eu";
 export async function runTitans(
   maxItems: number,
   knownUrls: Set<string> = new Set(),
+  acceptsTitle: (title: string) => boolean = () => true,
 ): Promise<JobOffer[]> {
   const detailUrls: string[] = [];
   // Titans lists 8 or more pages of job offers; read up to 8 so later offers are not missed.
@@ -26,11 +27,11 @@ export async function runTitans(
     const jobsUrl =
       page === 1
         ? TITANS_LISTING_URL
-        : `${TITANS_LISTING_URL}?onlyOpen=0&type=2&pagenum=${page}`;
+        : `${TITANS_LISTING_URL}?onlyOpen=1&type=2&pagenum=${page}`;
     const projectsUrl =
       page === 1
         ? PROJECTS_LISTING_URL
-        : `https://join.titans.eu/cs?text=&onlyOpen=0&pagenum=${page}&type=1`;
+        : `https://join.titans.eu/cs?text=&onlyOpen=1&pagenum=${page}&type=1`;
     for (const url of [
       ...parseTitansListing(await fetchText(jobsUrl)),
       ...parseProjectsListing(await fetchText(projectsUrl)),
@@ -40,10 +41,17 @@ export async function runTitans(
   }
 
   const offers: JobOffer[] = [];
+  let detailFetches = 0;
   for (const url of detailUrls) {
-    if (offers.length >= maxItems) break;
+    if (offers.length >= maxItems || detailFetches >= 60) break;
     // Skip offers already in Notion before spending a request on their detail page.
     if (knownUrls.has(url)) continue;
+    // The slug carries the title; skip detail pages the filters would drop anyway.
+    const slugTitle = decodeURIComponent(url.split("/").pop() ?? "")
+      .replace(/-\d{6}[A-Z]{3}$/, "")
+      .replace(/-/g, " ");
+    if (!acceptsTitle(slugTitle)) continue;
+    detailFetches++;
     const html = await untilLimit(fetchText(url, undefined, "detail"));
     if (html === undefined) break;
     const offer = parseTitansDetail(html, url);

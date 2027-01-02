@@ -134,7 +134,10 @@ export class SharedProxy {
   async dispatcherFor(
     source: JobOffer["source"],
   ): Promise<Dispatcher | undefined> {
-    return this.uses(source) ? this.dispatcherForSource(source) : undefined;
+    if (this.uses(source)) return this.dispatcherForSource(source);
+    // Description retries for other sources use the datacenter pool when
+    // the proxy is enabled at all; only missing descriptions reach this.
+    return this.settings.enabled ? this.dispatcherOrCreate() : undefined;
   }
 
   run<T>(source: JobOffer["source"], work: () => Promise<T>): Promise<T> {

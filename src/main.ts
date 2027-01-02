@@ -301,6 +301,7 @@ const jobs: ReadonlyArray<{
       runTitans(
         sourceLimit * 10,
         shouldBackfill ? new Set() : existingNotionUrls,
+        (title) => matchesFilters({ title }, keywords, excludeKeywords),
       ),
   },
   {
@@ -932,7 +933,7 @@ function enqueueWrite(source: JobOffer["source"], offers: JobOffer[]) {
   writeChain = task.catch(() => undefined);
 }
 
-// Two workers share a collection queue; each finished source joins the
+// Four workers share a collection queue; each finished source joins the
 // serialized write queue without waiting for its own write to complete.
 let nextSource = 0;
 async function collectNext() {
@@ -944,7 +945,7 @@ async function collectNext() {
   }
 }
 try {
-  await Promise.all([collectNext(), collectNext()]);
+  await Promise.all([collectNext(), collectNext(), collectNext(), collectNext()]);
   await writeChain;
 } finally {
   await sharedProxy.close();

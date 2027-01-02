@@ -635,11 +635,7 @@ export async function enrichOffersForNotion(
     // External employer pages linked from these boards sometimes refuse
     // direct requests; retry once through the datacenter proxy when the
     // source is selected for it in proxySources.
-    if (
-      direct.html === undefined &&
-      ["asociace.ai", "datatalk.cz", "junior.guru"].includes(source) &&
-      proxyDispatcherFor
-    ) {
+    if (direct.html === undefined && proxyDispatcherFor) {
       const viaProxy = await readPageViaProxy(url, source);
       if (viaProxy.html !== undefined || viaProxy.location) return viaProxy;
     }
