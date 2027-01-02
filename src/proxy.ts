@@ -38,7 +38,7 @@ export interface ProxySettings {
   /** Value safe to pass to a child Actor that declares a proxy input. */
   childProxyConfiguration?: {
     useApifyProxy: true;
-    apifyProxyGroups: ["DATACENTER"];
+    apifyProxyGroups: [];
   };
 }
 
@@ -96,7 +96,7 @@ export function resolveProxySettings(
       ? {
           childProxyConfiguration: {
             useApifyProxy: true as const,
-            apifyProxyGroups: ["DATACENTER"] as ["DATACENTER"],
+            apifyProxyGroups: [] as [],
           },
         }
       : {}),
@@ -143,9 +143,10 @@ export class SharedProxy {
 
   private dispatcherOrCreate(): Promise<Dispatcher> {
     this.dispatcherPromise ??= (async () => {
-      const configuration = await Actor.createProxyConfiguration({
-        groups: ["DATACENTER"],
-      });
+      // Automatic mode: Apify's shared datacenter pool. There is no
+      // literal "DATACENTER" group on the account; naming it fails with
+      // "proxy group was not found or is not accessible" (live run 2 Jan 2027).
+      const configuration = await Actor.createProxyConfiguration({});
       const proxyUrl = configuration ? await configuration.newUrl() : undefined;
       if (!proxyUrl) {
         throw new Error("Apify datacenter proxy is not available for this run");

@@ -149,7 +149,7 @@ export async function runStartupJobs(
   queryLimit?: number,
   proxyConfiguration?: {
     useApifyProxy: true;
-    apifyProxyGroups: ["DATACENTER"];
+    apifyProxyGroups: [];
   },
 ): Promise<JobOffer[]> {
   const searchQueries = [...new Set(queries)];
