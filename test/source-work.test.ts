@@ -416,9 +416,9 @@ test("duplicate query and city entries do not repeat child searches or listing r
     .soft(inputs.filter((p) => p.keywords).map((p) => [p.keywords, p.location]))
     .toEqual([
       ["data", "Brno"],
-      ["data", "Praha"],
+      ["data", "Prague"],
       ["sql", "Brno"],
-      ["sql", "Praha"],
+      ["sql", "Prague"],
     ]);
   expect.soft(quality("cocuma.cz").listingRequests).toBe(2);
   expect(io.data).not.toHaveBeenCalled();
