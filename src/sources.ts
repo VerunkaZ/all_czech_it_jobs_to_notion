@@ -345,10 +345,15 @@ function toGlassdoorOffer(item: StoreItem, query: string): JobOffer {
         ? item.description
         : undefined;
   const descriptionText = rawDescription
-    ? load(rawDescription)("body")
-        .text()
-        .replace(/\n{3,}/g, "\n\n")
-        .trim()
+    ? (() => {
+        const $ = load(rawDescription);
+        $("br").replaceWith("\n");
+        $("p, li, div, h2, h3, h4").append("\n");
+        return $("body")
+          .text()
+          .replace(/\n{3,}/g, "\n\n")
+          .trim();
+      })()
     : undefined;
   return toOffer(
     "glassdoor.com",
