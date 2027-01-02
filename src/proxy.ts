@@ -28,6 +28,7 @@ export const PROXY_ELIGIBLE_SOURCES: ReadonlySet<JobOffer["source"]> = new Set([
   "jenprace.cz",
   "dobraprace.cz",
   "hitprace.cz",
+  "inwork.cz"
 ]);
 
 export interface ProxySettings {
